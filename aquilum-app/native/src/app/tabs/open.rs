@@ -31,6 +31,7 @@ impl App {
         let tab = self.tabs.active().clone();
         let opened = self.opened(tab.path.as_deref().filter(|path| !self.shows(path)));
         if tab.graph && self.tree.root().is_some() {
+            self.finish_dictation(root);
             self.leave_note();
             self.drop_note_page(root);
             self.tree.set_active(root, None);
@@ -39,6 +40,7 @@ impl App {
             return true;
         }
         let Some(path) = tab.path else {
+            self.finish_dictation(root);
             self.leave_note();
             self.drop_note_page(root);
             self.tree.set_active(root, None);
@@ -51,6 +53,7 @@ impl App {
             return true;
         }
         let Some(opened) = opened else { return false };
+        self.finish_dictation(root);
         self.leave_note();
         match opened {
             Ok((note, text)) => {

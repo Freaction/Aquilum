@@ -20,6 +20,7 @@ pub enum Setter {
     Scale,
     HomePage,
     Autostart,
+    Microphone,
 }
 
 pub struct Context {
@@ -37,12 +38,13 @@ pub struct Context {
     pub sync_size: Size,
     pub sync_due: Option<Instant>,
     pub sync_last: Option<u64>,
+    pub dictation: Option<super::DictationState>,
 }
 
 impl Context {
     #[cfg(test)]
     pub fn new(scale: f64) -> Self {
-        Context { workspace: None, scale, home_page: String::new(), mcp: None, copied: None, trash_page: 0, autostart: None, update: None, sync: SyncStatus::Off(None), vault_sync: None, sync_large: Vec::new(), sync_size: Size::default(), sync_due: None, sync_last: None }
+        Context { workspace: None, scale, home_page: String::new(), mcp: None, copied: None, trash_page: 0, autostart: None, update: None, sync: SyncStatus::Off(None), vault_sync: None, sync_large: Vec::new(), sync_size: Size::default(), sync_due: None, sync_last: None, dictation: None }
     }
 }
 
@@ -64,6 +66,9 @@ pub enum Action {
     OpenUrl(String),
     CheckUpdates,
     InstallUpdate,
+    DictationDownload,
+    DictationCancel,
+    DictationRemove,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

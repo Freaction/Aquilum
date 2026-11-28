@@ -35,6 +35,10 @@ impl App {
                 self.toggle_focus_mode(root);
                 done
             }
+            Command::Dictate => {
+                self.toggle_dictation(root);
+                done
+            }
             Command::WideMode => {
                 self.toggle_wide_mode(root);
                 done

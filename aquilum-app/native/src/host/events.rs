@@ -22,6 +22,7 @@ impl ApplicationHandler for Host {
         self.finish_word();
         self.handle_signals(event_loop);
         if let Some(root) = &mut self.root {
+            self.app.finish_dictation(root);
             self.app.save_reader(root);
         }
         self.app.persist();

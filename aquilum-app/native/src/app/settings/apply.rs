@@ -1,10 +1,30 @@
 use super::*;
+use aquilum_core::speech::Tier;
 
 impl App {
     pub(super) fn press(&mut self, root: &mut RenderRoot, dialog: &mut SettingsDialog, action: Action) -> Effect {
         let core = &self.workspace.core;
         let workspace = self.tree.root().map(Path::to_path_buf);
         match action {
+            Action::DictationDownload => {
+                let tier = Tier::from_key(&core.settings.get_config().dictation.model);
+                let job = self.dictation.download(tier);
+                self.own(job);
+                self.spoken.track_download(self.dictation.progress());
+                self.refresh_dictation_controls(root);
+                Effect::Content
+            }
+            Action::DictationCancel => {
+                self.dictation.cancel();
+                Effect::None
+            }
+            Action::DictationRemove => {
+                if let Err(error) = self.dictation.remove() {
+                    report!("модели диктовки не удалены: {error}");
+                }
+                self.refresh_dictation_controls(root);
+                Effect::Content
+            }
             Action::OpenTrash => {
                 if let Some(workspace) = workspace {
                     match ensure_trash_impl(&workspace) {
@@ -114,6 +134,15 @@ impl App {
                 self.refresh_home();
                 Effect::None
             }
+            Setter::Microphone => {
+                let Value::Text(id) = value else { return Effect::None };
+                let mut config = self.workspace.core.settings.get_config();
+                config.dictation.microphone = id;
+                if let Err(error) = self.workspace.core.settings.update_config(config) {
+                    report!("микрофон не сохранён: {error}");
+                }
+                Effect::None
+            }
             Setter::VaultSync(set) => {
                 let Some(root) = self.tree.root().map(Path::to_path_buf) else { return Effect::None };
                 self.update_sync(&root, |sync| set(sync, &value));
@@ -124,6 +153,7 @@ impl App {
                 let before = core.settings.get_config();
                 let mut after = before.clone();
                 set(&mut after, &value);
+                let dictation_changed = before.dictation.show_button != after.dictation.show_button || before.dictation.source != after.dictation.source;
                 let language_changed = before.ui.language != after.ui.language;
                 let colors_changed = before.ui.theme != after.ui.theme || before.ui.night != after.ui.night || before.ui.primary_color != after.ui.primary_color;
                 let fonts_changed = before.ui.font != after.ui.font
@@ -142,6 +172,7 @@ impl App {
                     || before.analysis.enable_bm25f != after.analysis.enable_bm25f
                     || before.updates.auto != after.updates.auto
                     || before.templates.folder != after.templates.folder
+                    || before.dictation.model != after.dictation.model
                     || mcp_changed
                     || retention;
                 if let Err(error) = core.settings.update_config(after) {
@@ -158,6 +189,8 @@ impl App {
                     Effect::Everything
                 } else if fonts_changed || colors_changed {
                     Effect::Restyle(fonts_changed, rows_changed)
+                } else if dictation_changed {
+                    Effect::Dictation
                 } else if rows_changed {
                     Effect::Content
                 } else if analysis_changed {

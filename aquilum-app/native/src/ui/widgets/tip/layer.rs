@@ -5,7 +5,7 @@ use masonry::core::{
 };
 use masonry::imaging::Painter;
 use masonry::kurbo::{Axis, Rect, RoundedRect, Size};
-use masonry::layout::{LenReq, Length, SizeDef};
+use masonry::layout::{LenDef, LenReq, Length, SizeDef};
 use masonry::properties::types::CrossAxisAlignment;
 use masonry::properties::{Gap, Padding};
 use masonry::widgets::Flex;
@@ -24,7 +24,7 @@ pub struct TipLayer {
 
 impl TipLayer {
     pub fn new(text: &str, keys: Option<&str>, trigger: Rect, axis: Axis) -> NewWidget<Self> {
-        let mut row = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(NewWidget::new(Label::new(text, |t| t.tooltip_text).scale(Scale::Small).nowrap()));
+        let mut row = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with(NewWidget::new(Label::new(text, |t| t.tooltip_text).scale(Scale::Small)), 1.0);
         if let Some(keys) = keys {
             row = row.with_fixed(kbd(keys, size::SPACE_2, |t| t.tooltip_hint));
         }
@@ -62,8 +62,7 @@ impl Widget for TipLayer {
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, window: Size) {
         let room = Size::new(size::TOOLTIP_MAX_WIDTH.min(window.width - size::SPACE_8 * 2.0).max(0.0), window.height);
-        let natural = ctx.compute_size(&mut self.content, SizeDef::MAX, room.into());
-        let wanted = Size::new(natural.width.min(room.width), natural.height);
+        let wanted = ctx.compute_size(&mut self.content, SizeDef::new(LenDef::FitContent(Length::px(room.width)), LenDef::MaxContent), room.into());
         ctx.run_layout(&mut self.content, wanted);
         let (origin, _) = beside(self.trigger, wanted, window.to_rect(), self.axis, true);
         ctx.place_child(&mut self.content, origin);

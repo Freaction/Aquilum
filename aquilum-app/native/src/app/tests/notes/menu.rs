@@ -160,6 +160,9 @@ fn the_edit_menu_stays_with_the_selection_while_scrolling_and_works_in_the_title
 #[test]
 fn near_the_bottom_right_the_edit_menu_opens_above_and_stays_on_screen() {
     let mut h = super::super::adaptive::at_width(360.0);
+    let mut config = h.config();
+    config.dictation.show_button = false;
+    h.app.workspace.core.settings.update_config(config).unwrap();
     let bars = masonry::kurbo::Insets::new(0.0, 24.0, 0.0, 48.0);
     h.app.fit_window(&mut h.root, h.app.window, bars);
     h.open(h.write_note("Длинная.md", &"слово ".repeat(3000)));

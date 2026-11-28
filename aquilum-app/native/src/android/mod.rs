@@ -11,8 +11,10 @@ pub mod documents;
 pub mod ime;
 mod java;
 mod links;
+pub mod microphone;
 
 pub use links::{deliver as link, login_links};
+pub use microphone::allowed as microphone_allowed;
 
 static VAULTS: OnceLock<PathBuf> = OnceLock::new();
 

@@ -25,6 +25,7 @@ fn parts(text: &str) -> RootParts<'_> {
     RootParts {
         workspace_name: "knowledge base",
         note: note::page(note::NoteView {
+            dictation: masonry::core::NewWidget::new(masonry::widgets::SizedBox::empty()).erased(),
             file_name: "Заметка.md",
             title: "Заметка",
             body: crop::Rope::from(text),

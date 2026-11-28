@@ -28,9 +28,10 @@ impl TextEditor {
     pub(super) fn ensure_layout(&mut self, fcx: &mut masonry::parley::FontContext, lcx: &mut masonry::parley::LayoutContext<BrushIndex>, width: f64) {
         let _zone = aq_trace::zone("редактор: вёрстка");
         self.width = width;
-        let compose = self.compose.as_ref().map(|(text, _)| (self.focus, text.as_str()));
-        let wrap = (!self.single_line || self.wraps).then(|| (width - size::CARET_WIDTH * 2.0).max(0.0) as f32);
         let selection = self.selection();
+        let compose = self.compose.as_ref().map(|(text, _)| (self.focus, text.as_str()))
+            .or_else(|| self.speech_preview.as_ref().filter(|(at, _)| *at == selection.start).map(|(at, text)| (*at, text.as_str())));
+        let wrap = (!self.single_line || self.wraps).then(|| (width - size::CARET_WIDTH * 2.0).max(0.0) as f32);
         self.doc.source = self.doc.source.filter(|&source| {
             let p = self.doc.paragraph(self.doc.at_offset(source));
             p.start == source && markdown::touches(Some(&selection), &p.range())

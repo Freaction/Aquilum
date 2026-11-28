@@ -42,7 +42,29 @@ public class MainActivity extends DocumentActivity {
     private boolean notificationsAsked;
     private ImeView ime;
 
+    private static final int MICROPHONE = 1;
+
     private static native void onLink(String link);
+
+    private static native void onMicrophone(boolean granted);
+
+    public void askMicrophone() {
+        runOnUiThread(() -> {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                onMicrophone(true);
+            } else {
+                requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, MICROPHONE);
+            }
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == MICROPHONE) {
+            onMicrophone(grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED);
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

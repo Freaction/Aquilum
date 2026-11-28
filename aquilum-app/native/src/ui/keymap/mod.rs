@@ -79,6 +79,7 @@ pub enum Command {
     FindInNote,
     FocusMode,
     WideMode,
+    Dictate,
     ZoomIn,
     ZoomOut,
     ZoomReset,

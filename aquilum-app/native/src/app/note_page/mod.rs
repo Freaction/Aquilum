@@ -38,6 +38,7 @@ impl App {
         self.hidden = self.hidden_len();
         let resolver = self.resolver(path.as_deref());
         let view = NoteView {
+            dictation: self.dictation_controls(),
             resolver,
             file_name: &file_name,
             title: &title,

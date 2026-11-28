@@ -22,10 +22,15 @@ pub fn open(target: &str) {
 }
 
 #[cfg(target_os = "android")]
-pub use crate::android::{leave, login_links, open, set_dark_theme, show_sync, vaults_home};
+pub use crate::android::{leave, login_links, microphone_allowed, open, set_dark_theme, show_sync, vaults_home};
 
 #[cfg(not(target_os = "android"))]
 pub fn leave() {}
+
+#[cfg(not(target_os = "android"))]
+pub fn microphone_allowed() -> bool {
+    true
+}
 
 #[cfg(not(target_os = "android"))]
 pub fn set_dark_theme(_: bool) {}

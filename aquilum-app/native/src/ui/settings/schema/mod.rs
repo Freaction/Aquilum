@@ -12,6 +12,7 @@ use crate::interface::{MAX_SCALE, MIN_SCALE, SCALE_STEP};
 
 mod appearance;
 mod data;
+mod dictation;
 mod mcp;
 mod section;
 mod support;
@@ -24,6 +25,7 @@ mod types;
 
 pub use appearance::reader_quick;
 pub use data::templates_path;
+pub use dictation::DictationState;
 pub use mcp::new_token;
 pub use section::Section;
 #[cfg(test)]
@@ -32,6 +34,7 @@ pub use types::*;
 
 use appearance::*;
 use data::*;
+use dictation::*;
 use mcp::*;
 use sync::*;
 use support::*;
@@ -49,6 +52,7 @@ pub fn blocks(section: Section, config: &AppConfig, ctx: &Context) -> Vec<Block>
         Section::History => history(config, ctx),
         Section::Trash => trash(config, ctx),
         Section::Sync => sync(config, ctx),
+        Section::Dictation => dictation(config, ctx),
         Section::System => system(config, ctx),
         Section::Shortcuts => shortcuts(),
     }

@@ -1,3 +1,4 @@
+mod dictation;
 pub mod manager;
 pub mod models;
 

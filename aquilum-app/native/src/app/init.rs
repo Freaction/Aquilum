@@ -77,6 +77,8 @@ impl App {
             titles_tx,
             titles_rx,
             hold: None,
+            dictation: crate::dictation::Dictation::new(&data_dir, Arc::clone(&workspace_wake)),
+            spoken: Default::default(),
             updater: crate::updater::Updater::new(data_dir, Arc::clone(&workspace_wake)),
             update: Default::default(),
             open_error: None,

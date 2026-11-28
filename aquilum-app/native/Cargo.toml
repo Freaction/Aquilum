@@ -1,6 +1,6 @@
 [package]
 name = "aquilum-native"
-version = "0.3.31"
+version = "0.3.32"
 description = "Aquilum native UI (Masonry on winit + vello_cpu), no WebView"
 authors = ["Dmitriy Chaplinskiy"]
 license = "AGPL-3.0-only"
@@ -21,6 +21,7 @@ installerIcon = "icons/icon.ico"
 [package.metadata.packager.macos]
 minimumSystemVersion = "12.0"
 signingIdentity = "-"
+infoPlistPath = "packaging/Info.plist"
 
 [package.metadata.packager.appimage]
 linuxdeployPlugins = { gstreamer = "https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gstreamer/432af639725bc8b99df12351e86bb2e8a6b3585f/linuxdeploy-plugin-gstreamer.sh" }
@@ -64,6 +65,7 @@ ratex-katex-fonts = "0.1.14"
 mermaid-rs-renderer = { path = "vendor/mermaid-rs-renderer" }
 aq_trace = { path = "vendor/aq_trace" }
 crop = { version = "0.4", features = ["utf16-metric"] }
+cpal = "0.18"
 blake3 = "1.8.5"
 sys-locale = "0.3.2"
 
@@ -101,6 +103,7 @@ accesskit_windows = "=0.32.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.11", default-features = false, features = ["async-std"] }
+cpal = { version = "0.18", features = ["pulseaudio"] }
 futures-lite = "2"
 gstreamer = "0.24"
 gstreamer-app = "0.24"

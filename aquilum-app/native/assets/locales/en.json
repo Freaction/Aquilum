@@ -193,6 +193,7 @@
       "history": "History",
       "trash": "Trash",
       "sync": "Sync",
+      "dictation": "Dictation",
       "system": "System",
       "shortcuts": "Keyboard shortcuts"
     },
@@ -301,6 +302,40 @@
       "claudeHint": "Run the command in a terminal",
       "codexHint": "Add to ~/.codex/config.toml",
       "geminiHint": "Add to ~/.gemini/settings.json"
+    },
+    "dictation": {
+      "title": "Dictation",
+      "model": "Model",
+      "showButton": "Show dictation button in notes",
+      "modelHint": "Light is faster and suits slow computers. Accurate adds punctuation and understands speech better.",
+      "tier": {
+        "light": "Light",
+        "accurate": "Accurate"
+      },
+      "models": "Model files",
+      "download": "Download",
+      "retry": "Retry",
+      "remove": "Delete models",
+      "apply": "Apply",
+      "downloading": "Downloaded {{percent}}% · {{done}} of {{total}}",
+      "notInstalled": "Will take {{target}}.",
+      "installed": "Installed, {{size}}.",
+      "start": "Start dictation with {{key}}.",
+      "other": "Now {{size}}, after switching {{target}}.",
+      "unsupported": "Dictation is not available on this platform yet.",
+      "network": "Download failed: {{message}}",
+      "corrupt": "A file failed the check, try again: {{url}}",
+      "disk": "Could not write to disk: {{message}}",
+      "source": {
+        "label": "Sound source",
+        "microphone": "Microphone",
+        "system": "Computer audio",
+        "both": "Microphone and computer audio"
+      },
+      "sourceHint": "Computer audio transcribes calls and videos. Works on Windows, macOS 14.6 or later, and Linux with PulseAudio or PipeWire. With both sources, paragraphs are labeled.",
+      "microphone": "Microphone",
+      "microphoneHint": "The list updates by itself when you plug in or remove a device.",
+      "systemDefault": "System default"
     },
     "system": {
       "autostart": "Startup",
@@ -452,6 +487,7 @@
       "pageSearch": "Find in note",
       "focusMode": "Focus mode",
       "wideMode": "Full-width note",
+      "dictate": "Dictation",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "zoomReset": "Reset zoom",
@@ -581,6 +617,17 @@
     "hint": "The text below can be selected and copied (Ctrl+C).",
     "copy": "Copy",
     "retry": "Try again"
+  },
+  "dictation": {
+    "loading": "Preparing · Stop",
+    "setup": "Set up dictation",
+    "start": "Dictate",
+    "pause": "Pause",
+    "resume": "Resume",
+    "stop": "Stop",
+    "failed": "Dictation did not start: {{message}}",
+    "microphoneDenied": "no access to the microphone. Allow it in the app settings.",
+    "muted": "The microphone sends no sound. Check that it is not muted in the system and that the app has access to it."
   },
   "update": {
     "installing": "Installing the update",

@@ -1,0 +1,109 @@
+use super::catalog::Library;
+use super::unpack::unpack;
+use super::{installed, missing_bytes, tidy, Tier};
+use bzip2::write::BzEncoder;
+use std::fs;
+use std::path::Path;
+
+fn archive(path: &Path, files: &[(&str, usize)]) {
+    let encoder = BzEncoder::new(fs::File::create(path).unwrap(), bzip2::Compression::fast());
+    let mut builder = tar::Builder::new(encoder);
+    for (name, bytes) in files {
+        let data = vec![7_u8; *bytes];
+        let mut header = tar::Header::new_gnu();
+        header.set_size(*bytes as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder.append_data(&mut header, format!("pack/lib/{name}"), data.as_slice()).unwrap();
+    }
+    builder.into_inner().unwrap().finish().unwrap();
+}
+
+#[test]
+fn tiers_round_trip_through_their_keys() {
+    for tier in Tier::ALL {
+        assert_eq!(Tier::from_key(tier.key()), tier);
+    }
+    assert_eq!(Tier::from_key("unknown"), Tier::Accurate);
+}
+
+#[test]
+fn only_the_two_engine_libraries_are_unpacked() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("engine.tar.bz2");
+    archive(&path, &[("runtime.dll", 300), ("unused.lib", 50), ("api.dll", 120)]);
+    let runtime = Library { name: "runtime.dll", bytes: 300 };
+    let api = Library { name: "api.dll", bytes: 120 };
+    unpack(&path, [&runtime, &api], dir.path()).unwrap();
+    let mut names: Vec<String> = fs::read_dir(dir.path()).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(names, ["api.dll", "engine.tar.bz2", "runtime.dll"]);
+}
+
+#[test]
+fn a_size_mismatch_leaves_no_partial_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("engine.tar.bz2");
+    archive(&path, &[("runtime.dll", 300), ("api.dll", 120)]);
+    let runtime = Library { name: "runtime.dll", bytes: 301 };
+    let api = Library { name: "api.dll", bytes: 120 };
+    assert!(unpack(&path, [&runtime, &api], dir.path()).is_err());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn an_unfinished_download_is_cleared_away_entirely() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("speech");
+    fs::create_dir_all(root.join("draft")).unwrap();
+    fs::write(root.join("draft").join("encoder.int8.onnx.part"), b"half").unwrap();
+    assert_eq!(installed(&root, false), None);
+    assert!(missing_bytes(&root, Tier::Light, false) < missing_bytes(&root, Tier::Accurate, false));
+    tidy(&root);
+    assert!(!root.exists());
+}
+
+#[test]
+fn both_languages_share_the_accurate_model() {
+    for english in [false, true] {
+        assert!(Tier::Light.installed_bytes(english) < Tier::Accurate.installed_bytes(english));
+    }
+    assert_eq!(
+        Tier::Accurate.installed_bytes(true) - Tier::Light.installed_bytes(true),
+        Tier::Accurate.installed_bytes(false) - Tier::Light.installed_bytes(false),
+    );
+}
+
+#[test]
+fn cleanup_keeps_both_drafts_and_drops_an_outdated_accurate_model() {
+    use super::catalog::{DRAFT, ECHO, ENGLISH, ENGINE, ENGINE_FOLDER, FINAL};
+    let Some(engine) = ENGINE.as_ref() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let sized = |folder: &str, name: &str, bytes: u64| {
+        fs::create_dir_all(root.join(folder)).unwrap();
+        fs::File::create(root.join(folder).join(name)).unwrap().set_len(bytes).unwrap();
+    };
+    for item in engine.files() {
+        sized(ENGINE_FOLDER, item.name, item.bytes);
+    }
+    for model in [&DRAFT, &ENGLISH, &ECHO] {
+        for item in model.files {
+            sized(model.folder, item.name, item.bytes);
+        }
+    }
+    for item in FINAL.files {
+        sized(FINAL.folder, item.name, item.bytes + 1);
+    }
+    assert_eq!(installed(root, false), Some(Tier::Light));
+    tidy(root);
+    assert_eq!(installed(root, false), Some(Tier::Light));
+    assert_eq!(installed(root, true), Some(Tier::Light));
+    assert!(!root.join(FINAL.folder).exists());
+    for item in FINAL.files {
+        sized(FINAL.folder, item.name, item.bytes);
+    }
+    tidy(root);
+    assert_eq!(installed(root, true), Some(Tier::Accurate));
+    assert_eq!(missing_bytes(root, Tier::Accurate, false), 0);
+}

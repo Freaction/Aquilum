@@ -15,9 +15,9 @@ impl App {
                     root.add_layer(picker, Point::ZERO);
                     self.place_layer(root, layer, *rect);
                     root.focus_on(Some(layer));
-                    menu = Some(OpenMenu { layer, button: id });
+                    menu = Some(OpenMenu { layer, button: id, microphones: None });
                 }
-                (Some(Binding::Dropdown { options, selected, .. }), Changed::OpenMenu(rect)) => {
+                (Some(Binding::Dropdown { setter, options, selected }), Changed::OpenMenu(rect)) => {
                     let items: Vec<&str> = options.iter().map(String::as_str).collect();
                     let list = Menu::list("", &items, *selected, *rect);
                     let layer = list.id();
@@ -25,7 +25,8 @@ impl App {
                     self.place_layer(root, layer, *rect);
                     root.edit_widget(id, |mut w| DropdownButton::set_open(&mut w.downcast(), true));
                     root.focus_on(Some(layer));
-                    menu = Some(OpenMenu { layer, button: id });
+                    let microphones = matches!(setter, Setter::Microphone).then(|| self.spoken.microphones.clone());
+                    menu = Some(OpenMenu { layer, button: id, microphones });
                 }
                 _ => {}
             }

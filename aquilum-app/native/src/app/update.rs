@@ -52,6 +52,7 @@ impl App {
             let mut closed = false;
             self.updater.record_attempt(&version, &url);
             match crate::updater::apply(&payload, || {
+                self.finish_dictation(root);
                 self.shutdown();
                 closed = true;
             }) {
@@ -73,7 +74,7 @@ impl App {
             _ => None,
         };
         let Some(chrome) = &self.chrome else { return };
-        if offer.as_ref() == self.update.bar.as_ref().map(|(version, _)| version) {
+        if self.spoken.notice_shown() || offer.as_ref() == self.update.bar.as_ref().map(|(version, _)| version) {
             return;
         }
         self.update.bar = match offer {

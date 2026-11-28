@@ -30,7 +30,8 @@ impl TextEditor {
         if let Some((caret, _)) = self.table_caret() {
             return caret;
         }
-        let compose = self.compose.as_ref().and_then(|(_, cursor)| *cursor).map_or(0, |(start, _)| start);
+        let preview = self.speech_preview.as_ref().filter(|(at, _)| *at == self.focus).map_or(0, |(_, text)| text.len());
+        let compose = self.compose.as_ref().map_or(preview, |(_, cursor)| cursor.map_or(0, |(start, _)| start));
         self.caret_at(self.focus, compose, self.affinity)
     }
 

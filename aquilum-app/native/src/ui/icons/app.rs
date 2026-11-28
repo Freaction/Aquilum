@@ -54,6 +54,18 @@ pub const REFRESH_CW: Icon = Icon::lucide(&[
     Shape::Path("M8 16H3v5"),
 ]);
 pub const POWER: Icon =Icon::lucide(&[Shape::Path("M12 2v10"), Shape::Path("M18.4 6.6a9 9 0 1 1-12.77.04")]);
+pub const MIC: Icon = Icon::lucide(&[Shape::Path("M12 19v3"), Shape::Path("M19 10v2a7 7 0 0 1-14 0v-2"), Shape::Rect { x: 9.0, y: 2.0, w: 6.0, h: 13.0, rx: 3.0 }]);
+pub const MIC_OFF: Icon = Icon::lucide(&[
+    Shape::Path("M2 2l20 20"),
+    Shape::Path("M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"),
+    Shape::Path("M5 10v2a7 7 0 0 0 12 5"),
+    Shape::Path("M15 9.34V5a3 3 0 0 0-5.68-1.33"),
+    Shape::Path("M9 9v3a3 3 0 0 0 5.12 2.12"),
+    Shape::Path("M12 19v3"),
+]);
+const SPEAKER: &str = "M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z";
+pub const VOLUME: Icon = Icon::lucide(&[Shape::Path(SPEAKER), Shape::Path("M16 9a5 5 0 0 1 0 6"), Shape::Path("M19.364 18.364a9 9 0 0 0 0-12.728")]);
+pub const VOLUME_OFF: Icon = Icon::lucide(&[Shape::Path(SPEAKER), Shape::Path("M22 9l-6 6"), Shape::Path("M16 9l6 6")]);
 pub const KEYBOARD: Icon = Icon::lucide(&[
     Shape::Path("M10 8h.01"),
     Shape::Path("M12 12h.01"),

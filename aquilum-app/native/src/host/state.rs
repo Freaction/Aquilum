@@ -113,6 +113,8 @@ impl Host {
         if let Some(out) = &self.args.trace_frames {
             let _ = aq_trace::write(out);
         }
+        if let Some(root) = &mut self.root { self.app.finish_dictation(root); }
+        self.app.shutdown();
         event_loop.exit();
     }
 }

@@ -108,6 +108,10 @@ impl Widget for Slot {
 
     fn paint(&mut self, _ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, _painter: &mut Painter<'_>) {}
 
+    fn accepts_pointer_interaction(&self) -> bool {
+        false
+    }
+
     fn accessibility_role(&self) -> Role {
         Role::GenericContainer
     }

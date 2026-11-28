@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Aquilum listens only while you dictate into a note and recognises speech on this computer, without the internet.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Aquilum records computer audio only when you choose it as the dictation source, to transcribe calls and videos on this computer.</string>
+</dict>
+</plist>

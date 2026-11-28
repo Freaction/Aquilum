@@ -9,6 +9,7 @@ pub struct TextEditor {
     pub(super) focus: usize,
     pub(super) affinity: Affinity,
     pub(super) column: Option<f64>,
+    pub(super) speech_preview: Option<(usize, String)>,
     pub(super) compose: Option<(String, Option<(usize, usize)>)>,
     pub(super) width: f64,
     pub(super) past_end: f64,

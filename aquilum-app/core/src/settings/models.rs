@@ -231,6 +231,7 @@ pub struct AppConfig {
     pub templates: TemplateSettings,
     pub files: FilesSettings,
     pub updates: UpdateSettings,
+    pub dictation: super::dictation::DictationSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

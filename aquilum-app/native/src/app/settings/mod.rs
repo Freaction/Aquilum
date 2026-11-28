@@ -31,9 +31,11 @@ use crate::ui::widgets::Pressed;
 pub(super) struct OpenMenu {
     pub(super) layer: WidgetId,
     button: WidgetId,
+    microphones: Option<Vec<crate::dictation::Microphone>>,
 }
 
 pub(super) enum Effect {
+    Dictation,
     None,
     Smart(crate::ui::editor::Smart),
     Rescale,
@@ -46,10 +48,11 @@ pub(super) enum Effect {
 impl App {
     pub(super) fn open_settings(&mut self, root: &mut RenderRoot) {
         let section = self.interface.settings_section().and_then(Section::from_key).unwrap_or(Section::Ui);
-        self.show_settings(root, section);
+        self.present_settings(root, section, true);
     }
 
-    fn settings_context(&self, copied: Option<usize>, trash_page: usize) -> Context {
+    fn settings_context(&self, section: Section, copied: Option<usize>, trash_page: usize) -> Context {
+        self.dictation.watch(section == Section::Dictation);
         let workspace = self.tree.root().map(Path::to_path_buf);
         let known = workspace.as_deref().and_then(|root| self.workspace.core.ui_state.workspace(root));
         let home_page = known.as_ref().map(|known| known.home_page.clone()).unwrap_or_default();
@@ -70,13 +73,19 @@ impl App {
             sync_size: self.workspace.core.sync.size(),
             sync_due: self.workspace.core.sync.due(),
             sync_last: self.workspace.core.sync.last(),
+            dictation: (section == Section::Dictation && aquilum_core::speech::supported()).then(|| self.dictation_state()),
         }
     }
 
     pub(in crate::app) fn show_settings(&mut self, root: &mut RenderRoot, section: Section) {
+        self.present_settings(root, section, false);
+    }
+
+    fn present_settings(&mut self, root: &mut RenderRoot, section: Section, listing: bool) {
         let config = self.workspace.core.settings.get_config();
-        let ctx = self.settings_context(None, 0);
-        let (layer, dialog) = settings::dialog(&config, &ctx, section);
+        let ctx = self.settings_context(section, None, 0);
+        let (layer, mut dialog) = settings::dialog(&config, &ctx, section);
+        dialog.listing = listing;
         self.show_layer(root, layer, Point::ORIGIN, |_| Popup::Settings { dialog, menu: None });
         self.fit_settings(root);
     }
@@ -101,6 +110,10 @@ impl App {
     fn finish(&mut self, root: &mut RenderRoot, effect: Effect) -> Outcome {
         match effect {
             Effect::None => Outcome::default(),
+            Effect::Dictation => {
+                self.refresh_dictation_controls(root);
+                Outcome::default()
+            }
             Effect::Smart(smart) => {
                 if let Some(ids) = &self.note_ids {
                     ids.body.edit(root, |mut body| TextEditor::set_smart(&mut body, smart));

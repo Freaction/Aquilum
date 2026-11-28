@@ -150,6 +150,7 @@ impl App {
         root.remove_layer(layer);
         match commands.get(*item) {
             Some(&MenuCommand::Version(index, command)) => self.version_command(root, index, command),
+            Some(&MenuCommand::DictationSource(key)) => self.choose_dictation_source(root, key),
             Some(&MenuCommand::Table(command)) => self.table_command(root, command),
             Some(&MenuCommand::Note(command)) => return self.note_command(root, command),
             Some(&MenuCommand::Cover(action)) => self.cover_action(root, action),

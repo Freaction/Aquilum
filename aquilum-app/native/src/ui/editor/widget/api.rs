@@ -91,6 +91,7 @@ impl TextEditor {
         widget.refind(&[]);
         widget.embed_scrolls.clear();
         widget.compose = None;
+        widget.speech_preview = None;
         widget.extra_cursors.clear();
         widget.media = Default::default();
         (widget.table, widget.hovered_table, widget.hovered_link, widget.unit) = (None, None, None, None);
@@ -155,6 +156,20 @@ impl TextEditor {
     pub fn change_outside(this: &mut WidgetMut<'_, Self>, change: Change, undoable: bool) {
         let widget = &mut *this.widget;
         widget.remember(vec![change], (widget.anchor, widget.focus), Kind::Outside, undoable);
+    }
+
+    pub fn preview_dictation(this: &mut WidgetMut<'_, Self>, text: &str) {
+        let widget = &mut *this.widget;
+        if let Some((at, _)) = widget.speech_preview.take() {
+            widget.doc.invalidate(widget.doc.floor(at));
+        }
+        if !text.is_empty() {
+            let at = widget.selection().start;
+            widget.doc.invalidate(at);
+            widget.speech_preview = Some((at, text.to_owned()));
+            widget.follow_caret = true;
+        }
+        Self::repaint(this);
     }
 
     pub fn insert_text(this: &mut WidgetMut<'_, Self>, text: &str) {

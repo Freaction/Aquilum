@@ -13,6 +13,11 @@ fn android_main(app: AndroidApp) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dmitriy_aquilum_MainActivity_onMicrophone<'local>(_: EnvUnowned<'local>, _: JClass<'local>, granted: jboolean) {
+    aquilum_native::android_microphone(granted);
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_dmitriy_aquilum_ImeView_onImeState<'local>(
     mut env: EnvUnowned<'local>,
     _: JClass<'local>,

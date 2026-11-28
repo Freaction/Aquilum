@@ -26,6 +26,7 @@ impl TextEditor {
             affinity: Affinity::Downstream,
             column: None,
             compose: None,
+            speech_preview: None,
             width: 0.0,
             past_end: 0.0,
             caret_visible: true,

@@ -7,6 +7,7 @@ mod commands;
 mod book;
 mod confirm;
 mod core_events;
+mod dictation;
 mod embeds;
 mod file_menu;
 mod find;
@@ -85,6 +86,7 @@ pub(in crate::app) enum Popup {
 
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::app) enum MenuCommand {
+    DictationSource(&'static str),
     Version(usize, history::VersionCommand),
     Table(crate::ui::editor::TableCommand),
     Note(note_page::menu::NoteCommand),
@@ -176,6 +178,8 @@ pub struct App {
     hold: Option<Instant>,
     updater: crate::updater::Updater,
     update: update::UpdateView,
+    dictation: crate::dictation::Dictation,
+    spoken: dictation::Spoken,
     pub open_error: Option<(PathBuf, String)>,
     pub open_error_ids: Option<crate::ui::note::OpenErrorIds>,
     pub save_error_ids: Option<crate::ui::note::SaveErrorIds>,

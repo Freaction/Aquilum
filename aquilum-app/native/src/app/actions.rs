@@ -31,7 +31,7 @@ impl App {
         if self.popup.is_some() {
             return self.on_popup_action(root, id, &action);
         }
-        if self.on_update_bar(root, id, &action) {
+        if self.on_update_bar(root, id, &action) || self.on_dictation_button(root, id, &action) {
             return Outcome::default();
         }
         if self.is_graph_widget(id) {

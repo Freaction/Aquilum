@@ -8,6 +8,7 @@ pub mod note;
 pub mod editor;
 pub mod scroll;
 pub mod update;
+pub mod notice;
 pub mod search;
 pub mod find;
 pub mod settings;

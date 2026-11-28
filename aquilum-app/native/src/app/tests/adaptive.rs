@@ -146,6 +146,20 @@ fn back_closes_the_top_element_then_walks_history() {
 }
 
 #[test]
+fn a_phone_opens_settings_as_a_list_and_a_named_section_directly() {
+    use crate::ui::settings::{Pane, schema::Section};
+    let mut h = at_width(360.0);
+    let pane = |h: &Harness| match &h.app.popup { Some(Popup::Settings { dialog, .. }) => Some((dialog.pane(), dialog.section)), _ => None };
+    h.app.open_settings(&mut h.root);
+    assert!(matches!(pane(&h), Some((Pane::List, _))), "общий вход — список разделов");
+    h.app.command(&mut h.root, Command::Back).expect("«Назад» обработан");
+    h.deliver();
+    assert!(h.app.popup.is_none());
+    h.app.show_settings(&mut h.root, Section::Dictation);
+    assert!(matches!(pane(&h), Some((Pane::Detail, Section::Dictation))), "переход к разделу — сразу раздел");
+}
+
+#[test]
 fn back_closes_menus_like_their_own_dismissal() {
     let mut h = at_width(360.0);
     let folder = h.vault.path().to_path_buf();

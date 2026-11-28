@@ -7,7 +7,7 @@ use crate::ui::dialog::DialogAnswer;
 use crate::ui::menu::MenuChoice;
 use crate::ui::settings::Binding;
 use crate::ui::settings::controls::{Changed, DropdownButton, Picked};
-use crate::ui::settings::schema::Value;
+use crate::ui::settings::schema::{Setter, Value};
 use crate::ui::widgets::Pressed;
 
 impl App {
@@ -52,6 +52,12 @@ impl App {
         }
 
         if let Some(menu) = menu {
+            if !root.has_widget(menu.button) {
+                if root.has_widget(menu.layer) { root.remove_layer(menu.layer); }
+                self.popup = Some(Popup::Settings { dialog, menu: None });
+                self.refresh_settings(root);
+                return Outcome::default();
+            }
             if id == menu.button && matches!(action.downcast_ref::<Changed>(), Some(Changed::OpenColor(_))) {
                 root.remove_layer(menu.layer);
                 root.focus_on(Some(dialog.layer));
@@ -84,7 +90,11 @@ impl App {
                         let label = options.get(*index).cloned().unwrap_or_default();
                         let setter = *setter;
                         root.edit_widget(menu.button, |mut w| DropdownButton::set_label(&mut w.downcast(), &label));
-                        effect = self.apply(setter, Value::Index(*index));
+                        let value = match (setter, &menu.microphones) {
+                            (Setter::Microphone, Some(microphones)) => Value::Text(index.checked_sub(1).and_then(|at| microphones.get(at)).map(|device| device.id.clone()).unwrap_or_default()),
+                            _ => Value::Index(*index),
+                        };
+                        effect = self.apply(setter, value);
                     }
                     root.focus_on(Some(dialog.layer));
                     self.popup = Some(Popup::Settings { dialog, menu: None });
@@ -95,12 +105,17 @@ impl App {
                 }
                 None | Some(MenuChoice::Hover(_) | MenuChoice::Sub(_)) => self.popup = Some(Popup::Settings { dialog, menu: Some(menu) }),
             }
-            return self.finish(root, effect);
+            let outcome = self.finish(root, effect);
+            if matches!(&self.popup, Some(Popup::Settings { menu: None, .. })) {
+                self.refresh_settings(root);
+            }
+            return outcome;
         }
 
         let closing = (id == dialog.layer && matches!(action.downcast_ref::<DialogAnswer>(), Some(DialogAnswer::Cancel)))
             || (dialog.is_close(id) && action.downcast_ref::<Pressed>().is_some());
         if closing {
+            self.dictation.watch(false);
             crate::ui::dialog::close(root, dialog.layer);
             return Outcome::default();
         }

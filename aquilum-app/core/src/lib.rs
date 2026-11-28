@@ -14,6 +14,7 @@ pub mod migration;
 pub mod paths;
 pub mod search;
 pub mod settings;
+pub mod speech;
 pub(crate) mod sqlite;
 pub mod sync;
 pub mod text;

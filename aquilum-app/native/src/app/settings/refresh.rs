@@ -18,7 +18,7 @@ impl App {
         let offset = dialog.content.get(root).map(|area| area.inner().offset());
         let travel = travels(root, &dialog.bindings);
         let config = self.workspace.core.settings.get_config();
-        let ctx = self.settings_context(dialog.copied, dialog.trash_page);
+        let ctx = self.settings_context(dialog.section, dialog.copied, dialog.trash_page);
         let (card, finish) = settings::card(&config, &ctx, dialog.section);
         root.edit_widget(dialog.layer, |mut w| Modal::set_card(&mut w.downcast(), card, &crate::i18n::t("settings.title")));
         let fresh = SettingsDialog { listing: dialog.listing, ..finish(dialog.layer) };
@@ -63,7 +63,7 @@ impl App {
         dialog.trash_page = 0;
         self.interface.set_settings_section(section.key());
         let config = self.workspace.core.settings.get_config();
-        let ctx = self.settings_context(None, 0);
+        let ctx = self.settings_context(section, None, 0);
         let (content, bindings) = settings::content(&config, &ctx, section);
         dialog.bindings = bindings;
         dialog.content.edit(root, |mut area| {
@@ -79,10 +79,10 @@ impl App {
     }
 
     pub(in crate::app) fn refresh_settings(&mut self, root: &mut RenderRoot) {
-        let Some(Popup::Settings { dialog, .. }) = &self.popup else { return };
+        let Some(Popup::Settings { dialog, menu: None }) = &self.popup else { return };
         let (section, copied, page) = (dialog.section, dialog.copied, dialog.trash_page);
         let config = self.workspace.core.settings.get_config();
-        let ctx = self.settings_context(copied, page);
+        let ctx = self.settings_context(section, copied, page);
         let (content, bindings) = settings::content(&config, &ctx, section);
         let Some(Popup::Settings { dialog, .. }) = &mut self.popup else { return };
         let travel = travels(root, &dialog.bindings);

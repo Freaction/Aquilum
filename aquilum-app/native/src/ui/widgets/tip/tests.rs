@@ -77,3 +77,20 @@ fn a_finger_never_starts_a_tooltip() {
     root.handle_pointer_event(moved(TOUCH, pointer_at(button.center().x, button.center().y, 1.0)));
     assert!(crate::ui::timer::next().is_none());
 }
+
+#[test]
+fn a_long_label_wraps_inside_the_bubble() {
+    const TIP: WidgetTag<TipLayer> = WidgetTag::named("подсказка");
+    let text = "Источник звука: Микрофон и звук компьютера, а ещё очень длинное пояснение";
+    let tip = TipLayer::new(text, Some("Ctrl + Shift + D"), Rect::new(600.0, 500.0, 700.0, 540.0), masonry::kurbo::Axis::Vertical).with_tag(TIP);
+    let mut root = RenderRoot::new(tip.erased(), |_| {}, crate::test_dir::options(800, 600, 1.0));
+    crate::ui::theme::register_fonts(&mut root);
+    let _ = root.redraw();
+    let layer = root.get_widget_with_tag(TIP).unwrap();
+    let bubble = layer.inner().bubble;
+    assert!(bubble.width() <= crate::ui::tokens::size::TOOLTIP_MAX_WIDTH + 0.5, "{bubble:?}");
+    for child in layer.children()[0].children() {
+        let edge = child.ctx().bounding_box().x1;
+        assert!(edge <= bubble.x1 + 0.5, "текст вышел за подсказку: {edge} > {}", bubble.x1);
+    }
+}

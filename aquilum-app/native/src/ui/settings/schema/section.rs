@@ -12,15 +12,16 @@ pub enum Section {
     History,
     Trash,
     Sync,
+    Dictation,
     System,
     Shortcuts,
 }
 
 impl Section {
     pub const ALL: &[Section] = if crate::system::DESKTOP {
-        &[Section::Ui, Section::Editor, Section::Reader, Section::Data, Section::Analysis, Section::Mcp, Section::History, Section::Trash, Section::Sync, Section::System, Section::Shortcuts]
+        &[Section::Ui, Section::Editor, Section::Reader, Section::Data, Section::Analysis, Section::Mcp, Section::History, Section::Trash, Section::Sync, Section::Dictation, Section::System, Section::Shortcuts]
     } else {
-        &[Section::Ui, Section::Editor, Section::Reader, Section::Data, Section::Analysis, Section::History, Section::Trash, Section::Sync, Section::System, Section::Shortcuts]
+        &[Section::Ui, Section::Editor, Section::Reader, Section::Data, Section::Analysis, Section::History, Section::Trash, Section::Sync, Section::Dictation, Section::System, Section::Shortcuts]
     };
 
     pub fn key(self) -> &'static str {
@@ -34,6 +35,7 @@ impl Section {
             Section::History => "history",
             Section::Trash => "trash",
             Section::Sync => "sync",
+            Section::Dictation => "dictation",
             Section::System => "system",
             Section::Shortcuts => "shortcuts",
         }
@@ -63,6 +65,7 @@ impl Section {
             Section::History => icons::HISTORY,
             Section::Trash => icons::TRASH,
             Section::Sync => icons::CLOUD,
+            Section::Dictation => icons::MIC,
             Section::System => icons::POWER,
             Section::Shortcuts => icons::KEYBOARD,
         }
