@@ -188,4 +188,3 @@ fn listen(session: &mut Session, live: &mut Live, inbox: &Receiver<Order>, signa
         }
     }
 }
-
