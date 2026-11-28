@@ -261,7 +261,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get remove -y $(dpkg-query -W -f='${Package}\n' 'libunwind-*-dev' 2>/dev/null) || true
-          sudo apt-get install -y libunwind-dev libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev \
+          sudo apt-get install -y libunwind-dev libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev libasound2-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav \
             xvfb openbox wmctrl imagemagick file
