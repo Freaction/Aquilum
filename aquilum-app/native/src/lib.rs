@@ -43,6 +43,7 @@ mod note;
 mod output;
 mod paths;
 mod pdf;
+mod placeholders;
 mod rank;
 mod rope;
 mod stats;

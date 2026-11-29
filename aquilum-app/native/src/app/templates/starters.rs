@@ -5,7 +5,7 @@ use aquilum_core::files::document::read_text;
 use aquilum_core::files::gate;
 use aquilum_core::history::Source;
 
-use super::apply_placeholders;
+use crate::placeholders::apply_placeholders;
 use crate::frontmatter::{self, AUTHOR, BOOK_COVER, BOOK_FILE, BOOK_TYPE, COVER, CREATED, PAGE_COVER, PAGES, RATING, READ_PERCENT, READER_POSITION, STATUS, TAGS, TYPE};
 
 const CREATED_PLACEHOLDER: &str = "{{date:DD-MM-YYYY}} | ({{time:HH:mm}})";

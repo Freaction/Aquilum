@@ -53,7 +53,7 @@ fn names(key: &str) -> impl Iterator<Item = String> {
 }
 
 pub fn suggest_keys(query: &str) -> Vec<String> {
-    crate::rank::rank(KEYS, query).into_iter().map(str::to_owned).collect()
+    crate::rank::rank(KEYS, query)
 }
 
 pub fn is_key(found: &str, key: &str) -> bool {

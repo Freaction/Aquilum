@@ -1,24 +1,15 @@
 use super::*;
 
-fn suggesting(name: &str, text: &str, moves: &[NamedKey], typed: &str, what: &str) -> Harness {
-    let mut h = Harness::new();
-    let note = h.write_note(name, text);
-    h.app.interface.set_metadata_expanded(&note, true);
-    h.open(note);
-    let _ = h.root.redraw();
-    h.focus_editor();
-    for key in moves {
-        h.key(Key::Named(key.clone()), Modifiers::empty());
-    }
+fn suggesting(text: &str, moves: &[NamedKey], typed: &str, what: &str) -> Harness {
+    let mut h = editing(text, moves);
     h.type_text(typed);
-    h.app.on_core_events(&mut h.root);
-    let _ = h.root.redraw();
+    h.step();
     assert!(h.app.suggest_layer.is_some(), "{what}: {:?}", h.body_text());
     h
 }
 
-fn complete(name: &str, text: &str, moves: &[NamedKey], typed: &str, what: &str) -> String {
-    let mut h = suggesting(name, text, moves, typed, what);
+fn complete(text: &str, moves: &[NamedKey], typed: &str, what: &str) -> String {
+    let mut h = suggesting(text, moves, typed, what);
     h.key(Key::Named(NamedKey::Enter), Modifiers::empty());
     let _ = h.root.redraw();
     h.app.on_core_events(&mut h.root);
@@ -27,7 +18,7 @@ fn complete(name: &str, text: &str, moves: &[NamedKey], typed: &str, what: &str)
 
 #[test]
 fn page_cover_field_suggests_pattern_names() {
-    let text = complete("Обложка.md", "---\nPage_cover:\n---\nтекст", &[NamedKey::ArrowDown, NamedKey::End], " tun", "подсказки обложек не появились");
+    let text = complete("---\nPage_cover:\n---\nтекст", &[NamedKey::ArrowDown, NamedKey::End], " tun", "подсказки обложек не появились");
     assert_eq!(text, "---\nPage_cover: tunnel\n---\nтекст");
     assert_eq!(crate::cover::pattern_id(Some("tunnel")), Some("tunnel"));
     assert_eq!(crate::cover::pattern_id(Some("pattern:Tunnel")), Some("tunnel"));
@@ -35,18 +26,31 @@ fn page_cover_field_suggests_pattern_names() {
 
 #[test]
 fn frontmatter_keys_are_suggested_whatever_the_case() {
-    let text = complete("Свойства.md", "---\n\n---\nтекст", &[NamedKey::ArrowDown], "PAGE_c", "подсказки ключей не появились");
+    let text = complete("---\n\n---\nтекст", &[NamedKey::ArrowDown], "PAGE_c", "подсказки ключей не появились");
     assert_eq!(text, "---\nPage_cover: \n---\nтекст");
 }
 
 #[test]
 fn escape_closes_suggestions_without_editing() {
-    let mut h = suggesting("Свойства.md", "---\n\n---\nтекст", &[NamedKey::ArrowDown], "PAGE_c", "подсказки ключей не появились");
+    let mut h = suggesting("---\n\n---\nтекст", &[NamedKey::ArrowDown], "PAGE_c", "подсказки ключей не появились");
     h.escape();
     let _ = h.root.redraw();
     h.app.on_core_events(&mut h.root);
     assert!(h.app.suggest_layer.is_none(), "Esc не закрыл подсказки");
     assert_eq!(h.body_text(), "---\nPAGE_c\n---\nтекст");
+}
+
+#[test]
+fn a_word_still_being_composed_after_brackets_is_suggested_and_a_tap_links_it_whole() {
+    let mut h = editing("", &[]);
+    let target = h.vault.path().join("Выгрузка 29.11.2026.md");
+    std::fs::write(&target, "x").unwrap();
+    h.app.tree.paths_changed(&mut h.root, &[target]);
+    h.type_text("[[");
+    compose(&mut h, "Выгруз");
+    assert!(h.wait_for(|h| h.app.suggest_layer.is_some()), "составляемое слово не дало подсказок");
+    tap_suggestion(&mut h, 0);
+    assert_eq!(h.body_text(), "[[Выгрузка 29.11.2026]]");
 }
 
 #[test]

@@ -90,8 +90,13 @@ final class ImeView extends View {
         if (restart) {
             keyboard.restartInput(this);
         } else {
-            keyboard.updateSelection(this, anchor, cursor, start, end);
+            select();
         }
+    }
+
+    private void select() {
+        keyboard.updateSelection(this, Selection.getSelectionStart(text), Selection.getSelectionEnd(text),
+                BaseInputConnection.getComposingSpanStart(text), BaseInputConnection.getComposingSpanEnd(text));
     }
 
     @Override
@@ -134,6 +139,7 @@ final class ImeView extends View {
     private boolean edited(boolean done) {
         if (batch == 0) {
             send(false);
+            select();
         }
         return done;
     }

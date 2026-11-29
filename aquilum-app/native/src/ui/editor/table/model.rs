@@ -59,6 +59,10 @@ impl Table {
         Table { cells: vec![vec![String::new(); cols]; rows], merges: Vec::new(), aligns: vec![None; cols], heights: vec![DEFAULT_ROW; rows], widths: vec![DEFAULT_COL; cols], explicit: false }
     }
 
+    pub fn starter() -> String {
+        format!("{}\n", Table::empty(2, 2).serialize())
+    }
+
     pub fn rows(&self) -> usize {
         self.cells.len()
     }

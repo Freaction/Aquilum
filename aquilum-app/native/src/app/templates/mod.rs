@@ -1,5 +1,4 @@
 pub mod dialog;
-pub mod placeholders;
 pub mod scan;
 mod starters;
 
@@ -20,7 +19,6 @@ use crate::ui::scroll::ScrollArea;
 use crate::ui::search::{self, Placeholder};
 use crate::ui::widgets::Slot;
 
-pub use placeholders::apply_placeholders;
 pub use scan::NoteTemplate;
 pub use starters::write_starters;
 use starters::template_text;

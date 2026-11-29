@@ -11,4 +11,29 @@ mod menu_embeds;
 mod page;
 mod place;
 mod saving;
+mod slash;
 mod suggest;
+mod title;
+
+fn editing(text: &str, moves: &[NamedKey]) -> Harness {
+    let mut h = Harness::new();
+    let note = h.write_note("Заметка.md", text);
+    h.app.interface.set_metadata_expanded(&note, true);
+    h.open(note);
+    let _ = h.root.redraw();
+    h.focus_editor();
+    for key in moves {
+        h.key(Key::Named(key.clone()), Modifiers::empty());
+    }
+    h
+}
+
+fn compose(h: &mut Harness, word: &str) {
+    h.root.handle_text_event(TextEvent::Ime(masonry::core::Ime::Preedit(word.into(), Some((word.len(), word.len())))));
+}
+
+fn tap_suggestion(h: &mut Harness, index: usize) {
+    let (layer, editor) = h.app.suggest_layer.expect("подсказки не открылись");
+    h.root.edit_widget(editor, |mut w| crate::ui::editor::TextEditor::commit_compose(&mut w.downcast()));
+    h.act(layer, crate::ui::suggest::SuggestPicked(index));
+}

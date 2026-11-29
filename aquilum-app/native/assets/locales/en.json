@@ -59,6 +59,27 @@
       "addRow": "Add row"
     }
   },
+  "slash": {
+    "heading1": "Heading 1",
+    "heading2": "Heading 2",
+    "heading3": "Heading 3",
+    "quote": "Quote",
+    "divider": "Divider",
+    "bullets": "Bulleted list",
+    "numbers": "Numbered list",
+    "tasks": "Task list",
+    "code": "Code",
+    "math": "Math",
+    "callout": "Callout",
+    "table": "Table",
+    "dataview": "Dataview query",
+    "flowchart": "Flowchart",
+    "sequence": "Sequence diagram",
+    "gantt": "Gantt chart",
+    "mindmap": "Mind map",
+    "date": "Date",
+    "datetime": "Date and time"
+  },
   "tabs": {
     "graph": "Graph",
     "newTab": "New tab",

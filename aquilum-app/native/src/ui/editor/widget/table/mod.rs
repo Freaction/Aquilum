@@ -132,9 +132,8 @@ impl TextEditor {
         Self::edited(this);
     }
 
-    pub fn insert_table(this: &mut WidgetMut<'_, Self>, cols: usize, rows: usize) {
-        let text = format!("{}\n", Table::empty(cols, rows).serialize());
-        Self::insert_text(this, &text);
+    pub fn insert_table(this: &mut WidgetMut<'_, Self>) {
+        Self::insert_text(this, &Table::starter());
     }
 
     pub(super) fn leave_table(&mut self) {

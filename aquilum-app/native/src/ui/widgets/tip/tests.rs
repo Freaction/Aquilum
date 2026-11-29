@@ -62,7 +62,7 @@ fn a_mouse_hover_shows_the_label_with_keys_inside_the_window_and_a_press_hides_i
     let (text, layer) = shown.expect("подсказка не появилась");
     assert_eq!(text, "Поиск");
     let tip = root.get_widget(layer).unwrap();
-    assert_eq!(tip.children()[0].children().len(), 2, "в подсказке нет сочетания клавиш");
+    assert_eq!(tip.children().len(), 2, "в подсказке нет сочетания клавиш");
     let bubble = tip.downcast::<TipLayer>().unwrap().inner().bubble;
     assert!(Rect::new(0.0, 0.0, 400.0, 300.0).contains(bubble.origin()) && bubble.x1 <= 400.0 && bubble.y1 <= 300.0, "подсказка вышла за окно: {bubble:?}");
     assert!(bubble.y1 <= button.y0, "у нижнего края подсказка должна встать над кнопкой: {bubble:?} {button:?}");
@@ -78,19 +78,33 @@ fn a_finger_never_starts_a_tooltip() {
     assert!(crate::ui::timer::next().is_none());
 }
 
-#[test]
-fn a_long_label_wraps_inside_the_bubble() {
+fn laid_out(text: &str, keys: Option<&str>) -> (Rect, Vec<Rect>) {
     const TIP: WidgetTag<TipLayer> = WidgetTag::named("подсказка");
-    let text = "Источник звука: Микрофон и звук компьютера, а ещё очень длинное пояснение";
-    let tip = TipLayer::new(text, Some("Ctrl + Shift + D"), Rect::new(600.0, 500.0, 700.0, 540.0), masonry::kurbo::Axis::Vertical).with_tag(TIP);
+    let tip = TipLayer::new(text, keys, Rect::new(600.0, 500.0, 700.0, 540.0), masonry::kurbo::Axis::Vertical).with_tag(TIP);
     let mut root = RenderRoot::new(tip.erased(), |_| {}, crate::test_dir::options(800, 600, 1.0));
     crate::ui::theme::register_fonts(&mut root);
     let _ = root.redraw();
     let layer = root.get_widget_with_tag(TIP).unwrap();
-    let bubble = layer.inner().bubble;
+    (layer.inner().bubble, layer.children().iter().map(|child| child.ctx().bounding_box()).collect())
+}
+
+#[test]
+fn a_short_label_keeps_the_bubble_narrow_with_keys_on_the_same_line() {
+    let (bubble, parts) = laid_out("Поиск", Some("Ctrl + O"));
+    assert!(bubble.width() < crate::ui::tokens::size::TOOLTIP_MAX_WIDTH / 2.0, "короткая подсказка растянута: {bubble:?}");
+    let (text, keys) = (parts[0], parts[1]);
+    assert!(keys.x0 >= text.x1 && (keys.center().y - text.center().y).abs() < 1.0, "клавиши не в строке с текстом: {text:?} {keys:?}");
+    let (alone, _) = laid_out("Поиск", None);
+    assert!(alone.width() < bubble.width(), "без клавиш подсказка не уже: {alone:?} {bubble:?}");
+}
+
+#[test]
+fn a_long_label_wraps_inside_the_bubble_with_keys_below() {
+    let (bubble, parts) = laid_out("Источник звука: Микрофон и звук компьютера, а ещё очень длинное пояснение", Some("Ctrl + Shift + D"));
     assert!(bubble.width() <= crate::ui::tokens::size::TOOLTIP_MAX_WIDTH + 0.5, "{bubble:?}");
-    for child in layer.children()[0].children() {
-        let edge = child.ctx().bounding_box().x1;
-        assert!(edge <= bubble.x1 + 0.5, "текст вышел за подсказку: {edge} > {}", bubble.x1);
+    for part in &parts {
+        assert!(part.x1 <= bubble.x1 + 0.5 && part.y1 <= bubble.y1 + 0.5, "текст вышел за подсказку: {part:?} {bubble:?}");
     }
+    let (text, keys) = (parts[0], parts[1]);
+    assert!(keys.y0 >= text.y1 && keys.x0 == text.x0, "клавиши не под текстом: {text:?} {keys:?}");
 }

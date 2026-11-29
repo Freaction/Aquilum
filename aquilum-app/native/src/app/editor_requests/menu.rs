@@ -165,7 +165,7 @@ impl App {
                 }
             }
             EditorCommand::InsertBook => edit(root, &|e| TextEditor::insert_text(e, "> [!book] [[Название книги]]\n")),
-            EditorCommand::InsertTable => edit(root, &|e| TextEditor::insert_table(e, 2, 2)),
+            EditorCommand::InsertTable => edit(root, &TextEditor::insert_table),
             EditorCommand::InsertFrontmatter => {
                 if !self.has_frontmatter() {
                     let mut text = self.text.clone();

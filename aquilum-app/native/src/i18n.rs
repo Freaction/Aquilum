@@ -8,7 +8,7 @@ use serde_json::Value;
 
 static RUSSIAN: AtomicBool = AtomicBool::new(false);
 
-fn locale(russian: bool) -> &'static Value {
+pub(crate) fn locale(russian: bool) -> &'static Value {
     static RU: OnceLock<Value> = OnceLock::new();
     static EN: OnceLock<Value> = OnceLock::new();
     let (cell, source) = if russian {

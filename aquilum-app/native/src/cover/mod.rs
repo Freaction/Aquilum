@@ -112,7 +112,7 @@ fn named_pattern(name: &str) -> Option<&'static str> {
 pub fn suggest_patterns(query: &str) -> Vec<String> {
     let query = query.trim().to_lowercase();
     let query = query.strip_prefix(PREFIX).unwrap_or(&query);
-    crate::rank::rank(PATTERN_IDS, query).into_iter().map(str::to_owned).collect()
+    crate::rank::rank(PATTERN_IDS, query)
 }
 
 pub fn random_pattern(current: Option<&str>) -> String {

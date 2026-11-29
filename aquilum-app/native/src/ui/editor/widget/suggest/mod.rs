@@ -2,6 +2,7 @@ mod context;
 
 use super::*;
 use crate::ui::editor::resolve::{Request, Suggestions};
+use crate::ui::editor::slash::{self, Slash};
 use crate::ui::keymap::{self, Command, Scope};
 use masonry::core::WidgetId;
 use masonry::core::keyboard::Modifiers;
@@ -14,6 +15,7 @@ enum Source {
     Link { wrap: bool, close: bool },
     Key,
     Value,
+    Slash { block: bool },
 }
 
 impl Source {
@@ -32,7 +34,7 @@ impl Source {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Suggest {
     from: usize,
-    to: usize,
+    pub(in crate::ui::editor::widget) to: usize,
     query: String,
     items: Vec<String>,
     selected: usize,
@@ -51,13 +53,13 @@ impl TextEditor {
             return self.publish_suggest(id);
         }
         let Some(resolver) = self.doc.resolver.clone() else { return };
-        let Some(min) = resolver.suggest_min() else { return self.close_suggest() };
-        let Some((from, to, query, source)) = self.suggest_context().filter(|c| c.2.chars().count() >= min) else {
+        let min = resolver.suggest_min();
+        let Some((from, to, query, source)) = self.suggest_context().filter(|c| matches!(c.3, Source::Slash { .. }) || min.is_some_and(|min| c.2.chars().count() >= min)) else {
             return self.close_suggest();
         };
-        let items = match resolver.suggest(&query) {
-            Some(items) => items,
-            None => self.suggest.as_ref().map(|s| s.items.clone()).unwrap_or_default(),
+        let items = match source {
+            Source::Slash { block } => slash::matching(&query, block),
+            _ => resolver.suggest(&query).or_else(|| self.suggest.as_ref().map(|s| s.items.clone())).unwrap_or_default(),
         };
         let selected = self.keep_selected(&query, &items);
         self.suggest = Some(Suggest { from, to, query, items, selected, source });
@@ -80,7 +82,7 @@ impl TextEditor {
         let Some(resolver) = self.doc.resolver.clone() else { return };
         let view = self.suggest.as_ref().filter(|s| !s.items.is_empty() && self.laid_out()).map(|s| Suggestions {
             editor: id,
-            caret: self.caret_at(s.from - s.source.lead(), 0, Affinity::Downstream),
+            caret: self.caret_at((s.from - s.source.lead()).min(self.focus), 0, Affinity::Downstream),
             query: s.query.clone(),
             items: s.items.clone(),
             selected: s.selected,
@@ -144,16 +146,21 @@ impl TextEditor {
     }
 
     pub(super) fn accept_suggest(&mut self, index: usize) -> bool {
-        let Some(s) = self.suggest.clone() else { return false };
-        let Some(title) = s.items.get(index) else { return false };
-        let insert = match s.source {
-            Source::Link { wrap, close } => format!("{}{title}{}", if wrap { OPEN } else { "" }, if close { CLOSE } else { "" }),
-            Source::Key => format!("{title}: "),
-            Source::Value => title.clone(),
+        let Some((source, title)) = self.suggest.as_ref().and_then(|s| Some((s.source, s.items.get(index)?.clone()))) else { return false };
+        let (insert, caret) = match source {
+            Source::Link { wrap, close } => (format!("{}{title}{}", if wrap { OPEN } else { "" }, if close { CLOSE } else { "" }), None),
+            Source::Key => (format!("{title}: "), None),
+            Source::Value => (title, None),
+            Source::Slash { .. } => {
+                let Some((text, caret)) = slash::named(&title).map(Slash::text) else { return false };
+                (text, Some(caret))
+            }
         };
-        let skip = matches!(s.source, Source::Link { close: false, .. }) && self.doc.after(s.to).starts_with(CLOSE);
-        let caret = s.from + insert.len() + if skip { CLOSE.len() } else { 0 };
-        self.dispatch(vec![(s.from..s.to, insert)], Some((caret, caret)), Kind::Other);
+        self.take_compose();
+        let Some((from, to)) = self.suggest.as_ref().map(|s| (s.from, s.to)) else { return false };
+        let skip = matches!(source, Source::Link { close: false, .. }) && self.doc.after(to).starts_with(CLOSE);
+        let caret = from + caret.unwrap_or(insert.len()) + if skip { CLOSE.len() } else { 0 };
+        self.dispatch(vec![(from..to, insert)], Some((caret, caret)), Kind::Other);
         self.close_suggest();
         true
     }

@@ -9,6 +9,7 @@ mod markdown;
 pub mod resolve;
 mod table;
 mod rename;
+pub mod slash;
 mod widget;
 
 #[cfg(test)]

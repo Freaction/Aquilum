@@ -113,3 +113,22 @@ fn label_plates_keep_their_lines_whatever_the_letter_case() {
     .unwrap();
     assert!(wraps.len() >= 3 && wraps.iter().all(Option::is_none), "строки плашки не переносятся по оценке ширины, высота одна при любом регистре: {wraps:?}");
 }
+
+#[test]
+fn slash_command_templates_parse_into_their_diagrams_and_draw() {
+    use mermaid_rs_renderer::DiagramKind;
+    let bodies: Vec<String> = crate::ui::editor::slash::ALL.iter().filter_map(|slash| slash.text().0.strip_prefix("```mermaid\n")?.strip_suffix("\n```").map(str::to_owned)).collect();
+    assert_eq!(bodies.len(), 4, "{bodies:?}");
+    for body in &bodies {
+        let graph = &laid(body).unwrap_or_else(|| panic!("не разобрана: {body}")).graph;
+        let parts = match graph.kind {
+            DiagramKind::Flowchart => graph.nodes.len().min(graph.edges.len() * 2),
+            DiagramKind::Sequence => graph.sequence_participants.len(),
+            DiagramKind::Gantt => graph.gantt_tasks.len() * 2,
+            DiagramKind::Mindmap => graph.mindmap.nodes.len(),
+            kind => panic!("неожиданный вид {kind:?}: {body}"),
+        };
+        assert!(parts >= 2, "{:?} разобрана не полностью: {body}", graph.kind);
+        assert!(draw(body, 600.0).is_some(), "не нарисована: {body}");
+    }
+}

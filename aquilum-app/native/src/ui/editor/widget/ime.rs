@@ -53,7 +53,7 @@ impl TextEditor {
                 edited = true;
             }
         }
-        if edited {
+        if edited || preedit {
             self.update_suggest(ctx.widget_id());
         }
         self.doc.invalidate(self.focus);
@@ -65,8 +65,7 @@ impl TextEditor {
             ctx.request_layout();
             ctx.request_render();
         }
-        let compose = self.compose.as_ref().map_or("", |(text, _)| text.as_str());
-        if preedit && let Some(value) = self.doc.composed(self.focus, compose) {
+        if preedit && let Some(value) = self.doc.composed(self.focus, self.composed_text()) {
             ctx.submit_action::<TextAction>(TextAction::Changed(value));
         }
     }
@@ -83,11 +82,20 @@ impl TextEditor {
         }
     }
 
-    fn take_compose(&mut self) -> bool {
+    pub(super) fn composed_text(&self) -> &str {
+        self.compose.as_ref().map_or("", |(text, _)| text.as_str())
+    }
+
+    pub(super) fn take_compose(&mut self) -> bool {
         if let Some(session) = &mut self.table {
             session.compose = None;
         }
-        self.compose.take().map(|(text, _)| self.insert(&text, Kind::Typing)).is_some()
+        let Some((text, _)) = self.compose.take() else { return false };
+        if let Some(suggest) = &mut self.suggest {
+            suggest.to += text.len();
+        }
+        self.insert(&text, Kind::Typing);
+        true
     }
 
     #[cfg(target_os = "android")]

@@ -1,13 +1,11 @@
 use aquilum_core::text::matcher::{IGNORE_CASE, Matcher};
 
-pub fn rank<'a>(items: &[&'a str], query: &str) -> Vec<&'a str> {
+pub fn rank<S: AsRef<str>>(items: &[S], query: &str) -> Vec<String> {
     let matcher = Matcher::new(query.trim(), IGNORE_CASE);
-    if matcher.is_empty() {
-        return items.to_vec();
-    }
-    let (mut first, rest): (Vec<_>, Vec<_>) = items.iter().filter_map(|&item| Some((item, matcher.first(item)?.start))).partition(|&(_, at)| at == 0);
+    let found = items.iter().map(AsRef::as_ref).filter_map(|item| Some((item, if matcher.is_empty() { 0 } else { matcher.first(item)?.start })));
+    let (mut first, rest): (Vec<_>, Vec<_>) = found.partition(|&(_, at)| at == 0);
     first.extend(rest);
-    first.into_iter().map(|(item, _)| item).collect()
+    first.into_iter().map(|(item, _)| item.to_owned()).collect()
 }
 
 #[cfg(test)]
@@ -21,6 +19,6 @@ mod tests {
         assert_eq!(rank(&items, "book"), ["Book_cover"]);
         assert_eq!(rank(&items, "путь"), ["Путь к файлу"]);
         assert_eq!(rank(&items, "page"), ["page_cover_position", "Page_cover"]);
-        assert_eq!(rank(&items, "").len(), items.len());
+        assert_eq!(rank(&items, ""), items);
     }
 }
