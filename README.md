@@ -137,11 +137,11 @@ Trash is one layer of a broader recovery model. Note history handles edits insid
 
 ### 14. Take the same vault to your phone
 
-The Android app is the same Aquilum, not a separate companion. Notes, live queries, and covers look the way they do on the desktop. On a narrow screen the tab strip becomes a tab picker, and the file tree and the side panels open from the buttons on either side of it. The screenshot shows the home page: today's date, the current time, and progress bars for the day, week, month, season, and year.
+The Android app is the same Aquilum, not a separate companion. Notes, live queries, and covers look the way they do on the desktop. On a narrow screen the tab strip becomes a tab picker, and the file tree and the side panels open from the buttons on either side of it. The screenshot shows one vault on a laptop and on a phone: the home page with today's date and progress bars on the desktop, and a note with nested quotes on Android.
 
 Vaults live in the app's own folder, so file managers and sync tools can see them. Installation steps are in [Installation](#installation).
 
-![Aquilum home page on an Android phone](screenshots/android-home.jpg)
+![Aquilum on a laptop and an Android phone](screenshots/android-home.jpg)
 
 ## Feature overview
 
