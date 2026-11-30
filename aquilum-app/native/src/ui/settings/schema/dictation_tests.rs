@@ -15,6 +15,7 @@ fn actions(row: &Row) -> Vec<Action> {
 
 #[test]
 fn an_unsupported_platform_gets_a_single_explanation() {
+    let _lock = crate::i18n::locked("ru");
     let blocks = dictation(&AppConfig::default(), &Context::new(1.0));
     assert_eq!(blocks[0].rows.len(), 1);
     assert_eq!(blocks[0].rows[0].description.as_deref(), Some(t("settings.dictation.unsupported").as_str()));
@@ -45,6 +46,7 @@ fn english_offers_the_same_two_tiers() {
 
 #[test]
 fn the_microphone_list_starts_with_the_system_default_and_keeps_the_saved_choice() {
+    let _lock = crate::i18n::locked("ru");
     let mut config = AppConfig::default();
     let mut ctx = Context::new(1.0);
     ctx.dictation = Some(state(None));
@@ -58,6 +60,7 @@ fn the_microphone_list_starts_with_the_system_default_and_keeps_the_saved_choice
 
 #[test]
 fn computer_sound_listens_to_every_output_unless_one_is_chosen() {
+    let _lock = crate::i18n::locked("ru");
     let mut config = AppConfig::default();
     let mut ctx = Context::new(1.0);
     ctx.dictation = Some(state(None));

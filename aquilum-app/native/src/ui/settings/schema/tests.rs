@@ -35,7 +35,7 @@ fn templates_path_and_trash_size() {
     assert_eq!(templates_path(workspace, "Шаблоны/"), workspace.join("Шаблоны"));
     assert_eq!(templates_path(workspace, "/Шаблоны/"), PathBuf::from("/Шаблоны"));
     assert_eq!(templates_path(workspace, "D:\\T\\"), PathBuf::from("D:\\T"));
-    i18n::set_language("ru");
+    let _lock = i18n::locked("ru");
     assert_eq!(format_size(512), "512 Б");
     assert_eq!(format_size(1_572_864), "1,5 МБ");
 }
@@ -53,6 +53,7 @@ fn font_lists_start_with_the_bundled_families_and_go_on_with_installed_ones() {
 
 #[test]
 fn templates_and_attachments_share_one_section_and_search_tuning_lives_with_bm25f() {
+    let _lock = crate::i18n::locked("ru");
     let config = AppConfig::default();
     let ctx = Context::new(1.0);
     let titles: Vec<String> = blocks(Section::Data, &config, &ctx).into_iter().map(|b| b.title).collect();
@@ -73,6 +74,7 @@ fn templates_and_attachments_share_one_section_and_search_tuning_lives_with_bm25
 
 #[test]
 fn sync_is_turned_on_per_vault_after_connecting() {
+    let _lock = crate::i18n::locked("ru");
     let config = AppConfig::default();
     let mut ctx = Context::new(1.0);
     ctx.workspace = Some(PathBuf::from("База"));
@@ -111,6 +113,7 @@ fn sync_is_turned_on_per_vault_after_connecting() {
 
 #[test]
 fn language_is_automatic_by_default_and_writes_language_codes() {
+    let _lock = i18n::locked("ru");
     let mut config = AppConfig::default();
     let ctx = Context::new(1.0);
     let language = ui(&config, &ctx).remove(0).rows.remove(2);

@@ -21,6 +21,14 @@ pub(crate) fn locale(russian: bool) -> &'static Value {
 
 pub const LANGUAGES: [(&str, &str); 2] = [("ru", "Русский"), ("en", "English")];
 
+/// Тестам: язык общий для всех, а приложение стенда меняет его под блокировкой темы — взять её и выставить язык.
+#[cfg(test)]
+pub fn locked(language: &str) -> std::sync::MutexGuard<'static, ()> {
+    let lock = crate::ui::theme::test_lock();
+    set_language(language);
+    lock
+}
+
 /// Язык по настройке `ui.language`, как `resolveLocale`.
 pub fn set_language(setting: &str) {
     RUSSIAN.store(chosen(setting, sys_locale::get_locales) == Some("ru"), Ordering::Relaxed);
