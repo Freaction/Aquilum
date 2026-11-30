@@ -19,7 +19,7 @@ pub(super) struct Bend {
     ends: Vec<Vec<(usize, usize)>>,
     base: Vec<f64>,
     off: Vec<[f64; 2]>,
-    twin: Vec<bool>,
+    twin: Vec<Option<usize>>,
     firm: f64,
 }
 
@@ -55,11 +55,12 @@ impl Bend {
             let path = &net.wires[w].path;
             self.off[w] = [a.x - net.items[path[0]].x, b.x - net.items[path[path.len() - 1]].x];
             let span = (b.x - a.x).abs();
+            let side = self.twin[w].map_or(0.0, |o| apart(net, ports, w, o));
             for i in inner(net, w).to_vec() {
                 let item = &net.items[i];
                 let half = bands[item.rank as usize] / 2.0;
                 let [lo, mid, hi] = [item.y - half, item.y, item.y + half].map(|y| fraction(a.y, b.y, y));
-                let beside = if self.twin[w] && item.kind == Kind::Label { self.off[w][0].signum() } else { 0.0 };
+                let beside = if item.kind == Kind::Label { side } else { 0.0 };
                 let (at, width, shift) = match item.kind {
                     _ if beside != 0.0 => (mid, self.base[i], beside * (self.base[i] / 2.0 + GAP_MD + span * (hi - lo) / 2.0)),
                     Kind::Label => (mid, self.base[i].max(2.0 * span * (mid - lo).max(hi - mid)), 0.0),
@@ -93,4 +94,14 @@ impl Bend {
         }
         (weight > 0.0).then(|| (sum / weight, weight))
     }
+}
+
+/// Подпись встречной связи уходит в сторону от пары: та связь, чей порт левее, кладёт её влево, правее — вправо.
+/// Знак смещения порта от центра узла для этого не годится: стрелки разных узлов делят сторону, и пара может
+/// оказаться целиком по одну сторону центра — тогда обе подписи уходили в одну сторону, а раскладка расходилась.
+fn apart(net: &Net, ports: &[[Point; 2]], w: usize, o: usize) -> f64 {
+    let start = net.wires[w].path[0];
+    let other = if net.wires[o].path[0] == start { ports[o][0] } else { ports[o][1] };
+    let gap = ports[w][0].x - other.x;
+    if gap.abs() > 1e-6 { gap.signum() } else if w < o { -1.0 } else { 1.0 }
 }

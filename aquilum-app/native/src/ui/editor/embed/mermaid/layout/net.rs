@@ -95,9 +95,10 @@ impl Net {
         (sides(Kind::Left).fold(f64::MAX, f64::min), top.y - top.h / 2.0, sides(Kind::Right).fold(f64::MIN, f64::max), bottom.y + bottom.h / 2.0)
     }
 
-    pub fn twins(&self) -> Vec<bool> {
+    /// Встречная или повторная связь той же пары узлов: номер другой такой связи.
+    pub fn twins(&self) -> Vec<Option<usize>> {
         let ends = |w: &Wire| (w.from.min(w.to), w.from.max(w.to));
-        self.wires.iter().map(|w| self.wires.iter().filter(|o| ends(o) == ends(w)).count() > 1).collect()
+        self.wires.iter().enumerate().map(|(k, w)| self.wires.iter().enumerate().position(|(j, o)| j != k && ends(o) == ends(w))).collect()
     }
 
     pub fn title(&self, g: usize) -> (f64, f64) {

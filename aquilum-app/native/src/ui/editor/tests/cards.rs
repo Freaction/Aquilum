@@ -29,7 +29,8 @@ fn block_fill(source: &str, name: &str) -> u32 {
     let mut root = unfocused(editor, WIDTH, HEIGHT);
     let (layers, _) = root.redraw();
     let mut renderer = crate::render::Renderer::new(2);
-    let page = crate::ui::theme::background();
+    // Под заметкой фон редактора, а не окна: в тёмной теме блоки (bg-canvas) на тон темнее его (gray-900).
+    let page = crate::ui::theme::current().editor_bg;
     renderer.render(&layers, WIDTH as u16, HEIGHT as u16, 1.0, page).unwrap();
     if let Ok(out) = std::env::var("AQ_OUT") {
         std::fs::write(std::path::Path::new(&out).join(name), renderer.png()).unwrap();

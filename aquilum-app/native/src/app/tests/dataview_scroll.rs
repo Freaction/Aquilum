@@ -22,9 +22,13 @@ pub(super) fn open_wide_table(mut h: Harness) -> Harness {
     for n in 0..3 {
         h.write_note(&format!("Строка {n}.md"), &format!("---\n{}\n---\nтекст", fields(n)));
     }
-    let note = h.write_note("Главная.md", "```dataview\nTABLE a, b, c, d, e, f, g, h\n```\n\nниже\n");
+    let query = "TABLE a, b, c, d, e, f, g, h";
+    let note = h.write_note("Главная.md", &format!("```dataview\n{query}\n```\n\nниже\n"));
     h.open(note);
-    assert!(h.wait_for(|h| bar(h).is_some()), "широкая таблица датавью не получила прокрутку");
+    // Индекс добавляет заметки по одной: полоса появляется уже у неполной таблицы, а дорастая, таблица сдвигает её.
+    // Все заметки базы: три строки, «Главная» и a.md стенда.
+    let loaded = |h: &Harness| h.app.embeds.as_ref().is_some_and(|e| e.cached_rows(query) == Some(5)) && bar(h).is_some();
+    assert!(h.wait_for(loaded), "широкая таблица датавью не получила все строки и прокрутку");
     h
 }
 

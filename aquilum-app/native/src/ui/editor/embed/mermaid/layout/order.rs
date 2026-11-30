@@ -21,7 +21,7 @@ pub(super) fn lanes(net: &Net) -> Lanes {
     }
     let mut twin = vec![None; n];
     for (w, paired) in net.wires.iter().zip(net.twins()) {
-        for &i in w.path[1..w.path.len() - 1].iter().filter(|_| paired) {
+        for &i in w.path[1..w.path.len() - 1].iter().filter(|_| paired.is_some()) {
             twin[i] = Some(w.from.min(w.to));
         }
     }
