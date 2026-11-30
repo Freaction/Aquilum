@@ -1,4 +1,5 @@
 use super::dtln::Models;
+use super::gain::Gain;
 use super::voice::Voice;
 use super::engine::{self, Draft, Engine, Fine, Resample, LONGEST_PHRASE};
 use super::mix::{Lane, RATE};
@@ -36,6 +37,7 @@ struct Track {
     draft: Draft,
     audio: Vec<f32>,
     lane: Lane,
+    gain: Gain,
     heard: bool,
 }
 
@@ -49,15 +51,16 @@ impl Session {
         if let Some(fine) = &mut self.fine { fine.set_terms(terms); }
     }
 
-    pub fn start(&mut self, rates: &[u32]) -> Result<(), String> {
-        let lanes: Option<Vec<Lane>> = rates.iter().map(|&rate| self.resampler(rate).map(Lane::new)).collect();
+    /// `lanes` — частоты устройств каждой дорожки: у «звука компьютера» их может быть несколько.
+    pub fn start(&mut self, lanes: &[Vec<u32>]) -> Result<(), String> {
+        let lanes: Option<Vec<Lane>> = lanes.iter().map(|rates| rates.iter().map(|&rate| self.resampler(rate)).collect::<Option<Vec<_>>>().map(Lane::new)).collect();
         let lanes = lanes.ok_or("resampler is unavailable")?;
         while self.tracks.len() < lanes.len() {
             let draft = self.tracks[0].draft.fork().ok_or("could not create an audio stream")?;
             self.tracks.push(Track::new(draft));
         }
         self.tracks.truncate(lanes.len().max(1));
-        for (track, lane) in self.tracks.iter_mut().zip(lanes) { (track.lane, track.heard) = (lane, false); }
+        for (track, lane) in self.tracks.iter_mut().zip(lanes) { (track.lane, track.gain, track.heard) = (lane, Gain::new(), false); }
         self.voice = None;
         Ok(())
     }
@@ -69,9 +72,9 @@ impl Session {
         self.voice = (microphone < channels).then(|| Voice::new(microphone, reference));
     }
 
-    pub fn retune(&mut self, channel: usize, rate: u32) -> Result<(), String> {
+    pub fn retune(&mut self, channel: usize, feed: usize, rate: u32) -> Result<(), String> {
         let resample = self.resampler(rate).ok_or("resampler is unavailable")?;
-        if let Some(track) = self.tracks.get_mut(channel) { track.lane.retune(resample); }
+        if let Some(track) = self.tracks.get_mut(channel) { track.lane.retune(feed, resample); }
         Ok(())
     }
 
@@ -83,8 +86,8 @@ impl Session {
         self.tracks.get(channel).is_some_and(|track| track.heard)
     }
 
-    pub fn push(&mut self, channel: usize, samples: &[f32]) {
-        if let Some(track) = self.tracks.get_mut(channel) { track.lane.push(samples); }
+    pub fn push(&mut self, channel: usize, feed: usize, samples: &[f32]) {
+        if let Some(track) = self.tracks.get_mut(channel) { track.lane.push(feed, samples); }
     }
 
     pub fn pull(&mut self, elapsed: Duration, out: &mut Vec<(usize, Update)>) {
@@ -93,7 +96,8 @@ impl Session {
             let played = voice.reference().map_or(&[][..], |reference| &pulled[reference]);
             pulled[voice.microphone] = voice.process(self.echo.as_mut(), &pulled[voice.microphone], played);
         }
-        for (channel, (track, samples)) in self.tracks.iter_mut().zip(pulled).enumerate() {
+        for (channel, (track, mut samples)) in self.tracks.iter_mut().zip(pulled).enumerate() {
+            track.gain.level(&mut samples);
             track.feed(&samples, &self.fine, channel, out);
         }
     }
@@ -103,6 +107,7 @@ impl Session {
         for (channel, track) in self.tracks.iter_mut().enumerate() {
             let mut samples = leftover.take_if(|(microphone, _)| *microphone == channel).map(|(_, rest)| rest).unwrap_or_default();
             samples.extend(track.lane.rest());
+            track.gain.level(&mut samples);
             track.feed(&samples, &self.fine, channel, out);
             track.draft.finish();
             track.close(&self.fine, track.audio.len(), channel, out);
@@ -113,7 +118,7 @@ impl Session {
 
 impl Track {
     fn new(draft: Draft) -> Track {
-        Track { draft, audio: Vec::new(), lane: Lane::new(None), heard: false }
+        Track { draft, audio: Vec::new(), lane: Lane::new(Vec::new()), gain: Gain::new(), heard: false }
     }
 
     fn feed(&mut self, samples: &[f32], fine: &Option<Fine>, channel: usize, out: &mut Vec<(usize, Update)>) {

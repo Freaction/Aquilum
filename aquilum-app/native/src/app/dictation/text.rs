@@ -28,10 +28,13 @@ pub(in crate::app) fn write(editor: &mut WidgetMut<'_, TextEditor>, drafts: &mut
 }
 
 fn before_caret(editor: &WidgetMut<'_, TextEditor>) -> String {
-    let rope = editor.widget.rope();
-    let at = editor.widget.selection().start;
+    context(&editor.widget.rope(), editor.widget.selection().start)
+}
+
+/// Строка до `at` и два байта перед ней: по ним `joined` решает, нужна ли подпись источника.
+pub(in crate::app) fn context(rope: &crop::Rope, at: usize) -> String {
     let line = rope.byte_of_line(rope.line_of_byte(at));
-    rope.byte_slice(crate::rope::floor(&rope, line.saturating_sub(2))..at).to_string()
+    rope.byte_slice(crate::rope::floor(rope, line.saturating_sub(2))..at).to_string()
 }
 
 pub(in crate::app) fn joined(before: &str, source: Option<Source>, text: &str) -> String {
@@ -44,4 +47,17 @@ pub(in crate::app) fn joined(before: &str, source: Option<Source>, text: &str) -
         _ if before.chars().next_back().is_some_and(|c| !c.is_whitespace()) => format!(" {text}"),
         _ => text.to_owned(),
     }
+}
+
+/// Подсказки распознавателю: слова от 3 букв из имени заметки и её вики-ссылок, латиница вперёд.
+pub(in crate::app) fn terms(name: &str, text: &crop::Rope) -> Vec<String> {
+    let text = text.byte_slice(..crate::rope::floor(text, text.byte_len().min(128 * 1024))).to_string();
+    let links = text.split("[[").skip(1).filter_map(|part| part.split_once("]]")).map(|(target, _)| target.split(['|', '#', '/']).last().unwrap_or_default());
+    let mut terms: Vec<String> = Vec::new();
+    for word in std::iter::once(name).chain(links).flat_map(|part| part.split(|c: char| !c.is_alphanumeric())) {
+        if word.chars().count() >= 3 && !terms.iter().any(|term| term == word) { terms.push(word.to_owned()); }
+        if terms.len() >= 32 { break; }
+    }
+    terms.sort_by_key(|term| !term.chars().any(|c| c.is_ascii_alphabetic()));
+    terms
 }

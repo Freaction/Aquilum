@@ -31,7 +31,6 @@ impl App {
         let tab = self.tabs.active().clone();
         let opened = self.opened(tab.path.as_deref().filter(|path| !self.shows(path)));
         if tab.graph && self.tree.root().is_some() {
-            self.finish_dictation(root);
             self.leave_note();
             self.drop_note_page(root);
             self.tree.set_active(root, None);
@@ -40,7 +39,6 @@ impl App {
             return true;
         }
         let Some(path) = tab.path else {
-            self.finish_dictation(root);
             self.leave_note();
             self.drop_note_page(root);
             self.tree.set_active(root, None);
@@ -53,7 +51,6 @@ impl App {
             return true;
         }
         let Some(opened) = opened else { return false };
-        self.finish_dictation(root);
         self.leave_note();
         match opened {
             Ok((note, text)) => {
@@ -104,8 +101,8 @@ impl App {
         self.flush_view();
         self.view = None;
         self.restore = None;
-        self.commit_note();
-        self.note = None;
+        let note = self.note.take();
+        self.keep_dictating(note);
     }
 
     pub(in crate::app) fn show_page(&self, root: &mut RenderRoot, index: usize) {

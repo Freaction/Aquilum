@@ -1,16 +1,11 @@
 use super::align::Align;
 use super::dtln::{Dtln, Models, SHIFT};
-use super::gain::Gain;
-use super::mix::RATE;
 use std::collections::VecDeque;
 
-const FRAME: usize = RATE as usize / 100;
-
+/// Микрофон без эха колонок. Громкость выравнивает уже дорожка (`Gain` у каждой).
 pub(super) struct Voice {
     pub(super) microphone: usize,
     echo: Option<Echo>,
-    gain: Gain,
-    clean: Vec<f32>,
 }
 
 struct Echo {
@@ -24,7 +19,7 @@ struct Echo {
 impl Voice {
     pub(super) fn new(microphone: usize, reference: Option<usize>) -> Voice {
         let echo = reference.map(|reference| Echo { reference, dtln: Dtln::new(), align: Align::new(), lines: Default::default(), delays: [0; 2] });
-        Voice { microphone, echo, gain: Gain::new(), clean: Vec::new() }
+        Voice { microphone, echo }
     }
 
     pub(super) fn reference(&self) -> Option<usize> {
@@ -32,20 +27,16 @@ impl Voice {
     }
 
     pub(super) fn process(&mut self, models: Option<&mut Models>, heard: &[f32], played: &[f32]) -> Vec<f32> {
+        let mut clean = Vec::with_capacity(heard.len());
         match (&mut self.echo, models) {
-            (Some(echo), Some(models)) => echo.cancel(models, heard, played, &mut self.clean),
-            _ => self.clean.extend_from_slice(heard),
+            (Some(echo), Some(models)) => echo.cancel(models, heard, played, &mut clean),
+            _ => clean.extend_from_slice(heard),
         }
-        let length = self.clean.len() / FRAME * FRAME;
-        let mut out: Vec<f32> = self.clean.drain(..length).collect();
-        out.chunks_exact_mut(FRAME).for_each(|frame| self.gain.apply(frame));
-        out
+        clean
     }
 
     pub(super) fn rest(&mut self) -> Vec<f32> {
-        let mut rest = std::mem::take(&mut self.clean);
-        if let Some(echo) = &mut self.echo { rest.extend(echo.lines[0].drain(..)); }
-        rest
+        self.echo.as_mut().map(|echo| echo.lines[0].drain(..).collect()).unwrap_or_default()
     }
 }
 

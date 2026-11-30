@@ -9,6 +9,7 @@ use crate::file_ops;
 impl App {
     pub(in crate::app) fn follow_move(&mut self, root: &mut RenderRoot, from: &Path, to: &Path) {
         self.interface.move_metadata(from, to);
+        self.dictation_moved(root, from, to);
         if let Some(note) = self.note.as_mut().filter(|n| n.is(from)) {
             note.path = to.to_path_buf();
             self.workspace.core.active_note.set(Some(note.path.clone()));

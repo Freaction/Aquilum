@@ -65,7 +65,7 @@ fn installs_the_accurate_tier_and_transcribes_a_recording() {
     let samples: Vec<f32> = wav[44..].chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0).collect();
     let mut session = Session::open(&root, 2, false).unwrap();
     session.set_terms(&["Aquilum".to_owned(), "Dropbox".to_owned(), "Markdown".to_owned(), "\u{43f}\u{440}\u{43e}\u{435}\u{43a}\u{442}\u{44b}".to_owned()]);
-    session.start(&[48_000]).unwrap();
+    session.start(&[vec![48_000]]).unwrap();
     let tripled: Vec<f32> = samples.iter().flat_map(|&sample| [sample; 3]).collect();
     let updates: Vec<Update> = paced(&mut session, &[&tripled], 4_800).into_iter().map(|(_, update)| update).collect();
     let finals: Vec<&String> = updates.iter().filter_map(|update| if let Update::Final(text) = update { Some(text) } else { None }).collect();
@@ -83,11 +83,11 @@ fn english_accurate_tier_transcribes_a_recording() {
     assert_eq!(super::super::installed(&root, false), Some(super::super::Tier::Accurate));
     let samples: Vec<f32> = wav[44..].chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0).collect();
     let mut session = Session::open(&root, 1, true).unwrap();
-    session.start(&[16_000]).unwrap();
+    session.start(&[vec![16_000]]).unwrap();
     let text = paced(&mut session, &[&samples], 1_600).into_iter().filter_map(|(_, update)| match update { Update::Final(text) => Some(text), _ => None }).collect::<Vec<_>>().join(" ");
     assert!(text.to_lowercase().contains("portrait") && text.contains(','), "{text}");
 
-    session.start(&[16_000, 16_000]).unwrap();
+    session.start(&[vec![16_000], vec![16_000]]).unwrap();
     let silence = vec![0.0; samples.len()];
     let heard = paced(&mut session, &[&silence, &samples], 1_600);
     assert!(heard.iter().all(|(channel, _)| *channel == 1), "{heard:?}");
@@ -97,10 +97,7 @@ fn english_accurate_tier_transcribes_a_recording() {
 #[test]
 #[ignore = "requires AQUILUM_SPEECH_ROOT with the accurate tier, AQUILUM_SPEECH_WAV (played) and AQUILUM_NEAR_WAV (spoken), 16 kHz"]
 fn the_microphone_does_not_repeat_what_the_speakers_play() {
-    let read = |name: &str| -> Vec<f32> {
-        let wav = std::fs::read(std::env::var(name).unwrap()).unwrap();
-        wav[44..].chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0).collect()
-    };
+    let read = |name: &str| samples(&std::fs::read(std::env::var(name).unwrap()).unwrap());
     let (played, spoken) = (read("AQUILUM_SPEECH_WAV"), read("AQUILUM_NEAR_WAV"));
     let rate = 16_000;
     let (delay, start) = (rate * 15 / 100, rate * 10);
@@ -111,7 +108,7 @@ fn the_microphone_does_not_repeat_what_the_speakers_play() {
         echo + at.checked_sub(start).and_then(|at| spoken.get(at)).copied().unwrap_or(0.0)
     }).collect();
     let mut session = Session::open(std::path::Path::new(&std::env::var("AQUILUM_SPEECH_ROOT").unwrap()), 2, false).unwrap();
-    session.start(&[16_000, 16_000]).unwrap();
+    session.start(&[vec![16_000], vec![16_000]]).unwrap();
     session.process_microphone(0, Some(1));
     let heard = paced(&mut session, &[&microphone, &system], 1_600);
     let text = |wanted: usize| heard.iter().filter_map(|(channel, update)| match update { Update::Final(text) if *channel == wanted => Some(text.as_str()), _ => None }).collect::<Vec<_>>().join(" ");
@@ -127,10 +124,42 @@ fn paced(session: &mut Session, channels: &[&[f32]], step: usize) -> Vec<(usize,
     let longest = channels.iter().map(|samples| samples.len()).max().unwrap_or(0);
     for (index, at) in (0..longest).step_by(step).enumerate() {
         for (channel, samples) in channels.iter().enumerate() {
-            session.push(channel, &samples[at.min(samples.len())..(at + step).min(samples.len())]);
+            session.push(channel, 0, &samples[at.min(samples.len())..(at + step).min(samples.len())]);
         }
         session.pull(std::time::Duration::from_millis(index as u64 * 100 + 220), &mut out);
     }
     session.finish(&mut out);
     out
+}
+
+/// 16-битный WAV: звук с блока `data` (у синтезатора Windows заголовок длиннее 44 байт).
+fn samples(wav: &[u8]) -> Vec<f32> {
+    let data = wav.windows(4).position(|tag| tag == b"data").unwrap() + 8;
+    wav[data..].chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0).collect()
+}
+
+/// От −80 до +20 дБ пика: выравнивание громкости у каждой дорожки делает тихий микрофон и тихого собеседника разборчивыми.
+/// Запись — три фразы синтезатора Windows (голос Irina): «Здравствуйте. Расскажите, как прошла ваша неделя.» и т. д.
+#[test]
+#[ignore = "requires AQUILUM_SPEECH_ROOT with the accurate tier and AQUILUM_SPEECH_WAV (16 kHz mono, 16-bit)"]
+fn quiet_and_loud_inputs_are_heard_alike() {
+    let speech = samples(&std::fs::read(std::env::var("AQUILUM_SPEECH_WAV").unwrap()).unwrap());
+    let peak = speech.iter().fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+    let mut session = Session::open(std::path::Path::new(&std::env::var("AQUILUM_SPEECH_ROOT").unwrap()), 2, false).unwrap();
+    let mut seed = 7_u32;
+    for microphone in [true, false] {
+        for level in [0.0001_f32, 0.0003, 0.001, 0.01, 0.1, 1.0, 10.0] {
+            let input: Vec<f32> = speech.iter().map(|sample| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let noise = ((seed >> 8) as f32 / (1 << 24) as f32 - 0.5) * 0.006;
+                ((sample / peak + noise) * level).clamp(-1.0, 1.0)
+            }).collect();
+            session.start(&[vec![16_000]]).unwrap();
+            if microphone { session.process_microphone(0, None); }
+            let text = paced(&mut session, &[&input], 1_600).into_iter().filter_map(|(_, update)| match update { Update::Final(text) => Some(text), _ => None }).collect::<Vec<_>>().join(" ");
+            eprintln!("{} пик {:>5.1} дБ: {text}", if microphone { "микрофон" } else { "звук ПК " }, 20.0 * level.log10());
+            let wanted: &[&str] = if level >= 0.001 { &["Здравствуйте", "неделя", "тревожиться", "помогло"] } else { &["неделя", "тревожиться", "помогло"] };
+            assert!(wanted.iter().all(|word| text.contains(word)), "{level}: {text}");
+        }
+    }
 }

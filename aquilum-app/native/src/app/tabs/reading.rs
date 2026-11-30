@@ -31,6 +31,10 @@ impl App {
     pub(super) fn opened(&mut self, path: Option<&Path>) -> Option<Opened> {
         self.opening.take_if(|opening| !path.is_some_and(|path| same_path(path, &opening.path)));
         let path = path?;
+        if let Some(back) = self.come_back(path) {
+            self.opening = None;
+            return Some(Ok(back));
+        }
         if let Some(opened) = self.opening.as_mut().and_then(|opening| opening.done.take()) {
             self.opening = None;
             return Some(opened);

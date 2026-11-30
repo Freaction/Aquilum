@@ -11,17 +11,20 @@ use crate::updater::Status;
 
 #[derive(Default)]
 pub(super) struct UpdateView {
-    shown: Option<Status>,
-    splash: Option<WidgetId>,
+    shown: Option<(Status, bool)>,
+    pub(super) splash: Option<WidgetId>,
     pub(super) bar: Option<(String, UpdateBar)>,
 }
 
 impl App {
     pub(super) fn on_update(&mut self, root: &mut RenderRoot) {
         let status = self.updater.status();
-        if self.update.shown.as_ref() != Some(&status) {
-            self.update.shown = Some(status.clone());
+        // Во время диктовки обновление качается молча и ставится после «Стопа»: заставка закрыла бы окно.
+        let waiting = self.spoken.active();
+        if self.update.shown.as_ref() != Some(&(status.clone(), waiting)) {
+            self.update.shown = Some((status.clone(), waiting));
             let splash = match &status {
+                _ if waiting => None,
                 Status::Downloading { done, total, .. } => Some((false, total.filter(|t| *t > 0).map(|t| *done as f64 * 100.0 / t as f64))),
                 Status::Ready(_) | Status::Installing => Some((true, None)),
                 _ => None,
@@ -47,7 +50,7 @@ impl App {
             self.show_update_bar(root);
             self.refresh_section(root, crate::ui::settings::schema::Section::System);
         }
-        if let Some((version, url, payload)) = self.updater.take_ready() {
+        if !waiting && let Some((version, url, payload)) = self.updater.take_ready() {
             let _ = root.redraw();
             let mut closed = false;
             self.updater.record_attempt(&version, &url);

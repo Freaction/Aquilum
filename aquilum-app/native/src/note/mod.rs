@@ -50,13 +50,14 @@ pub struct Note {
     done: (Sender<Outcome>, Receiver<Outcome>),
     seq: u64,
     dirty: Vec<Region>,
+    keep: bool,
 }
 
 impl Note {
     pub fn open(path: PathBuf) -> Result<(Note, crop::Rope), FileCommandError> {
         let loaded = read(&path)?;
         let disk = Arc::new(Mutex::new(Disk { hash: loaded.hash, stamp: loaded.stamp, written: 0 }));
-        let note = Note { path, disk, pending: None, since: None, save_error: None, replaced: None, queued: 0, done: channel(), seq: 0, dirty: Vec::new() };
+        let note = Note { path, disk, pending: None, since: None, save_error: None, replaced: None, queued: 0, done: channel(), seq: 0, dirty: Vec::new(), keep: false };
         Ok((note, loaded.text))
     }
 
@@ -64,6 +65,11 @@ impl Note {
         let now = Instant::now();
         let first = *self.since.get_or_insert(now);
         self.pending = Some((now + QUIET).min(first + LONGEST));
+    }
+
+    /// Заметка, в которую идёт диктовка: удалённый файл (и его папку) следующее сохранение создаёт заново, а не плодит конфликтные копии.
+    pub fn keep_file(&mut self, keep: bool) {
+        self.keep = keep;
     }
 
     pub fn save_soon(&mut self) {
@@ -90,7 +96,7 @@ impl Note {
     fn queue(&mut self, core: &Arc<Core>, text: &crop::Rope) {
         (self.pending, self.since) = (None, None);
         self.queued += 1;
-        let job = save::Job { after: self.seq, seq: self.seq + 1, change: std::mem::take(&mut self.dirty) };
+        let job = save::Job { after: self.seq, seq: self.seq + 1, change: std::mem::take(&mut self.dirty), recreate: self.keep };
         self.seq += 1;
         save::queue(Arc::clone(core), self.path.clone(), text.clone(), job, Arc::clone(&self.disk), self.done.0.clone());
     }

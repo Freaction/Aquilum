@@ -3,6 +3,7 @@ mod damage;
 mod dataview_scroll;
 mod dialogs;
 mod dictation;
+mod dictation_away;
 mod external;
 mod focus_mode;
 mod folder_colors;

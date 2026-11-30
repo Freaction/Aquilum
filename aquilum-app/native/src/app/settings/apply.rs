@@ -134,15 +134,7 @@ impl App {
                 self.refresh_home();
                 Effect::None
             }
-            Setter::Microphone => {
-                let Value::Text(id) = value else { return Effect::None };
-                let mut config = self.workspace.core.settings.get_config();
-                config.dictation.microphone = id;
-                if let Err(error) = self.workspace.core.settings.update_config(config) {
-                    report!("микрофон не сохранён: {error}");
-                }
-                Effect::None
-            }
+            Setter::Microphone | Setter::Playback => self.choose_dictation_device(matches!(setter, Setter::Microphone), value),
             Setter::VaultSync(set) => {
                 let Some(root) = self.tree.root().map(Path::to_path_buf) else { return Effect::None };
                 self.update_sync(&root, |sync| set(sync, &value));

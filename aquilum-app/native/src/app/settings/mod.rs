@@ -31,7 +31,7 @@ use crate::ui::widgets::Pressed;
 pub(super) struct OpenMenu {
     pub(super) layer: WidgetId,
     button: WidgetId,
-    microphones: Option<Vec<crate::dictation::Microphone>>,
+    devices: Option<Vec<crate::dictation::AudioDevice>>,
 }
 
 pub(super) enum Effect {

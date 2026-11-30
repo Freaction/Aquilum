@@ -25,6 +25,7 @@ pub struct Job {
     pub after: u64,
     pub seq: u64,
     pub change: Vec<Region>,
+    pub recreate: bool,
 }
 
 fn write(core: &Core, path: &PathBuf, text: &crop::Rope, job: &Job, disk: &Mutex<Disk>) -> Outcome {
@@ -33,9 +34,13 @@ fn write(core: &Core, path: &PathBuf, text: &crop::Rope, job: &Job, disk: &Mutex
         let disk = lock(disk);
         (disk.hash.clone(), disk.stamp.is_some() && disk.stamp == stamp(path), disk.written == job.after)
     };
+    let missing = job.recreate && !path.exists();
+    if missing && let Some(folder) = path.parent() {
+        let _ = std::fs::create_dir_all(folder);
+    }
     let content = Text(text);
-    let change = hinted.then_some(Change { regions: job.change.clone(), base: &expected });
-    match gate::save(core, path, Saving { content: &content, expected_hash: (!ours).then_some(expected.as_str()), source: Source::Me, name: None, change }) {
+    let change = (hinted && !missing).then_some(Change { regions: job.change.clone(), base: &expected });
+    match gate::save(core, path, Saving { content: &content, expected_hash: (!ours && !missing).then_some(expected.as_str()), source: Source::Me, name: None, change }) {
         Ok(result) => {
             *lock(disk) = Disk { hash: result.hash, stamp: stamp(path), written: job.seq };
             Outcome::Saved

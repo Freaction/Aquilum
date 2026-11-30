@@ -86,7 +86,9 @@ pub fn rename(core: &Arc<Core>, from: PathBuf, to: PathBuf, failed: impl FnOnce(
     });
 }
 
+/// Сначала дожидается начатых сохранений: иначе заметка (в том числе фоновая, с диктовкой) допишется по старому пути после переноса.
 pub fn move_all(core: &Arc<Core>, sources: Vec<PathBuf>, target: PathBuf) {
+    crate::disk::wait();
     background(core, sources, "не перенесён", move |core, source| {
         let Some(name) = source.file_name() else { return Ok(()) };
         let destination = target.join(name);

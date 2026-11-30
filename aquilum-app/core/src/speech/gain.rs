@@ -1,7 +1,10 @@
 const TARGET: f32 = 0.01;
 const NOISE_CAP: f32 = 1e-5;
 const MAX_GAIN: f32 = 31.6;
+const FRAME: usize = super::mix::RATE as usize / 100;
 const STEP: f32 = 1.007;
+const FAST: f32 = 1.03;
+const FAR: f32 = 2.0;
 const FLOOR_RISE: f32 = 1.002;
 const SPEECH_OVER_FLOOR: f32 = 10.0;
 const SETTLE: f32 = 0.05;
@@ -17,14 +20,20 @@ impl Gain {
         Gain { floor: 1.0, level: TARGET, gain: 1.0 }
     }
 
-    pub(super) fn apply(&mut self, frame: &mut [f32]) {
+    /// Выравнивает громкость кадрами по 10 мс: тихий микрофон или тихий собеседник поднимаются до разборчивого уровня.
+    pub(super) fn level(&mut self, samples: &mut [f32]) {
+        samples.chunks_mut(FRAME).for_each(|frame| self.apply(frame));
+    }
+
+    fn apply(&mut self, frame: &mut [f32]) {
         let power = frame.iter().map(|sample| sample * sample).sum::<f32>() / frame.len().max(1) as f32;
         self.floor = if power < self.floor { power.max(1e-12) } else { self.floor * FLOOR_RISE };
         if power > self.floor * SPEECH_OVER_FLOOR {
             self.level += (power - self.level) * SETTLE;
         }
         let wanted = (TARGET / self.level).sqrt().min((NOISE_CAP / self.floor).sqrt()).clamp(1.0, MAX_GAIN);
-        self.gain = wanted.clamp(self.gain / STEP, self.gain * STEP);
+        let step = if wanted > self.gain * FAR || wanted * FAR < self.gain { FAST } else { STEP };
+        self.gain = wanted.clamp(self.gain / step, self.gain * step);
         frame.iter_mut().for_each(|sample| *sample = (*sample * self.gain).clamp(-1.0, 1.0));
     }
 }
@@ -48,7 +57,7 @@ mod tests {
 
     fn run(mut samples: Vec<f32>) -> Vec<f32> {
         let mut gain = Gain::new();
-        samples.chunks_mut(160).for_each(|frame| gain.apply(frame));
+        gain.level(&mut samples);
         samples
     }
 

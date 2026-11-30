@@ -36,7 +36,7 @@ impl App {
                 done
             }
             Command::Dictate => {
-                self.toggle_dictation(root);
+                self.toggle_dictation(root, "клавиша");
                 done
             }
             Command::DeleteFiles => {

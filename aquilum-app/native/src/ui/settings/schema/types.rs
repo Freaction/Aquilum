@@ -21,6 +21,7 @@ pub enum Setter {
     HomePage,
     Autostart,
     Microphone,
+    Playback,
 }
 
 pub struct Context {

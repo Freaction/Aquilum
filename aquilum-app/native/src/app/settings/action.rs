@@ -7,7 +7,7 @@ use crate::ui::dialog::DialogAnswer;
 use crate::ui::menu::MenuChoice;
 use crate::ui::settings::Binding;
 use crate::ui::settings::controls::{Changed, DropdownButton, Picked};
-use crate::ui::settings::schema::{Setter, Value};
+use crate::ui::settings::schema::Value;
 use crate::ui::widgets::Pressed;
 
 impl App {
@@ -90,9 +90,9 @@ impl App {
                         let label = options.get(*index).cloned().unwrap_or_default();
                         let setter = *setter;
                         root.edit_widget(menu.button, |mut w| DropdownButton::set_label(&mut w.downcast(), &label));
-                        let value = match (setter, &menu.microphones) {
-                            (Setter::Microphone, Some(microphones)) => Value::Text(index.checked_sub(1).and_then(|at| microphones.get(at)).map(|device| device.id.clone()).unwrap_or_default()),
-                            _ => Value::Index(*index),
+                        let value = match &menu.devices {
+                            Some(devices) => Value::Text(index.checked_sub(1).and_then(|at| devices.get(at)).map(|device| device.id.clone()).unwrap_or_default()),
+                            None => Value::Index(*index),
                         };
                         effect = self.apply(setter, value);
                     }

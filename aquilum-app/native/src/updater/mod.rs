@@ -137,6 +137,11 @@ impl Updater {
     }
 
     #[cfg(test)]
+    pub fn downloaded(&self, version: &str) {
+        self.set(Status::Ready(version.to_owned()));
+    }
+
+    #[cfg(test)]
     pub fn offer(&self, version: &str) {
         self.set(Status::Available(Release { version: version.to_owned(), url: String::new(), signature: String::new() }));
     }

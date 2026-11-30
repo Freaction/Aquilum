@@ -1,21 +1,27 @@
-use masonry::app::RenderRoot;
-use masonry::core::{ErasedAction, NewWidget, WidgetId};
+use std::path::PathBuf;
 
+use masonry::app::RenderRoot;
+use masonry::core::WidgetId;
+
+mod away;
 mod controls;
 pub(super) mod text;
 
 use super::{App, Popup};
-use crate::dictation::{Level, Microphone, Phase, Progress, Source};
-use crate::i18n::t;
+use crate::dictation::{AudioDevices, Chosen, Level, Notice, Phase, Progress, Source};
 use crate::ui::editor::TextEditor;
 use crate::ui::handle::Handle;
 use crate::ui::settings::schema::{DictationState, Section};
-use crate::ui::widgets::{Meter, Pressed, Slot, TextButton, Variant};
+use crate::ui::widgets::Meter;
 use aquilum_core::speech::Update;
 
+/// Диктовка идёт в заметку `target` и останавливается только кнопкой «Стоп»:
+/// с другой заметки на экране фразы дописываются в неё в фоне (`away`).
 #[derive(Default)]
 pub(super) struct Spoken {
-    editor: Option<Handle<TextEditor>>,
+    target: Option<PathBuf>,
+    attached: Option<WidgetId>,
+    away: Option<away::Away>,
     phase: Phase,
     error: Option<String>,
     dismiss_error: Option<WidgetId>,
@@ -25,7 +31,7 @@ pub(super) struct Spoken {
     meters: Vec<Handle<Meter>>,
     controls: Option<(WidgetId, Option<WidgetId>)>,
     progress: Progress,
-    pub(super) microphones: Vec<Microphone>,
+    pub(super) devices: AudioDevices,
 }
 
 impl Spoken {
@@ -36,20 +42,28 @@ impl Spoken {
     pub(super) fn notice_shown(&self) -> bool {
         self.dismiss_error.is_some()
     }
+
+    pub(super) fn active(&self) -> bool {
+        self.phase != Phase::Off
+    }
 }
 
 impl App {
     pub(crate) fn finish_dictation(&mut self, root: &mut RenderRoot) {
-        if self.spoken.editor.is_none() { return; }
+        if self.spoken.target.is_none() { return; }
+        let shown = self.dictation_editor().is_some();
         self.dictation.close();
         self.on_dictation(root);
-        self.adopt_body(root);
-        if let Some(note) = &mut self.note { note.edit(); }
+        if shown {
+            self.adopt_body(root);
+            if let Some(note) = &mut self.note { note.edit(); }
+        }
         self.persist();
     }
 
-    pub(super) fn toggle_dictation(&mut self, root: &mut RenderRoot) {
+    pub(super) fn toggle_dictation(&mut self, root: &mut RenderRoot, by: &str) {
         if self.spoken.phase != Phase::Off {
+            report!("диктовка: «Стоп» — {by}");
             self.dictation.stop();
             return;
         }
@@ -58,31 +72,25 @@ impl App {
             return;
         }
         let Some(editor) = self.note_ids.as_ref().map(|ids| ids.body) else { return };
-        if self.note.is_none() { return; }
+        let Some(note) = &self.note else { return };
         root.focus_on(Some(editor.id()));
         self.spoken.drafts = Default::default();
-        self.spoken.editor = Some(editor);
+        (self.spoken.target, self.spoken.attached) = (Some(note.path.clone()), Some(editor.id()));
         self.spoken.error = None;
         self.start_dictation(root);
     }
 
     fn start_dictation(&mut self, root: &mut RenderRoot) {
-        let config = self.workspace.core.settings.get_config().dictation;
-        self.dictation.start(Source::chosen(&config.source), config.microphone, self.dictation_terms());
+        let source = self.workspace.core.settings.get_config().dictation.source;
+        let name = self.note.as_ref().and_then(|note| note.path.file_stem()?.to_str()).unwrap_or_default();
+        let terms = self.spoken.away.as_ref().map_or_else(|| text::terms(name, &self.text), away::Away::terms);
+        self.dictation.start(Source::chosen(&source), self.chosen_devices(), terms);
         self.on_dictation(root);
     }
 
-    fn dictation_terms(&self) -> Vec<String> {
-        let name = self.note.as_ref().and_then(|note| note.path.file_stem()?.to_str()).unwrap_or_default();
-        let text = self.text.byte_slice(..crate::rope::floor(&self.text, self.text.byte_len().min(128 * 1024))).to_string();
-        let links = text.split("[[").skip(1).filter_map(|part| part.split_once("]]")).map(|(target, _)| target.split(['|', '#', '/']).last().unwrap_or_default());
-        let mut terms: Vec<String> = Vec::new();
-        for word in std::iter::once(name).chain(links).flat_map(|part| part.split(|c: char| !c.is_alphanumeric())) {
-            if word.chars().count() >= 3 && !terms.iter().any(|term| term == word) { terms.push(word.to_owned()); }
-            if terms.len() >= 32 { break; }
-        }
-        terms.sort_by_key(|term| !term.chars().any(|c| c.is_ascii_alphabetic()));
-        terms
+    pub(super) fn chosen_devices(&self) -> Chosen {
+        let config = self.workspace.core.settings.get_config().dictation;
+        Chosen { microphone: config.microphone, playback: config.playback }
     }
 
     pub(super) fn dictation_state(&self) -> DictationState {
@@ -91,23 +99,48 @@ impl App {
             installed: self.dictation.installed(),
             progress: self.dictation.progress(),
             disk: self.dictation.disk(),
-            microphones: self.dictation.microphones(),
+            devices: self.dictation.audio_devices(),
         }
+    }
+
+    /// Редактор заметки с диктовкой, если она сейчас на экране: тот же виджет (заметку могли переименовать)
+    /// или та же заметка в новом редакторе (страницу пересобрали или к ней вернулись).
+    fn dictation_editor(&self) -> Option<Handle<TextEditor>> {
+        let (body, target) = (self.note_ids.as_ref()?.body, self.spoken.target.as_deref()?);
+        (Some(body.id()) == self.spoken.attached || self.note.as_ref().is_some_and(|note| note.is(target))).then_some(body)
     }
 
     pub(super) fn on_dictation(&mut self, root: &mut RenderRoot) {
         let heard = self.dictation.take();
-        let finalized = heard.updates.iter().any(|update| matches!(update, (_, Update::Final(_))));
-        if let Some(editor) = self.spoken.editor {
-            if self.note_ids.as_ref().is_some_and(|ids| ids.body.id() == editor.id()) {
+        let editor = self.dictation_editor();
+        if editor.is_some() && let Some(note) = &self.note {
+            self.spoken.target = Some(note.path.clone());
+        }
+        if editor.map(|editor| editor.id()) != self.spoken.attached {
+            self.spoken.drafts = Default::default();
+            self.spoken.attached = editor.map(|editor| editor.id());
+            if let Some(editor) = editor {
+                editor.edit(root, |mut widget| {
+                    let end = widget.widget.rope().byte_len();
+                    TextEditor::select_byte_range(&mut widget, end, end);
+                });
+            }
+        }
+        let finals = heard.updates.iter().any(|update| matches!(update, (_, Update::Final(_))));
+        if finals && editor.is_none() && self.spoken.away.is_none() {
+            self.reopen_dictation_note();
+        }
+        let finalized = editor.is_some() && finals;
+        match (editor, &mut self.spoken.away) {
+            (Some(editor), _) => {
                 editor.edit(root, |mut widget| {
                     for (source, update) in heard.updates {
                         text::write(&mut widget, &mut self.spoken.drafts, source, update);
                     }
                 });
-            } else {
-                self.dictation.stop();
             }
+            (None, Some(away)) => away.hear(heard.updates),
+            (None, None) => {}
         }
         if finalized {
             let before = self.text.clone();
@@ -119,19 +152,25 @@ impl App {
             }
             self.persist();
         }
+        if let Some(notice) = heard.notice {
+            match notice {
+                Notice::Show(text) => self.spoken.error = Some(text),
+                Notice::Hide(text) => { self.spoken.error.take_if(|shown| *shown == text); }
+            }
+            self.show_dictation_error(root);
+        }
         let failed = heard.error.is_some();
         if failed {
             self.spoken.error = heard.error;
         }
-        let shape = |levels: &[Level]| levels.iter().map(|level| (level.source, level.lost)).collect::<Vec<_>>();
+        let shape = |levels: &[Level]| levels.iter().map(|level| (level.source, level.lost, level.devices.clone())).collect::<Vec<_>>();
         let reshaped = shape(&heard.levels) != shape(&self.spoken.levels);
         self.spoken.levels = heard.levels;
         if heard.phase != self.spoken.phase || failed {
             self.spoken.phase = heard.phase;
-            if heard.phase == Phase::Off
-                && let Some(editor) = self.spoken.editor.take()
-            {
-                editor.edit(root, |mut widget| TextEditor::preview_dictation(&mut widget, ""));
+            if heard.phase == Phase::Off {
+                if let Some(editor) = editor { editor.edit(root, |mut widget| TextEditor::preview_dictation(&mut widget, "")); }
+                self.release_dictation();
             }
             self.refresh_dictation_controls(root);
             self.show_dictation_error(root);
@@ -142,49 +181,13 @@ impl App {
                 meter.edit(root, |mut widget| Meter::set_lit(&mut widget, level.value));
             }
         }
-        let (progress, microphones) = (self.dictation.progress(), self.dictation.microphones());
+        let (progress, devices) = (self.dictation.progress(), self.dictation.audio_devices());
         if matches!(progress, Progress::Running { .. }) != matches!(self.spoken.progress, Progress::Running { .. }) {
             self.refresh_dictation_controls(root);
         }
-        if progress != self.spoken.progress || microphones != self.spoken.microphones {
-            (self.spoken.progress, self.spoken.microphones) = (progress, microphones);
+        if progress != self.spoken.progress || devices != self.spoken.devices {
+            (self.spoken.progress, self.spoken.devices) = (progress, devices);
             self.refresh_section(root, Section::Dictation);
         }
-    }
-
-    fn show_dictation_error(&mut self, root: &mut RenderRoot) {
-        let Some(chrome) = &self.chrome else { return };
-        if let Some(error) = &self.spoken.error {
-            let close = NewWidget::new(TextButton::new(t("common.close"), Variant::Secondary));
-            self.spoken.dismiss_error = Some(close.id());
-            self.update.bar = None;
-            let card = crate::ui::notice::notice(error, |row| row.with_fixed(close));
-            chrome.notice.edit(root, |mut slot| Slot::set_child(&mut slot, card.erased()));
-        } else if self.spoken.dismiss_error.take().is_some() {
-            chrome.notice.edit(root, |mut slot| Slot::clear(&mut slot));
-            self.show_update_bar(root);
-        }
-    }
-
-    pub(super) fn on_dictation_button(&mut self, root: &mut RenderRoot, id: WidgetId, action: &ErasedAction) -> bool {
-        if action.downcast_ref::<Pressed>().is_none() { return false; }
-        if self.spoken.dismiss_error == Some(id) {
-            self.spoken.error = None;
-            self.show_dictation_error(root);
-            return true;
-        }
-        if self.spoken.pause_button == Some(id) {
-            if self.spoken.phase == Phase::Paused { self.start_dictation(root); } else { self.dictation.pause(); }
-            return true;
-        }
-        let Some((main, source)) = self.spoken.controls else { return false };
-        if id == main {
-            self.toggle_dictation(root);
-        } else if Some(id) == source {
-            self.open_dictation_sources(root, id);
-        } else {
-            return false;
-        }
-        true
     }
 }

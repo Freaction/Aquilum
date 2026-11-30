@@ -23,8 +23,10 @@ impl App {
         self.on_link_titles(root);
         self.on_graph_results(root);
         title |= self.on_opened(root);
-        self.on_update(root);
+        let dictating = self.spoken.active();
         self.on_dictation(root);
+        title |= dictating != self.spoken.active();
+        self.on_update(root);
         self.on_retention_done(root);
         self.undo_failed_renames(root);
         self.poll_find(root);
@@ -47,6 +49,7 @@ impl App {
                     if let Some(note) = &mut self.note {
                         note.flush(&self.workspace.core, &self.text);
                     }
+                    self.flush_away();
                     let _ = done.send(());
                 }
                 CoreEvent::WorkspaceRescanned => rescan = true,
@@ -78,6 +81,7 @@ impl App {
             {
                 self.set_text(root, text);
             }
+            self.reload_away(&touched, rescan);
         }
         if rescan {
             self.tree.reload(root);

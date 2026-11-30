@@ -1,13 +1,12 @@
-use super::capture::{Signal, Source};
-use super::live::{Level, Live};
+use super::capture::{Chosen, Signal, Source};
+use super::live::{Level, Live, Notice};
 use super::Wake;
 use crate::i18n::{t, t_with};
 use aquilum_core::speech::{Session, Update};
 use aquilum_core::threads::{self, Work};
-use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
+use std::path::Path;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const IDLE: Duration = Duration::from_secs(30);
@@ -29,39 +28,15 @@ pub struct Heard {
     pub phase: Phase,
     pub updates: Vec<(Option<Source>, Update)>,
     pub error: Option<String>,
+    pub notice: Option<Notice>,
     pub levels: Vec<Level>,
 }
 
 pub(super) enum Order {
-    Start(Vec<Source>, String, Vec<String>, bool),
+    Start(Vec<Source>, Chosen, Vec<String>, bool),
+    Choose(Chosen),
     Stop,
     Pause,
-}
-
-pub(super) struct Worker {
-    orders: Sender<Order>,
-    thread: JoinHandle<()>,
-}
-
-impl Worker {
-    pub(super) fn spawn(root: PathBuf, shared: Arc<Mutex<Heard>>, wake: Wake) -> Option<Worker> {
-        let (orders, inbox) = mpsc::channel();
-        let thread = threads::spawn("диктовка", move || run(&root, &inbox, &shared, &wake)).map_err(|error| report!("диктовка не запущена: {error}")).ok()?;
-        Some(Worker { orders, thread })
-    }
-
-    pub(super) fn alive(&self) -> bool {
-        !self.thread.is_finished()
-    }
-
-    pub(super) fn send(&self, order: Order) -> bool {
-        self.orders.send(order).is_ok()
-    }
-
-    pub(super) fn close(self) {
-        drop(self.orders);
-        let _ = self.thread.join();
-    }
 }
 
 fn publish(shared: &Mutex<Heard>, wake: &Wake, change: impl FnOnce(&mut Heard)) {
@@ -74,7 +49,7 @@ fn labelled<'a>(sources: &'a [Source], out: &'a mut Vec<(usize, Update)>) -> imp
     out.drain(..).map(move |(lane, update)| (many.then(|| sources[lane]), update))
 }
 
-fn run(root: &Path, inbox: &Receiver<Order>, shared: &Mutex<Heard>, wake: &Wake) {
+pub(super) fn run(root: &Path, inbox: &Receiver<Order>, shared: &Mutex<Heard>, wake: &Wake) {
     let mut cached: Option<(bool, Session)> = None;
     let mut paused = false;
     loop {
@@ -94,7 +69,7 @@ fn run(root: &Path, inbox: &Receiver<Order>, shared: &Mutex<Heard>, wake: &Wake)
         if matches!(order, Order::Stop) {
             publish(shared, wake, |s| s.phase = Phase::Off);
         }
-        let Order::Start(sources, microphone, terms, english) = order else {
+        let Order::Start(sources, chosen, terms, english) = order else {
             continue;
         };
         publish(shared, wake, |s| s.phase = Phase::Loading);
@@ -108,7 +83,7 @@ fn run(root: &Path, inbox: &Receiver<Order>, shared: &Mutex<Heard>, wake: &Wake)
             if sources.contains(&Source::Microphone) && !crate::system::microphone_allowed() {
                 return Err(t("dictation.microphoneDenied"));
             }
-            let live = Live::open(&sources, &microphone, sender)?;
+            let live = Live::open(&sources, chosen, sender)?;
             session.start(&live.rates())?;
             let lane = |wanted: Source| sources.iter().position(|&source| source == wanted);
             if let Some(microphone) = lane(Source::Microphone) {
@@ -119,21 +94,26 @@ fn run(root: &Path, inbox: &Receiver<Order>, shared: &Mutex<Heard>, wake: &Wake)
         let (session, mut live) = match prepared {
             Ok((session, live)) => (&mut cached.insert((english, session)).1, live),
             Err(error) => {
+                report!("диктовка не запустилась: {error}");
                 publish(shared, wake, |s| (s.phase, s.error) = (Phase::Off, Some(t_with("dictation.failed", &[("message", &error)]))));
                 continue;
             }
         };
+        report!("диктовка: начата");
         publish(shared, wake, |s| s.phase = Phase::Listening);
         let mut out = Vec::new();
         let ended = listen(session, &mut live, inbox, &signals, &mut out, shared, wake);
+        report!("диктовка: {}", match ended { End::Stop => "остановлена", End::Pause => "на паузе", End::Closed => "завершена вместе с окном" });
+        let forgotten = live.forget();
         drop(live);
         for signal in signals.try_iter() {
-            if let Signal::Sound(lane, samples) = signal { session.push(lane, &samples); }
+            if let Signal::Sound(feed, samples) = signal { session.push(feed.lane, feed.index, &samples); }
         }
         session.finish(&mut out);
         publish(shared, wake, |s| {
             s.phase = if matches!(ended, End::Pause) { Phase::Paused } else { Phase::Off };
             s.levels.clear();
+            s.notice = forgotten.or(s.notice.take());
             s.updates.extend(labelled(&sources, &mut out));
         });
         paused = matches!(ended, End::Pause);
@@ -157,6 +137,10 @@ fn listen(session: &mut Session, live: &mut Live, inbox: &Receiver<Order>, signa
             Ok(Order::Stop) => return End::Stop,
             Ok(Order::Pause) => return End::Pause,
             Err(TryRecvError::Disconnected) => return End::Closed,
+            Ok(Order::Choose(chosen)) => {
+                live.choose(chosen);
+                live.follow(session);
+            }
             Ok(Order::Start(..)) | Err(TryRecvError::Empty) => {}
         }
         let first = match signals.recv_timeout(POLL) {
@@ -171,6 +155,9 @@ fn listen(session: &mut Session, live: &mut Live, inbox: &Receiver<Order>, signa
         if broken || followed.elapsed() >= FOLLOW {
             followed = Instant::now();
             live.follow(session);
+            if let Some(notice) = live.notice() {
+                publish(shared, wake, |s| s.notice = Some(notice));
+            }
         }
         session.pull(started.elapsed(), out);
         if !warned && started.elapsed() > MUTED && microphone.is_some_and(|lane| !session.heard(lane)) {

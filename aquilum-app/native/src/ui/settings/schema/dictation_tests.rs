@@ -1,8 +1,9 @@
 use super::*;
 
 fn state(installed: Option<Tier>) -> DictationState {
-    let microphone = Microphone { id: "wasapi:usb".to_owned(), name: "USB".to_owned() };
-    DictationState { english: false, installed, progress: Progress::Idle, disk: 283_157_379, microphones: vec![microphone] }
+    let inputs = vec![AudioDevice { id: "wasapi:usb".to_owned(), name: "USB".to_owned() }];
+    let outputs = vec![AudioDevice { id: "wasapi:speakers".to_owned(), name: "Динамики".to_owned() }, AudioDevice { id: "wasapi:bt".to_owned(), name: "Наушники".to_owned() }];
+    DictationState { english: false, installed, progress: Progress::Idle, disk: 283_157_379, devices: AudioDevices { inputs, outputs } }
 }
 
 fn actions(row: &Row) -> Vec<Action> {
@@ -25,7 +26,7 @@ fn files_are_downloaded_first_and_removed_once_present() {
     let mut ctx = Context::new(1.0);
     ctx.dictation = Some(state(None));
     let rows = dictation(&config, &ctx).remove(0).rows;
-    assert_eq!(rows.len(), 5);
+    assert_eq!(rows.len(), 5 + usize::from(Source::PICKS_OUTPUT));
     assert_eq!(actions(&rows[1]), [Action::DictationDownload]);
     ctx.dictation = Some(state(Some(Tier::Accurate)));
     assert_eq!(actions(&dictation(&config, &ctx).remove(0).rows[1]), [Action::DictationRemove]);
@@ -53,6 +54,23 @@ fn the_microphone_list_starts_with_the_system_default_and_keeps_the_saved_choice
     let Control::Dropdown { options, selected } = &rows[3].control else { panic!("не выпадающий список") };
     assert_eq!(options, &[t("settings.dictation.systemDefault"), "USB".to_owned()]);
     assert_eq!(*selected, 1);
+}
+
+#[test]
+fn computer_sound_listens_to_every_output_unless_one_is_chosen() {
+    let mut config = AppConfig::default();
+    let mut ctx = Context::new(1.0);
+    ctx.dictation = Some(state(None));
+    let playback = |config: &AppConfig| dictation(config, &ctx).remove(0).rows.into_iter().find(|row| row.label == t("settings.dictation.playback"));
+    if !Source::PICKS_OUTPUT {
+        assert!(playback(&config).is_none());
+        return;
+    }
+    let Some(Control::Dropdown { options, selected }) = playback(&config).map(|row| row.control) else { panic!("нет выбора выхода") };
+    assert_eq!(options, [t("settings.dictation.allOutputs"), "Динамики".to_owned(), "Наушники".to_owned()]);
+    assert_eq!(selected, 0);
+    config.dictation.playback = "wasapi:bt".to_owned();
+    assert!(matches!(playback(&config).map(|row| row.control), Some(Control::Dropdown { selected: 2, .. })));
 }
 
 #[test]

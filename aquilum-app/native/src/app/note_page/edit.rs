@@ -47,6 +47,7 @@ impl App {
         if let Some(note) = &mut self.note {
             note.commit(&self.workspace.core, &self.text);
         }
+        self.commit_away();
     }
 
     fn queue_save(&mut self) {

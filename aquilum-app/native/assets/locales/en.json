@@ -356,7 +356,10 @@
       "sourceHint": "Computer audio transcribes calls and videos. Works on Windows, macOS 14.6 or later, and Linux with PulseAudio or PipeWire. With both sources, paragraphs are labeled.",
       "microphone": "Microphone",
       "microphoneHint": "The list updates by itself when you plug in or remove a device.",
-      "systemDefault": "System default"
+      "systemDefault": "System default",
+      "playback": "Output device",
+      "playbackHint": "Where computer sound is taken from. “All devices” is safest: a call may play through headphones, not the speakers. If the chosen one is unplugged, all are heard until it is back.",
+      "allOutputs": "All devices"
     },
     "system": {
       "autostart": "Startup",
@@ -653,7 +656,12 @@
     "stop": "Stop",
     "failed": "Dictation did not start: {{message}}",
     "microphoneDenied": "no access to the microphone. Allow it in the app settings.",
-    "muted": "The microphone sends no sound. Check that it is not muted in the system and that the app has access to it."
+    "muted": "The microphone sends no sound. Check that it is not muted in the system and that the app has access to it.",
+    "microphoneFallback": "The chosen microphone is not connected — recording from “{{name}}”.",
+    "writingTo": "Writing to “{{name}}”",
+    "noDevice": "no device",
+    "playbackFallback": "The chosen output device is not connected — listening to all of them.",
+    "title": "● Dictating · {{title}}"
   },
   "update": {
     "installing": "Installing the update",

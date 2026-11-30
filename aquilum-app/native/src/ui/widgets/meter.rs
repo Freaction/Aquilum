@@ -1,9 +1,10 @@
 use masonry::accesskit::{Node, Role};
-use masonry::core::{AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NewWidget, NoAction, PaintCtx, PropertiesRef, RegisterCtx, Widget, WidgetMut};
+use masonry::core::{AccessCtx, ChildrenIds, EventCtx, LayoutCtx, MeasureCtx, NewWidget, NoAction, PaintCtx, PointerEvent, PropertiesMut, PropertiesRef, RegisterCtx, Update, UpdateCtx, Widget, WidgetMut};
 use masonry::imaging::Painter;
 use masonry::kurbo::{Axis, Point, RoundedRect, Size};
 use masonry::layout::{LenReq, Length};
 
+use super::tip::Tip;
 use crate::ui::icons::Icon;
 use crate::ui::theme;
 use crate::ui::tokens::size;
@@ -19,11 +20,13 @@ pub struct Meter {
     lost: bool,
     lit: u8,
     label: String,
+    tip: Tip,
 }
 
 impl Meter {
+    /// `label` — что слушается (источник и устройства); всплывает при наведении.
     pub fn new(icon: Icon, lost: bool, label: String) -> NewWidget<Self> {
-        NewWidget::new(Meter { icon, lost, lit: 0, label })
+        NewWidget::new(Meter { icon, lost, lit: 0, label, tip: Tip::new(true) })
     }
 
     pub fn set_lit(this: &mut WidgetMut<'_, Self>, lit: u8) {
@@ -36,6 +39,18 @@ impl Meter {
 
 impl Widget for Meter {
     type Action = NoAction;
+
+    fn on_pointer_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &PointerEvent) {
+        self.tip.pointer(ctx, event);
+    }
+
+    fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
+        self.tip.update(ctx, event);
+    }
+
+    fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, _interval: u64) {
+        self.tip.anim_frame(ctx, &self.label);
+    }
 
     fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}
 

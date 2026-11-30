@@ -9,16 +9,27 @@ const EVERY: Duration = Duration::from_secs(2);
 use super::Wake;
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Microphone {
+pub struct AudioDevice {
     pub id: String,
     pub name: String,
 }
 
-fn microphones() -> Vec<Microphone> {
-    let Ok(devices) = cpal::default_host().input_devices() else {
-        return Vec::new();
-    };
-    devices.filter_map(|device| Some(Microphone { id: device.id().ok()?.to_string(), name: device.description().ok()?.name().to_owned() })).collect()
+/// Микрофоны и выходы для списков в настройках.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct AudioDevices {
+    pub inputs: Vec<AudioDevice>,
+    pub outputs: Vec<AudioDevice>,
+}
+
+fn described(devices: impl Iterator<Item = cpal::Device>) -> Vec<AudioDevice> {
+    devices.filter_map(|device| Some(AudioDevice { id: device.id().ok()?.to_string(), name: device.description().ok()?.name().to_owned() })).collect()
+}
+
+fn present() -> AudioDevices {
+    let host = cpal::default_host();
+    let inputs = host.input_devices().map(described).unwrap_or_default();
+    let outputs = if super::Source::PICKS_OUTPUT { host.output_devices().map(described).unwrap_or_default() } else { Vec::new() };
+    AudioDevices { inputs, outputs }
 }
 
 type Running = Option<(Sender<()>, JoinHandle<()>)>;
@@ -32,12 +43,12 @@ fn halt(running: &mut Running) {
 
 #[derive(Default)]
 pub(super) struct Watch {
-    list: Arc<Mutex<Vec<Microphone>>>,
+    list: Arc<Mutex<AudioDevices>>,
     running: Mutex<Running>,
 }
 
 impl Watch {
-    pub(super) fn list(&self) -> Vec<Microphone> {
+    pub(super) fn list(&self) -> AudioDevices {
         self.list.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
@@ -51,7 +62,7 @@ impl Watch {
             let (stop, wait) = mpsc::channel::<()>();
             let (list, wake) = (Arc::clone(&self.list), Arc::clone(wake));
             let poll = move || loop {
-                let fresh = microphones();
+                let fresh = present();
                 {
                     let mut known = list.lock().unwrap_or_else(|e| e.into_inner());
                     if *known != fresh {
@@ -64,7 +75,7 @@ impl Watch {
                     return;
                 }
             };
-            *running = aquilum_core::threads::background("список микрофонов", poll).ok().map(|thread| (stop, thread));
+            *running = aquilum_core::threads::background("список звуковых устройств", poll).ok().map(|thread| (stop, thread));
         }
     }
 }

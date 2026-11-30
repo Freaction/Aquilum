@@ -110,14 +110,17 @@ impl App {
         let open = self.open_under(from);
         if open.is_some() {
             self.leave_note();
-            crate::disk::wait();
         }
+        self.flush_away();
         let moved = std::fs::rename(from, to).map_err(|error| error.to_string()).and_then(|()| {
             self.workspace.core.ui_state.move_workspace(vault, to).map_err(|error| {
                 let _ = std::fs::rename(to, from);
                 format!("{error:?}")
             })
         });
+        if moved.is_ok() {
+            self.dictation_moved(root, from, to);
+        }
         match (open, &moved) {
             (Some(rest), Ok(())) => self.load_vault(root, Some(canonical_path(&to.join(rest)))),
             (Some(_), Err(_)) => self.show_active(root),

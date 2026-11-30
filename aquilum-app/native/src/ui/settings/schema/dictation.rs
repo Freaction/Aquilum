@@ -1,5 +1,5 @@
 use super::*;
-use crate::dictation::{Microphone, Progress, Source};
+use crate::dictation::{AudioDevice, AudioDevices, Progress, Source};
 use crate::ui::keymap::{self, Command, Scope};
 use aquilum_core::speech::Tier;
 
@@ -8,7 +8,7 @@ pub struct DictationState {
     pub installed: Option<Tier>,
     pub progress: Progress,
     pub disk: u64,
-    pub microphones: Vec<Microphone>,
+    pub devices: AudioDevices,
 }
 
 pub(super) fn dictation(config: &AppConfig, ctx: &Context) -> Vec<Block> {
@@ -32,23 +32,27 @@ pub(super) fn dictation(config: &AppConfig, ctx: &Context) -> Vec<Block> {
         },
         |c, v| c.dictation.source = pick(Source::CHOICES, v).to_owned(),
     );
-    let chosen = state.microphones.iter().position(|microphone| microphone.id == config.dictation.microphone).map_or(0, |at| at + 1);
-    let microphone = bound(
-        t("settings.dictation.microphone"),
-        Some(t("settings.dictation.microphoneHint")),
-        Control::Dropdown { options: std::iter::once(t("settings.dictation.systemDefault")).chain(state.microphones.iter().map(|microphone| microphone.name.clone())).collect(), selected: chosen },
-        Setter::Microphone,
-    );
+    let microphone = device("microphone", "systemDefault", &state.devices.inputs, &config.dictation.microphone, Setter::Microphone);
+    let playback = device("playback", "allOutputs", &state.devices.outputs, &config.dictation.playback, Setter::Playback);
     let button = row(t("settings.dictation.showButton"), None, Control::Switch(config.dictation.show_button), |c, value| c.dictation.show_button = flag(value));
     let mut rows = vec![model, files(state, tier)];
     if Source::CHOICES.len() > 1 { rows.push(source); }
-    rows.extend([microphone, button]);
+    rows.push(microphone);
+    if Source::PICKS_OUTPUT { rows.push(playback); }
+    rows.push(button);
     vec![Block { title, rows }]
 }
 
 #[cfg(test)]
 #[path = "dictation_tests.rs"]
 mod tests;
+
+/// Список устройств: первым — «по умолчанию» (пустая строка в настройках), дальше подключённые.
+fn device(key: &str, default: &str, devices: &[AudioDevice], saved: &str, setter: Setter) -> Row {
+    let selected = devices.iter().position(|device| device.id == saved).map_or(0, |at| at + 1);
+    let options = std::iter::once(t(&format!("settings.dictation.{default}"))).chain(devices.iter().map(|device| device.name.clone())).collect();
+    bound(t(&format!("settings.dictation.{key}")), Some(t(&format!("settings.dictation.{key}Hint"))), Control::Dropdown { options, selected }, setter)
+}
 
 fn files(state: &DictationState, tier: Tier) -> Row {
     let target = format_size(tier.installed_bytes(state.english));

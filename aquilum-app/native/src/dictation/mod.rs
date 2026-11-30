@@ -5,17 +5,17 @@ mod listen;
 mod live;
 
 use aquilum_core::speech::{self, Tier};
-use listen::{Order, Worker};
+use listen::Order;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-pub use capture::Source;
-pub use devices::Microphone;
+pub use capture::{Chosen, Source};
+pub use devices::{AudioDevice, AudioDevices};
 pub use download::Progress;
 pub use listen::{Heard, Phase};
-pub use live::Level;
+pub use live::{Level, Notice};
 
 type Wake = Arc<dyn Fn() + Send + Sync>;
 
@@ -39,7 +39,7 @@ impl Dictation {
         self.watch.set(on, &self.wake);
     }
 
-    pub fn microphones(&self) -> Vec<Microphone> {
+    pub fn audio_devices(&self) -> AudioDevices {
         self.watch.list()
     }
 
@@ -74,15 +74,19 @@ impl Dictation {
         speech::disk_bytes(&self.root)
     }
 
-    pub fn start(&mut self, sources: Vec<Source>, microphone: String, terms: Vec<String>) {
+    pub fn start(&mut self, sources: Vec<Source>, chosen: Chosen, terms: Vec<String>) {
         self.shared.lock().unwrap_or_else(|e| e.into_inner()).phase = Phase::Loading;
         if !self.worker.as_ref().is_some_and(Worker::alive) {
             self.close();
             self.worker = Worker::spawn(self.root.clone(), Arc::clone(&self.shared), Arc::clone(&self.wake));
         }
-        if !self.worker.as_ref().is_some_and(|worker| worker.send(Order::Start(sources, microphone, terms, english()))) {
+        if !self.worker.as_ref().is_some_and(|worker| worker.send(Order::Start(sources, chosen, terms, english()))) {
             self.shared.lock().unwrap_or_else(|e| e.into_inner()).phase = Phase::Off;
         }
+    }
+
+    pub fn choose(&self, chosen: Chosen) {
+        if let Some(worker) = &self.worker { worker.send(Order::Choose(chosen)); }
     }
 
     pub fn pause(&self) {
@@ -101,6 +105,13 @@ impl Dictation {
         std::mem::replace(&mut *shared, Heard { phase, levels, ..Heard::default() })
     }
 
+    #[cfg(test)]
+    pub(crate) fn hear(&self, phase: Phase, updates: Vec<(Option<Source>, aquilum_core::speech::Update)>) {
+        let mut shared = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        shared.phase = phase;
+        shared.updates.extend(updates);
+    }
+
     pub(crate) fn close(&mut self) {
         if let Some(worker) = self.worker.take() {
             worker.close();
@@ -110,6 +121,32 @@ impl Dictation {
 
 fn english() -> bool {
     !crate::i18n::is_russian()
+}
+
+struct Worker {
+    orders: std::sync::mpsc::Sender<Order>,
+    thread: JoinHandle<()>,
+}
+
+impl Worker {
+    fn spawn(root: PathBuf, shared: Arc<Mutex<Heard>>, wake: Wake) -> Option<Worker> {
+        let (orders, inbox) = std::sync::mpsc::channel();
+        let thread = aquilum_core::threads::spawn("диктовка", move || listen::run(&root, &inbox, &shared, &wake)).map_err(|error| report!("диктовка не запущена: {error}")).ok()?;
+        Some(Worker { orders, thread })
+    }
+
+    fn alive(&self) -> bool {
+        !self.thread.is_finished()
+    }
+
+    fn send(&self, order: Order) -> bool {
+        self.orders.send(order).is_ok()
+    }
+
+    fn close(self) {
+        drop(self.orders);
+        let _ = self.thread.join();
+    }
 }
 
 impl Drop for Dictation {

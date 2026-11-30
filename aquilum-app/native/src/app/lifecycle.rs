@@ -1,15 +1,17 @@
 use super::*;
 
 impl App {
+    /// Заголовок окна; пока идёт диктовка — с отметкой: её видно на панели задач, даже когда открыта не заметка.
     pub fn title(&self) -> String {
-        match &self.note {
+        let title = match &self.note {
             Some(note) => format!("{} — Aquilum", note.path.file_stem().unwrap_or_default().to_string_lossy()),
             None => "Aquilum".to_owned(),
-        }
+        };
+        if self.spoken.active() { crate::i18n::t_with("dictation.title", &[("title", &title)]) } else { title }
     }
 
     pub fn deadline(&self) -> Option<Instant> {
-        [self.note.as_ref().and_then(Note::deadline), self.view_due, self.hold, self.reader_due()].into_iter().flatten().min()
+        [self.note.as_ref().and_then(Note::deadline), self.view_due, self.hold, self.reader_due(), self.away_deadline()].into_iter().flatten().min()
     }
 
     pub fn tick(&mut self, root: &mut RenderRoot, now: Instant) {
@@ -17,6 +19,7 @@ impl App {
             self.flush_view();
         }
         self.settle_reader(root, now);
+        self.tick_away(now);
         if let Some(note) = self.note.as_mut()
             && note.tick(&self.workspace.core, &self.text, now)
         {
@@ -43,6 +46,7 @@ impl App {
 
     pub fn persist(&mut self) {
         self.flush_view();
+        self.flush_away();
         match &mut self.note {
             Some(note) => note.flush(&self.workspace.core, &self.text),
             None => crate::disk::wait(),
