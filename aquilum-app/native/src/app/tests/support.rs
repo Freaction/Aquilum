@@ -194,3 +194,8 @@ impl Harness {
         }
     }
 }
+
+pub(super) fn texts(widget: masonry::core::WidgetRef<'_, dyn masonry::core::Widget>) -> Vec<String> {
+    let own = widget.downcast::<crate::ui::widgets::Label>().map(|label| label.inner().text().to_owned());
+    own.into_iter().chain(widget.children().into_iter().flat_map(texts)).collect()
+}

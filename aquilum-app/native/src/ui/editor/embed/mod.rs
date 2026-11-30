@@ -6,6 +6,7 @@ pub mod media;
 mod mermaid;
 mod metrics;
 pub mod panel;
+mod shade;
 mod spec;
 mod tone;
 

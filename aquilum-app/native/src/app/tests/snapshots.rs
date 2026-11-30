@@ -176,7 +176,7 @@ fn note_snapshot() {
 #[ignore]
 fn mermaid_snapshots() {
     let out = std::path::PathBuf::from(std::env::var("AQ_OUT").unwrap());
-    let texts = [include_str!("../../../testdata/mermaid-cases.md"), include_str!("../../../testdata/markdown-test.md")];
+    let texts = [include_str!("../../../testdata/mermaid-cases.md"), include_str!("../../../testdata/markdown-test.md"), include_str!("../../../testdata/mermaid-figma.md")];
     let bodies: Vec<&str> = texts.iter().flat_map(|t| t.split("```mermaid").skip(1)).map(|b| b[..b.find("```").unwrap()].trim()).collect();
     let only = std::env::var("AQ_ONLY").unwrap_or_default();
     let width: u32 = std::env::var("AQ_WIDTH").ok().and_then(|w| w.parse().ok()).unwrap_or(1400);

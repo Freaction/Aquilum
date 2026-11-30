@@ -74,7 +74,7 @@ impl App {
                 return self.close_active_tab(root);
             }
             if id == chrome.create_note {
-                let title = self.create_note_titled(root, None);
+                let title = self.create_note_titled(root, None, "");
                 return Outcome { title, ..Outcome::default() };
             }
             if id == chrome.open_file {
@@ -89,7 +89,7 @@ impl App {
                 self.create_vault();
                 return Outcome::default();
             }
-            if Some(id) == chrome.vault_buttons.open {
+            if id == chrome.vault_buttons.open {
                 self.pick_workspace();
                 return Outcome::default();
             }
@@ -99,13 +99,13 @@ impl App {
     }
 
     pub fn new_note(&mut self, root: &mut RenderRoot) -> bool {
-        self.create_note_titled(root, None)
+        self.create_note_titled(root, None, "")
     }
 
-    pub(super) fn create_note_titled(&mut self, root: &mut RenderRoot, title: Option<&str>) -> bool {
+    pub(super) fn create_note_titled(&mut self, root: &mut RenderRoot, title: Option<&str>, content: &str) -> bool {
         let Some(workspace) = self.tree.root() else { return false };
         let folder = crate::vault_files::notes_dir(&self.workspace.core, workspace);
-        match file_ops::create_note(&self.workspace.core, &folder, title) {
+        match file_ops::create_note(&self.workspace.core, &folder, title, content) {
             Ok(path) => {
                 self.tree.paths_changed(root, std::slice::from_ref(&path));
                 self.open(root, path)
@@ -122,7 +122,7 @@ impl App {
             Some(vault) if vault == folder => crate::vault_files::notes_dir(&self.workspace.core, vault),
             _ => folder.to_path_buf(),
         };
-        match file_ops::create_note(&self.workspace.core, &folder, None) {
+        match file_ops::create_note(&self.workspace.core, &folder, None, "") {
             Ok(path) => {
                 self.tree.paths_changed(root, std::slice::from_ref(&path));
                 self.tree.reveal(root, &path);
@@ -153,7 +153,7 @@ impl App {
                 self.rename_file(root, from, to);
                 return false;
             }
-            Some(TreeAction::CreateNote) => return self.create_note_titled(root, None),
+            Some(TreeAction::CreateNote) => return self.create_note_titled(root, None, ""),
             Some(TreeAction::NewNote { folder }) => return self.create_note_in(root, &folder),
             Some(TreeAction::NewFolder { folder }) => {
                 match file_ops::create_folder(&folder, file_ops::UNTITLED_NOTE, 0) {

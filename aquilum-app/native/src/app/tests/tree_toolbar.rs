@@ -167,3 +167,19 @@ fn new_notes_go_to_the_folder_from_settings() {
     }
     assert!(!vault.join("Без названия.md").exists() && !vault.join("Идея.md").exists(), "заметка попала в корень");
 }
+
+#[test]
+fn renaming_a_file_with_an_extension_keeps_the_extension() {
+    let mut h = Harness::new();
+    let file = h.vault.path().join("список.txt");
+    std::fs::write(&file, "текст").unwrap();
+    h.app.tree.paths_changed(&mut h.root, std::slice::from_ref(&file));
+    h.app.tree.start_rename(&mut h.root, file.clone());
+    let field = h.app.tree.rename_field().expect("поле переименования");
+    let editor = h.root.get_widget(field).and_then(|w| w.downcast::<crate::ui::editor::TextEditor>()).unwrap();
+    assert_eq!((editor.inner().text(), editor.inner().selected_text()), ("список.txt".to_owned(), Some("список".to_owned())));
+    h.type_text("новый");
+    h.key(Key::Named(NamedKey::Enter), Modifiers::empty());
+    let renamed = h.vault.path().join("новый.txt");
+    assert!(h.wait_for(|_| renamed.exists()), "файл не переименован с расширением: {:?}", std::fs::read_dir(h.vault.path()).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>());
+}

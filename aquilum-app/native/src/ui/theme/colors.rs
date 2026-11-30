@@ -43,6 +43,10 @@ fn base(dark: bool) -> Arc<Theme> {
     Arc::clone(if dark { dark_theme } else { light })
 }
 
+pub fn palette() -> Arc<Theme> {
+    base(is_dark())
+}
+
 pub fn generation() -> usize {
     GENERATION.load(Ordering::Relaxed)
 }
@@ -73,12 +77,31 @@ fn recolored(dark: bool, rgb: [u8; 3]) -> Arc<Theme> {
     let darker = [r * 0.78, g * 0.78, b * 0.78, 1.0];
     let mut theme = if dark { tokens::DARK } else { tokens::LIGHT };
     tokens::recolor(&mut theme, dark, [main, main, darker]);
+    if contrast(theme.text_on_accent, theme.bg_accent) < 4.5 {
+        (theme.text_on_accent, theme.icon_on_accent) = (tokens::LIGHT.text_primary, tokens::LIGHT.icon_primary);
+    }
     let theme = Arc::new(theme);
     cache.put((dark, rgb), Arc::clone(&theme), 0);
     theme
 }
 
-fn themed(dark: bool, rgb: [u8; 3]) -> Arc<Theme> {
+fn luminance(color: Color) -> f64 {
+    let linear = |channel: f32| {
+        let channel = f64::from(channel);
+        if channel <= 0.04045 { channel / 12.92 } else { ((channel + 0.055) / 1.055).powf(2.4) }
+    };
+    let [r, g, b, _] = color.components;
+    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+pub(super) fn contrast(text: Color, background: Color) -> f64 {
+    let alpha = text.components[3];
+    let shown = Color::new(std::array::from_fn(|i| if i == 3 { 1.0 } else { text.components[i] * alpha + background.components[i] * (1.0 - alpha) }));
+    let (a, b) = (luminance(shown), luminance(background));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+pub(super) fn themed(dark: bool, rgb: [u8; 3]) -> Arc<Theme> {
     if rgb != DEFAULT_PRIMARY { recolored(dark, rgb) } else { base(dark) }
 }
 

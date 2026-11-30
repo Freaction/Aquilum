@@ -12,10 +12,11 @@ use crate::ui::file_tree::FileTree;
 impl App {
     pub(in crate::app) fn switch_workspace(&mut self, root: &mut RenderRoot, path: PathBuf) -> Outcome {
         let path = canonical_path(&path);
-        let opened = path.is_dir() && self.workspace.core.ui_state.resolve_workspace(&path.to_string_lossy(), crate::dates::now_ms()).is_ok();
+        let readable = crate::system::readable(&path);
+        let opened = readable && path.is_dir() && self.workspace.core.ui_state.resolve_workspace(&path.to_string_lossy(), crate::dates::now_ms()).is_ok();
         if !opened {
             report!("база {} не открыта", path.display());
-            let error = t_with("workspaces.openFailed", &[("path", &path.to_string_lossy())]);
+            let error = t_with(if readable { "workspaces.openFailed" } else { "workspaces.noAccess" }, &[("path", &path.to_string_lossy())]);
             if matches!(self.popup, Some(Popup::Workspaces(_))) || self.tree.root().is_some() {
                 self.close_workspaces(root);
                 self.show_workspaces(root, Some(error));

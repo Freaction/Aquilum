@@ -22,7 +22,7 @@ pub(super) fn create_note(core: &Core, arguments: &Value) -> Result<Value, Strin
 
     if vault.visible && flag(arguments, "open", !batch) {
         if let Some(last) = paths.last() {
-            super::super::super::bridge::open_note_after_write(core, last);
+            super::super::super::bridge::open_note_after_write(core, last, asked(arguments, "open"));
         }
     }
 

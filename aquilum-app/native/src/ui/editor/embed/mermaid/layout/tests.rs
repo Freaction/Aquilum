@@ -14,13 +14,14 @@ fn tips<'a>(from: (&'a str, Node), to: (&'a str, Node), sides: (Side, Side)) -> 
 }
 
 #[test]
-fn arrows_meet_at_the_middle_of_a_side_and_only_twins_part() {
+fn arrows_into_one_side_part_and_a_single_one_takes_the_middle() {
     let (left, right, target) = (node(0.0, 0.0, 80.0, 40.0, NodeShape::Rectangle), node(220.0, 0.0, 300.0, 40.0, NodeShape::Rectangle), node(100.0, 120.0, 200.0, 160.0, NodeShape::Rectangle));
     let down = (Side::Bottom, Side::Top);
+    let single = plan(&[tips(("l", left), ("t", target), down)]);
+    assert_eq!(single[0].unwrap()[1].point, Point::new(150.0, 120.0), "одна стрелка входит в центр стороны");
     let ports = plan(&[tips(("l", left), ("t", target), down), tips(("r", right), ("t", target), down)]);
-    for port in &ports {
-        assert_eq!(port.unwrap()[1].point, Point::new(150.0, 120.0), "стрелки от разных узлов входят в центр стороны");
-    }
+    let (a, b) = (ports[0].unwrap()[1].point, ports[1].unwrap()[1].point);
+    assert!(a.x < 150.0 && b.x > 150.0 && a.y == 120.0 && b.y == 120.0, "стрелки от разных узлов в одну сторону расходятся по порядку: {a:?} {b:?}");
     let aim = |x: f64| [Tip { id: "l", node: left, side: Side::Bottom, toward: Point::new(x, 80.0), marked: false }, Tip { id: "t", node: target, side: Side::Top, toward: Point::new(x, 80.0), marked: false }];
     let twins = plan(&[Some(aim(20.0)), Some(aim(150.0))]);
     let (a, b) = (twins[0].unwrap(), twins[1].unwrap());

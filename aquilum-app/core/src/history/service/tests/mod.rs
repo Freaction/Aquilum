@@ -150,3 +150,17 @@ fn edits_at_both_ends_keep_the_version_small() {
     assert!(deltas < 4096, "правки в начале и в конце записали {deltas} байт");
     assert_eq!(texts(&dir).last().map(|(text, _)| text.clone()), Some(last));
 }
+
+#[test]
+fn crlf_text_is_stored_exactly_and_saving_it_again_adds_no_version() {
+    let fixture = Fixture::new();
+    let history = fixture.service();
+    let note = fixture.vault.join("Windows.md");
+    fixture.save(&history, &note, "первая\r\nвторая\r\n", Source::Agent);
+    fixture.save(&history, &note, "первая\r\nвторая\r\n", Source::Agent);
+    fixture.save(&history, &note, "первая\r\nвторая\r\nтретья\r\n", Source::Agent);
+    assert_eq!(
+        texts(&fixture.history_of("Windows.md")),
+        [("первая\r\nвторая\r\n".to_owned(), Source::Agent), ("первая\r\nвторая\r\nтретья\r\n".to_owned(), Source::Agent)]
+    );
+}

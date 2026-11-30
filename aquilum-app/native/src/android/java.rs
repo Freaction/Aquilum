@@ -84,6 +84,10 @@ pub fn ask_int(method: &JNIStr, [first, second]: [&str; 2]) -> Option<i32> {
     })
 }
 
+pub fn read_bool(method: &JNIStr) -> Option<bool> {
+    call(|env, activity| env.call_method(activity, method, jni_sig!("()Z"), &[])?.z())
+}
+
 pub fn read_long(method: &JNIStr) -> Option<i64> {
     call(|env, activity| env.call_method(activity, method, jni_sig!("()J"), &[])?.j())
 }

@@ -87,6 +87,11 @@ pub fn flag(arguments: &Value, key: &str, fallback: bool) -> bool {
     arguments.get(key).and_then(Value::as_bool).unwrap_or(fallback)
 }
 
+/// The flag was passed as `true` on purpose, not left to its default.
+pub fn asked(arguments: &Value, key: &str) -> bool {
+    arguments.get(key).and_then(Value::as_bool) == Some(true)
+}
+
 pub fn offset(arguments: &Value) -> usize {
     arguments
         .get("offset")

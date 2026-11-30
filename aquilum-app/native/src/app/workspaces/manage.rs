@@ -24,11 +24,7 @@ pub(in crate::app) enum Command {
     Delete,
 }
 
-pub(in crate::app) const COMMANDS: &[Command] = if crate::system::DESKTOP {
-    &[Command::Rename, Command::Duplicate, Command::Sync, Command::Forget, Command::Delete]
-} else {
-    &[Command::Rename, Command::Duplicate, Command::Sync, Command::Delete]
-};
+pub(in crate::app) const COMMANDS: &[Command] = &[Command::Rename, Command::Duplicate, Command::Sync, Command::Forget, Command::Delete];
 
 impl App {
     pub(super) fn open_vault_menu(&mut self, root: &mut RenderRoot, state: &mut WorkspacesState, vault: Uuid, at: Point) {
@@ -142,7 +138,7 @@ impl App {
     fn forget_vault(&mut self, root: &mut RenderRoot, state: &mut WorkspacesState, vault: Uuid, failed: &str) -> Option<PathBuf> {
         let path = state.known(vault).map(|known| PathBuf::from(&known.path))?;
         if self.open_under(&path).is_some() {
-            let next = state.vaults.iter().map(|known| PathBuf::from(&known.path)).find(|other| strip_root(&path, other).is_none() && other.is_dir());
+            let next = state.vaults.iter().map(|known| PathBuf::from(&known.path)).find(|other| strip_root(&path, other).is_none() && other.is_dir() && crate::system::readable(other));
             self.load_vault(root, next);
         }
         match self.workspace.core.ui_state.forget_workspace(vault) {

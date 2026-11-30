@@ -49,6 +49,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(Scope::Global, LiveMetrics, "liveMetrics", &[]).hidden(&[letter('p').action().shift()]),
     bind(Scope::Global, ZoomOut, "zoomOut", &[letter('-').action().any_shift()]),
     bind(Scope::Global, ZoomReset, "zoomReset", &[letter('0').action()]),
+    bind(Scope::Files, DeleteFiles, "deleteFiles", &[named(K::Delete), named(K::Backspace).action().only(Os::Mac)]),
     bind(Scope::Text, Copy, "copy", &[letter('c').action(), named(K::Insert).ctrl().only(Os::Other)]),
     bind(Scope::Text, Cut, "cut", &[letter('x').action(), named(K::Delete).shift().only(Os::Other)]),
     bind(Scope::Text, Paste, "paste", &[letter('v').action(), named(K::Insert).shift().only(Os::Other)]),

@@ -101,3 +101,18 @@ fn pasted_url_becomes_titled_link() {
     paste(&mut root, "https://x.org/p.png");
     assert!(text(&root).ends_with(")https://x.org/p.png"));
 }
+
+#[test]
+fn select_all_then_paste_or_typing_replaces_a_huge_note_and_undo_brings_it_back() {
+    let original: String = (0..30_000).map(|n| format!("строка {n} — текст\n")).collect();
+    let mut root = focused(TextEditor::windowed(crop::Rope::from(original.as_str())).markdown(), 600, 400);
+    command_key(&mut root, "a");
+    paste(&mut root, "Новый текст\nВторая строка");
+    assert_eq!(text(&root), "Новый текст\nВторая строка");
+    command_key(&mut root, "z");
+    assert!(text(&root) == original, "отмена не вернула заметку целиком");
+    command_key(&mut root, "a");
+    root.handle_text_event(TextEvent::Ime(Ime::Commit(" ".into())));
+    let _ = root.redraw();
+    assert_eq!(text(&root), " ");
+}

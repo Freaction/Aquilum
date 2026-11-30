@@ -1,12 +1,14 @@
 use masonry::kurbo::{Circle, Line, Point, Vec2};
 use mermaid_rs_renderer::{Edge, EdgeArrowhead, EdgeDecoration as Mark, EdgeStyle};
 
+use super::super::super::shade::Look;
 use super::super::super::tone::Tone;
 use super::super::canvas::{Canvas, LINK, Pen};
 use super::super::shape::polygon;
 
 const HEAD: f64 = 9.0;
 const MARK: f64 = 6.0;
+const DIAMOND: f64 = HEAD * std::f64::consts::SQRT_2;
 
 pub(super) fn cardinality(mark: Option<Mark>) -> Option<&'static str> {
     match mark? {
@@ -58,7 +60,7 @@ impl End {
             End::Arrow => HEAD - 1.0,
             End::Hollow => HEAD * 1.3,
             End::Mark(Mark::Circle) => MARK * 1.2,
-            End::Mark(Mark::Diamond | Mark::DiamondFilled) => HEAD * 1.2,
+            End::Mark(Mark::Diamond | Mark::DiamondFilled) => DIAMOND,
             _ => 0.0,
         }
     }
@@ -66,12 +68,13 @@ impl End {
     pub fn draw(self, tip: Point, dir: Vec2, pen: Pen, canvas: &mut Canvas) {
         let side = Vec2::new(-dir.y, dir.x);
         let at = |along: f64, across: f64| tip - dir * along + side * across;
-        let pen = Pen { dashed: false, ..pen };
+        let pen = Pen { dashed: false, to: None, ..pen };
         let line = |canvas: &mut Canvas, a: Point, b: Point| canvas.shape(Line::new(a, b), None, Some(pen));
         let ring = |canvas: &mut Canvas, along: f64| canvas.shape(Circle::new(at(along, 0.0), MARK * 0.6), Some(Tone::Editor), Some(pen));
+        let solid = if let Tone::Ink(h) = pen.tone { Tone::Role(h, Look::Tip) } else { pen.tone };
         match self {
             End::None => {}
-            End::Arrow => canvas.shape(polygon(&[tip, at(HEAD, HEAD * 0.45), at(HEAD, -HEAD * 0.45)], true), Some(pen.tone), None),
+            End::Arrow => canvas.shape(polygon(&[tip, at(HEAD, HEAD * 0.45), at(HEAD, -HEAD * 0.45)], true), Some(solid), None),
             End::Hollow => canvas.shape(polygon(&[tip, at(HEAD * 1.3, HEAD * 0.6), at(HEAD * 1.3, -HEAD * 0.6)], true), Some(Tone::Editor), Some(pen)),
             End::Open => canvas.shape(polygon(&[at(HEAD, HEAD * 0.5), tip, at(HEAD, -HEAD * 0.5)], false), None, Some(pen)),
             End::Mark(Mark::Circle) => ring(canvas, MARK * 0.6),
@@ -80,8 +83,13 @@ impl End {
                 line(canvas, at(MARK * 1.4, -MARK * 0.7), at(0.0, MARK * 0.7));
             }
             End::Mark(mark @ (Mark::Diamond | Mark::DiamondFilled)) => {
-                let fill = if mark == Mark::Diamond { Tone::Editor } else { pen.tone };
-                canvas.shape(polygon(&[tip, at(HEAD * 0.6, HEAD * 0.45), at(HEAD * 1.2, 0.0), at(HEAD * 0.6, -HEAD * 0.45)], true), Some(fill), Some(pen));
+                let half = DIAMOND / 2.0;
+                let diamond = polygon(&[tip, at(half, half), at(DIAMOND, 0.0), at(half, -half)], true);
+                if mark == Mark::DiamondFilled {
+                    canvas.shape(diamond, Some(solid), None);
+                } else {
+                    canvas.shape(diamond, None, Some(pen));
+                }
             }
             End::Mark(_) => {}
         }

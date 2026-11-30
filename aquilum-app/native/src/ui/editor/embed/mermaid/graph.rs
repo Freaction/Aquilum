@@ -1,60 +1,81 @@
 use std::collections::HashMap;
 
 use masonry::core::BrushIndex;
-use masonry::kurbo::{Circle, Line, Point, Rect, RoundedRect, RoundedRectRadii};
+use masonry::kurbo::{Circle, Point, Rect, RoundedRect, Vec2};
 use mermaid_rs_renderer::{DiagramKind, Direction, Edge, EdgeStyle, Graph, NodeShape};
 
-use super::super::super::markdown::{ON_ACCENT, SECONDARY, TEXT};
+use super::super::super::markdown::TEXT;
 use super::super::panel::Tone as Hue;
-use super::super::tone::Tone;
-use super::canvas::{Canvas, FONT, LINK, Label, Pen, clean};
+use super::super::shade::Look;
+use super::super::tone::{Tone, ink, vivid};
+use super::canvas::{BODY, CAPTION, Canvas, FONT, Label, Pen};
 use super::scene::{Placed, Scene, Wire};
 use super::shape::{Node, Side};
-use super::{arrow, hue, layout};
+use super::{arrow, class, hue, layout};
 use crate::ui::tokens::size;
 
 const DOT: f64 = 7.0;
+const HALO: f64 = 16.0;
 
 pub(super) fn note(canvas: &mut Canvas, r: Rect, text: &str) {
     canvas.shape(RoundedRect::from_rect(r, size::RADIUS_LG), Some(Tone::Panel(Hue::Warning)), None);
-    canvas.label(Label { width: r.width(), ..Label::new(r.center(), text, FONT, TEXT) });
+    canvas.label(Label { width: r.width(), ..Label::new(r.center(), text, BODY, ink(Hue::Warning)).medium() });
 }
 
-fn look(shape: NodeShape) -> (Option<Tone>, Option<Tone>) {
-    let hue = |hue: Hue| (Some(Tone::Panel(hue)), Some(Tone::Ink(hue)));
+fn shade(shape: NodeShape) -> Option<Hue> {
     match shape {
-        NodeShape::Text => (None, None),
-        NodeShape::Stadium | NodeShape::Circle | NodeShape::DoubleCircle => hue(Hue::Accent),
-        NodeShape::Diamond | NodeShape::Hexagon => hue(Hue::Warning),
-        NodeShape::Cylinder => hue(Hue::Info),
-        NodeShape::ForkJoin => (Some(Tone::Edge), None),
-        _ => (Some(Tone::Editor), Some(Tone::Border)),
+        NodeShape::Text | NodeShape::ForkJoin => None,
+        NodeShape::Stadium | NodeShape::Circle | NodeShape::DoubleCircle => Some(Hue::Info),
+        NodeShape::Diamond | NodeShape::Hexagon => Some(Hue::Warning),
+        NodeShape::Cylinder => Some(Hue::Idea),
+        _ => Some(Hue::Accent),
     }
+}
+
+fn boxed(n: &Placed) -> bool {
+    n.label.lines.iter().any(|l| l.trim() == "---")
 }
 
 pub(super) fn draw(graph: &Graph, scene: &Scene, loops: &[Edge], canvas: &mut Canvas) {
     let mindmap = (graph.kind == DiagramKind::Mindmap).then(|| graph.mindmap.nodes.iter().map(|n| (n.id.as_str(), (n.level, hue(n.section.unwrap_or(0))))).collect::<HashMap<_, _>>());
     let tint = |id: &str| mindmap.as_ref().and_then(|m| m.get(id).copied());
-    for frame in &scene.frames {
-        let r = frame.rect;
-        canvas.shape(RoundedRect::from_rect(r, size::RADIUS_2XL), None, Some(Pen::border(Tone::Border)));
-        let at = Point::new(r.x0 + size::GAP_XL, r.y0 + frame.title.height() / 2.0 + size::GAP_MD);
-        canvas.label(Label::block(at, &frame.title, FONT - 1.0, SECONDARY).start(frame.title.width).bold());
+    let mut hues: HashMap<&str, Hue> = (scene.nodes.iter().enumerate())
+        .filter_map(|(i, (id, n))| tint(id).map(|(_, h)| h).or_else(|| if boxed(n) || graph.kind == DiagramKind::State { Some(hue(graph.node_order.get(id.as_str()).copied().unwrap_or(i))) } else { shade(n.shape) }).map(|h| (id.as_str(), h)))
+        .collect();
+    for e in &graph.edges {
+        for (end, other) in [(&e.from, &e.to), (&e.to, &e.from)] {
+            if (end.starts_with("__start_") || end.starts_with("__end_")) && let Some(&h) = hues.get(other.as_str()) {
+                hues.insert(end.as_str(), h);
+            }
+        }
     }
+    for (i, frame) in scene.frames.iter().enumerate() {
+        let (r, h) = (frame.rect, hue(i));
+        canvas.shape(RoundedRect::from_rect(r, size::RADIUS_3XL), Some(Tone::Role(h, Look::Bound)), None);
+        let at = Point::new(r.x0 + size::GAP_XL, r.y0 + frame.title.height() / 2.0 + size::GAP_MD);
+        canvas.label(Label::block(at, &frame.title, BODY, ink(h)).start(frame.title.width).bold());
+    }
+    let root = scene.nodes.iter().find(|(id, _)| matches!(tint(id), Some((0, _)))).map_or(0.0, |(_, n)| n.rect.center().x);
     let (nodes, wires, vertical) = prepare(graph, scene, loops);
-    arrow::edges(&wires, &nodes, vertical, |w| tint(&w.edge.to).map_or(Tone::Edge, |(_, h)| Tone::Ink(h)), canvas);
+    arrow::edges(&wires, &nodes, vertical, |w| match (hues.get(w.edge.from.as_str()), hues.get(w.edge.to.as_str()).copied()) {
+        (Some(&from), to) => (Tone::Ink(from), to),
+        (None, Some(to)) => (Tone::Ink(to), None),
+        (None, None) => (Tone::Edge, None),
+    }, canvas);
     for (id, n) in scene.nodes.iter().filter(|(_, n)| !n.hidden) {
         let center = n.rect.center();
-        match tint(id) {
-            Some((0, _)) => plain(n, (Some(Tone::Accent), None), ON_ACCENT, canvas),
-            Some((_, h)) => plain(n, (Some(Tone::Panel(h)), Some(Tone::Ink(h))), TEXT, canvas),
-            None if id.starts_with("__start_") => canvas.shape(Circle::new(center, DOT), Some(Tone::Accent), None),
-            None if id.starts_with("__end_") => {
-                canvas.shape(Circle::new(center, DOT + size::GAP_SM), None, Some(Pen::new(Tone::Accent, LINK)));
-                canvas.shape(Circle::new(center, DOT - size::GAP_XS), Some(Tone::Accent), None);
+        let tinted = |h: Hue| (Some(Tone::Panel(h)), Some(Tone::Ink(h)));
+        match (tint(id), hues.get(id.as_str())) {
+            (Some((0, _)), _) => orb(n, canvas),
+            (Some((level, h)), _) if level > 1 => leaf(n, h, root, canvas),
+            (_, h) if id.starts_with("__start_") || id.starts_with("__end_") => {
+                let h = h.copied().unwrap_or(Hue::Accent);
+                canvas.shape(Circle::new(center, DOT), Some(Tone::Role(h, Look::Dot)), None);
             }
-            None if n.label.lines.iter().any(|l| l.trim() == "---") => compartments(n, canvas),
-            None => plain(n, look(n.shape), TEXT, canvas),
+            (_, Some(&h)) if boxed(n) => class::draw(n, h, canvas),
+            (_, Some(&h)) => plain(n, tinted(h), ink(h), canvas),
+            (_, None) if n.shape == NodeShape::ForkJoin => plain(n, (Some(Tone::Edge), None), TEXT, canvas),
+            (_, None) => plain(n, (None, None), TEXT, canvas),
         }
     }
     for (r, text) in &scene.notes {
@@ -85,6 +106,24 @@ pub(super) fn prepare<'a>(graph: &Graph, scene: &'a Scene, loops: &[Edge]) -> (H
     (nodes, wires, vertical)
 }
 
+fn leaf(n: &Placed, h: Hue, root: f64, canvas: &mut Canvas) {
+    let (r, right) = (n.rect, n.rect.center().x > root);
+    let (x, y) = (if right { r.x0 } else { r.x1 }, r.center().y);
+    canvas.shape(Circle::new((x, y), size::GAP_XS + 0.5), Some(Tone::Role(h, Look::Dot)), None);
+    let text = n.label.lines.join(" ");
+    let label = Label::new(Point::new(if right { x + size::GAP_LG } else { x - size::GAP_LG }, y), text, CAPTION, TEXT).medium();
+    canvas.label(label.beside(if right { 1.0 } else { -1.0 }));
+}
+
+fn orb(n: &Placed, canvas: &mut Canvas) {
+    let r = n.rect;
+    canvas.shadow(RoundedRect::from_rect(r, r.width().min(r.height()) / 2.0), Vec2::ZERO, vivid(Hue::Idea).with_alpha(0.16), HALO);
+    if let Some(outline) = (Node { rect: r, shape: n.shape }).outline() {
+        canvas.shape(outline, Some(Tone::Role(Hue::Accent, Look::Orb)), None);
+    }
+    canvas.label(Label::block(r.center(), &n.label, BODY, TEXT).bold());
+}
+
 fn plain(n: &Placed, (fill, stroke): (Option<Tone>, Option<Tone>), brush: BrushIndex, canvas: &mut Canvas) {
     let node = Node { rect: n.rect, shape: n.shape };
     let pen = stroke.map(Pen::border);
@@ -94,30 +133,9 @@ fn plain(n: &Placed, (fill, stroke): (Option<Tone>, Option<Tone>), brush: BrushI
     if let (Some(details), Some(pen)) = (node.details(), pen) {
         canvas.shape(details, None, Some(pen));
     }
-    let bold = brush == ON_ACCENT;
-    let label = Label::block(n.rect.center(), &n.label, FONT, brush);
-    canvas.label(if bold { label.bold() } else { label });
-}
-
-fn compartments(n: &Placed, canvas: &mut Canvas) {
-    let (lines, r) = (&n.label.lines, n.rect);
-    let row = |i: usize| r.y0 + (i as f64 + 1.0) * r.height() / (lines.len() as f64 + 1.0);
-    let header = lines.iter().position(|l| l.trim() == "---").unwrap_or(lines.len());
-    let radius = size::RADIUS_LG;
-    canvas.shape(RoundedRect::from_rect(r, radius), Some(Tone::Editor), None);
-    canvas.shape(RoundedRect::from_rect(Rect::new(r.x0, r.y0, r.x1, row(header)), RoundedRectRadii::new(radius, radius, 0.0, 0.0)), Some(Tone::Panel(Hue::Accent)), None);
-    canvas.shape(RoundedRect::from_rect(r, radius), None, Some(Pen::border(Tone::Ink(Hue::Accent))));
-    let inner = r.width() - size::GAP_XL * 2.0;
-    for (i, line) in lines.iter().enumerate() {
-        let y = row(i);
-        if line.trim() == "---" {
-            if i != header {
-                canvas.shape(Line::new((r.x0, y), (r.x1, y)), None, Some(Pen::border(Tone::Border)));
-            }
-        } else if i < header {
-            canvas.label(Label { width: inner, ..Label::new(Point::new(r.center().x, y), clean(line), FONT, TEXT).bold() });
-        } else {
-            canvas.label(Label::new(Point::new(r.x0 + size::GAP_XL, y), clean(line), FONT - 1.0, TEXT).start(inner));
-        }
-    }
+    let label = match brush == TEXT {
+        true => Label::block(n.rect.center(), &n.label, FONT, brush),
+        false => Label::block(n.rect.center(), &n.label, BODY, brush).bold(),
+    };
+    canvas.label(label);
 }

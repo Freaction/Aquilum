@@ -267,6 +267,12 @@
   --q-graph-settings-width: 15rem;
   --q-graph-settings-bg: var(--q-bg-surface-raised);
 
+  --q-diagram-muted: var(--q-black-alpha-40);
+  --q-diagram-glow: var(--q-black-alpha-03);
+  --q-diagram-bg: var(--q-black-alpha-08);
+  --q-diagram-plot: var(--q-black-alpha-03);
+  --q-panel-bg: var(--q-bg-surface-subtle);
+
   --q-book-callout-cover-bg: var(--q-gray-150);
 
   --q-accent-preset-1: #1471eb;
@@ -286,6 +292,11 @@
 }
 
 [data-theme="dark"] {
+  --q-diagram-muted: var(--q-white-alpha-40);
+  --q-diagram-glow: var(--q-black-alpha-08);
+  --q-diagram-bg: var(--q-black-alpha-30);
+  --q-diagram-plot: var(--q-white-alpha-03);
+  --q-panel-bg: var(--q-bg-canvas);
   --q-editor-code-bg: var(--q-bg-sunken);
   --q-block-bg: var(--q-white-alpha-03);
   --q-block-border: var(--q-border-subtle);

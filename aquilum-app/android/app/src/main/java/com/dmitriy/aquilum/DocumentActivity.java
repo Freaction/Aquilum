@@ -1,10 +1,15 @@
 package com.dmitriy.aquilum;
 
+import android.Manifest;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.webkit.MimeTypeMap;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -20,7 +25,60 @@ public abstract class DocumentActivity extends GameActivity {
             new ActivityResultContracts.StartActivityForResult(),
             result -> onDocument(result.getResultCode() == RESULT_OK && result.getData() != null ? result.getData().getDataString() : null));
 
+    private final ActivityResultLauncher<Uri> folders = registerForActivityResult(
+            new ActivityResultContracts.OpenDocumentTree(),
+            tree -> onDocument(tree == null ? null : tree.toString()));
+    private final ActivityResultLauncher<Intent> access = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> chooseFolder());
+    private final ActivityResultLauncher<String[]> legacyAccess = registerForActivityResult(
+            new ActivityResultContracts.RequestMultiplePermissions(),
+            granted -> chooseFolder());
+
     private static native void onDocument(String uri);
+
+    /** A vault is a plain folder the app reads by path, so the picker needs access to all files first. */
+    public void pickFolder() {
+        runOnUiThread(() -> {
+            if (canReadFiles()) {
+                chooseFolder();
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                askAllFiles();
+            } else {
+                legacyAccess.launch(new String[] {Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE});
+            }
+        });
+    }
+
+    public String storageRoot() {
+        return Environment.getExternalStorageDirectory().getPath();
+    }
+
+    public boolean canReadFiles() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                ? Environment.isExternalStorageManager()
+                : checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void askAllFiles() {
+        try {
+            access.launch(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", getPackageName(), null)));
+        } catch (ActivityNotFoundException e) {
+            access.launch(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+        }
+    }
+
+    private void chooseFolder() {
+        if (!canReadFiles()) {
+            onDocument(null);
+            return;
+        }
+        try {
+            folders.launch(null);
+        } catch (ActivityNotFoundException e) {
+            onDocument(null);
+        }
+    }
 
     public void pickDocument(String extensions) {
         String[] types = Arrays.stream(extensions.split(" ")).map(DocumentActivity::mimeType).distinct().toArray(String[]::new);

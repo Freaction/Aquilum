@@ -85,7 +85,7 @@ impl Arrow {
 
     pub(super) fn draw(&self, pen: Pen, ends: [End; 2], canvas: &mut Canvas) {
         canvas.shape(self.path.clone(), None, Some(pen));
-        for (end, (tip, dir)) in ends.into_iter().zip(self.tips) {
+        for ((end, (tip, dir)), pen) in ends.into_iter().zip(self.tips).zip([pen, pen.ending()]) {
             end.draw(tip, dir, pen, canvas);
         }
     }

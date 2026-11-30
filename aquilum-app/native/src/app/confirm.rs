@@ -44,15 +44,15 @@ impl App {
 
     pub(in crate::app) fn confirm_delete(&mut self, root: &mut RenderRoot, targets: Vec<PathBuf>) {
         let many = targets.len() > 1;
+        let notes = targets.iter().all(|path| aquilum_core::search::paths::is_markdown(path));
         let folder = !many && targets.first().is_some_and(|p| p.is_dir());
-        let name = targets.first().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = targets.first().and_then(|p| if notes { p.file_stem() } else { p.file_name() }).map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let count = targets.len().to_string();
-        let (title, description) = if many {
-            (t("confirm.notesTitle"), t_with("confirm.manyDescription", &[("count", &count)]))
-        } else if folder {
-            (t("confirm.folderTitle"), t_with("confirm.folderDescription", &[("name", &name)]))
-        } else {
-            (t("confirm.noteTitle"), t_with("confirm.noteDescription", &[("name", &name)]))
+        let (title, description) = match (many, folder, notes) {
+            (true, _, true) => (t("confirm.notesTitle"), t_with("confirm.manyDescription", &[("count", &count)])),
+            (true, _, false) => (t("confirm.filesTitle"), t_with("confirm.filesDescription", &[("count", &count)])),
+            (false, true, _) => (t("confirm.folderTitle"), t_with("confirm.folderDescription", &[("name", &name)])),
+            (false, false, notes) => (t(if notes { "confirm.noteTitle" } else { "confirm.fileTitle" }), t_with("confirm.noteDescription", &[("name", &name)])),
         };
         let confirm = if many { t_with("confirm.deleteMany", &[("count", &count)]) } else { t("common.delete") };
         self.ask(root, Confirmed::Delete(targets), &title, &description, &t("common.cancel"), &confirm);

@@ -1,16 +1,18 @@
-use masonry::kurbo::{Circle, Point, Rect, RoundedRect, RoundedRectRadii};
+use masonry::kurbo::{Circle, Point, Rect, RoundedRect};
 
-use super::super::super::markdown::{MUTED, TEXT};
+use super::super::super::markdown::DIAGRAM_MUTED;
 use super::super::panel::Tone as Hue;
-use super::super::tone::Tone;
-use super::canvas::{Canvas, FONT, LINE, Label};
+use super::super::shade::Look;
+use super::super::tone::{Tone, ink};
+use super::canvas::{BODY, Canvas, LINE, Label, SMALL, width};
 use super::{titled, unquote};
 use crate::ui::tokens::size;
 
 const SIZE: f64 = 360.0;
-const DOT: f64 = 5.0;
-const SEAM: f64 = 3.0;
-const HUES: [Hue; 4] = [Hue::Success, Hue::Accent, Hue::Warning, Hue::Info];
+const DOT: f64 = 4.0;
+const SEAM: f64 = 4.0;
+const HEAD: f64 = 40.0;
+const HUES: [Hue; 4] = [Hue::Idea, Hue::Accent, Hue::Info, Hue::Warning];
 
 fn axis(rest: &str) -> [String; 2] {
     let (low, high) = rest.split_once("-->").unwrap_or((rest, ""));
@@ -43,25 +45,33 @@ pub(super) fn draw(lines: &[&str], canvas: &mut Canvas) {
         return;
     }
     let half = SIZE / 2.0;
-    let r = size::RADIUS_XL;
-    let cells = [(half, 0.0, [0.0, r, 0.0, 0.0]), (0.0, 0.0, [r, 0.0, 0.0, 0.0]), (0.0, half, [0.0, 0.0, 0.0, r]), (half, half, [0.0, 0.0, r, 0.0])];
-    for (k, &(x, y, [a, b, c, d])) in cells.iter().enumerate() {
+    let cells = [(half, 0.0), (0.0, 0.0), (0.0, half), (half, half)];
+    for (k, &(x, y)) in cells.iter().enumerate() {
         let cell = Rect::new(x, y, x + half, y + half).inflate(-SEAM, -SEAM);
-        canvas.shape(RoundedRect::from_rect(cell, RoundedRectRadii::new(a, b, c, d)), Some(Tone::Panel(HUES[k])), None);
-        canvas.label(Label { width: half - size::GAP_XL * 2.0, ..Label::new(Point::new(cell.center().x, y + size::GAP_XL + LINE / 2.0), names[k], FONT, TEXT).bold() });
+        canvas.shape(RoundedRect::from_rect(cell, size::RADIUS_3XL), Some(Tone::Role(HUES[k], Look::Cell)), None);
+        let w = width(names[k], BODY);
+        canvas.label(Label::new(Point::new(cell.x0 + size::GAP_XL, cell.y0 + size::GAP_XL + LINE / 2.0), names[k], BODY, ink(HUES[k])).bold().start(w));
     }
     for (name, x, y) in &points {
-        let at = Point::new(x * SIZE, (1.0 - y) * SIZE);
-        canvas.shape(Circle::new(at, DOT), Some(Tone::Accent), None);
-        canvas.label(Label::new(Point::new(at.x + DOT + size::GAP_SM, at.y), *name, FONT - 1.0, TEXT).start(0.0));
+        let fold = |v: f64| {
+            let (start, local) = if v < 0.5 { (0.0, v * 2.0) } else { (half, v * 2.0 - 1.0) };
+            start + HEAD + local * (half - HEAD - SEAM * 2.0)
+        };
+        let at = Point::new(x * SIZE, fold(1.0 - y));
+        let cell = match (*x < 0.5, *y < 0.5) {
+            (false, false) => 0,
+            (true, false) => 1,
+            (true, true) => 2,
+            (false, true) => 3,
+        };
+        canvas.shape(Circle::new(at, DOT), Some(Tone::Role(HUES[cell], Look::Ring)), None);
+        canvas.label(Label::new(Point::new(at.x + DOT + size::GAP_MD, at.y), *name, SMALL, DIAGRAM_MUTED).medium().start(0.0));
     }
     for (k, text) in xs.iter().enumerate() {
-        canvas.label(Label::new(Point::new(half * (k as f64 + 0.5), SIZE + LINE), text.as_str(), FONT - 1.0, MUTED));
+        canvas.label(Label::new(Point::new(half * (k as f64 + 0.5), SIZE + LINE), text.as_str(), SMALL, DIAGRAM_MUTED).medium());
     }
     for (k, text) in ys.iter().enumerate() {
-        canvas.label(Label::new(Point::new(-size::GAP_LG, SIZE - half * (k as f64 + 0.5)), text.as_str(), FONT - 1.0, MUTED).beside(-1.0));
+        canvas.label(Label::new(Point::new(-size::GAP_LG, SIZE - half * (k as f64 + 0.5)), text.as_str(), SMALL, DIAGRAM_MUTED).medium().beside(-1.0));
     }
-    if let Some(title) = title {
-        canvas.label(Label::new(Point::new(half, -LINE), title, FONT + 1.0, TEXT).bold());
-    }
+    canvas.title(title, Vec::new());
 }

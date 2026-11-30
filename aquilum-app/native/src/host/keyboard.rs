@@ -26,7 +26,8 @@ impl Host {
 
     fn shortcut(&mut self, key: &Key, repeat: bool) -> bool {
         let modifiers = self.modifiers;
-        let command = keymap::command(&[Scope::Global], key, modifiers);
+        let free = self.root.as_ref().is_some_and(|root| root.focused_widget().is_none());
+        let command = keymap::command(if free { &[Scope::Global, Scope::Files] } else { &[Scope::Global] }, key, modifiers);
         #[cfg(not(feature = "installed"))]
         if command.is_some_and(|command| self.debug_command(command)) {
             return true;

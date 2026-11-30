@@ -1,8 +1,9 @@
 use masonry::kurbo::{BezPath, Point, Rect, RoundedRect};
 
 use super::super::super::markdown::TEXT;
+use super::super::shade::Look;
 use super::super::tone::Tone;
-use super::canvas::{Canvas, FONT, Label};
+use super::canvas::{BODY, Canvas, Label};
 use super::{hue, number, split, unquote};
 use crate::ui::tokens::size;
 
@@ -87,14 +88,14 @@ pub(super) fn draw(lines: &[&str], canvas: &mut Canvas) {
         band.line_to((x1, yb + into_b));
         band.curve_to((mid, yb + into_b), (mid, ya + from), (x0, ya + from));
         band.close_path();
-        canvas.wash(band, Tone::Panel(hue(a)));
+        canvas.wash(band, hue(a), Some(hue(b)));
         (out[a], into[b]) = (ya + from, yb + into_b);
     }
     for v in 0..n {
         let r = Rect::new(x(v), top[v], x(v) + NODE, top[v] + (size[v] * scale).max(1.0));
-        canvas.shape(RoundedRect::from_rect(r, size::RADIUS_SM / 2.0), Some(Tone::Ink(hue(v))), None);
+        canvas.shape(RoundedRect::from_rect(r, size::RADIUS_MD), Some(Tone::Role(hue(v), Look::Bar)), None);
         let text = format!("{}  {}", names[v], number(size[v]));
-        let label = Label::new(Point::new(0.0, r.center().y), text, FONT - 1.0, TEXT);
+        let label = Label::new(Point::new(0.0, r.center().y), text, BODY, TEXT).medium();
         canvas.label(if col[v] == last && last > 0 { Label { at: Point::new(r.x0 - size::GAP_SM, r.center().y), ..label.beside(-1.0) } } else { Label { at: Point::new(r.x1 + size::GAP_SM, r.center().y), ..label.start(0.0) } });
     }
 }

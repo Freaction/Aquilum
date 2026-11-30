@@ -4,10 +4,13 @@ use masonry::parley::Alignment;
 
 use super::super::super::math::formula;
 use super::super::super::super::markdown::SECONDARY;
+use super::super::super::panel::Tone as Hue;
 use super::FONT;
 use crate::ui::tokens::size;
 
-pub(super) const CHIP: f64 = 13.0;
+pub(super) const CHIP: f64 = 11.0;
+const SEMIBOLD: f32 = 600.0;
+const MEDIUM: f32 = 500.0;
 
 fn plain(text: &str, size: f64) -> f64 {
     let measured = mermaid_rs_renderer::measure_text_width(text, size as f32, "");
@@ -98,15 +101,21 @@ pub(in super::super) struct Label {
     pub text: String,
     pub size: f64,
     pub brush: BrushIndex,
-    pub bold: bool,
+    pub weight: Option<f32>,
+    pub mono: bool,
     pub align: Alignment,
     pub width: f64,
-    pub chip: bool,
+    pub chip: Option<Hue>,
+    pub backed: bool,
 }
 
 impl Label {
     pub fn new(at: Point, text: impl Into<String>, size: f64, brush: BrushIndex) -> Self {
-        Label { at, text: text.into(), size, brush, bold: false, align: Alignment::Center, width: 0.0, chip: false }
+        Label { at, text: text.into(), size, brush, weight: None, mono: false, align: Alignment::Center, width: 0.0, chip: None, backed: false }
+    }
+
+    pub fn backed(self) -> Self {
+        Label { backed: true, ..self }
     }
 
     pub fn block(at: Point, block: &Text, size: f64, brush: BrushIndex) -> Self {
@@ -115,7 +124,15 @@ impl Label {
     }
 
     pub fn bold(self) -> Self {
-        Label { bold: true, ..self }
+        Label { weight: Some(SEMIBOLD), ..self }
+    }
+
+    pub fn medium(self) -> Self {
+        Label { weight: Some(MEDIUM), ..self }
+    }
+
+    pub fn mono(self) -> Self {
+        Label { mono: true, ..self }
     }
 
     pub fn start(self, width: f64) -> Self {

@@ -1,16 +1,26 @@
 use masonry::kurbo::{Point, Rect, RoundedRect};
 
-use super::super::super::markdown::{MUTED, TEXT};
-use super::super::tone::Tone;
-use super::canvas::{Canvas, FONT, LINE, Label, Pen};
+use super::super::super::markdown::ON_ACCENT;
+use super::super::shade::Look;
+use super::super::tone::{Tone, tint};
+use super::canvas::{BODY, BOLD, Canvas, Label, SMALL, width};
 use super::{hue, number, unquote};
+use crate::i18n::t_with;
 use crate::ui::tokens::size;
 
 const WIDE: f64 = 600.0;
-const TALL: f64 = 380.0;
-const HEAD: f64 = LINE + 6.0;
-const PAD: f64 = 4.0;
+const TALL: f64 = 360.0;
+const HEAD: f64 = 26.0;
+const PAD: f64 = 6.0;
 const GAP: f64 = 2.0;
+const INSET: f64 = 10.0;
+const BIG: (f64, f64) = (130.0, 100.0);
+const SMALLEST: f64 = 36.0;
+const NAME: f64 = 15.0;
+const FIGURE: f64 = 26.0;
+const NAME_AT: f64 = 17.0;
+const FIGURE_AT: f64 = 23.5;
+const LINE: f64 = 16.0;
 
 struct Item<'a> {
     name: &'a str,
@@ -94,19 +104,27 @@ pub(super) fn draw(lines: &[&str], canvas: &mut Canvas) {
     }
     let mut placed = Vec::new();
     place(&items, &roots, Rect::new(0.0, 0.0, WIDE, TALL), &mut placed);
+    let total: f64 = roots.iter().map(|&k| items[k].value).sum();
     for (k, r) in placed {
         let (item, r) = (&items[k], r.inflate(-GAP, -GAP));
-        let tint = hue(item.top);
-        if item.kids.is_empty() {
-            canvas.shape(RoundedRect::from_rect(r, size::RADIUS_SM), Some(Tone::Panel(tint)), None);
-            if r.width() > 40.0 && r.height() > LINE * 1.8 {
-                let at = r.center();
-                canvas.label(Label { width: r.width() - size::GAP_MD * 2.0, ..Label::new(Point::new(at.x, at.y - LINE / 2.0), item.name, FONT - 1.0, TEXT).bold() });
-                canvas.label(Label::new(Point::new(at.x, at.y + LINE / 2.0), number(item.value), FONT - 2.0, MUTED));
+        let (h, left, inner) = (hue(item.top), r.x0 + INSET, r.width() - INSET * 2.0);
+        if !item.kids.is_empty() {
+            canvas.shape(RoundedRect::from_rect(r, size::RADIUS_3XL), Some(Tone::Role(h, Look::Zone)), None);
+            canvas.label(Label::new(Point::new(left, r.y0 + HEAD / 2.0), item.name, BODY, tint(h)).bold().start(0.0));
+            let share = t_with("diagram.percent", &[("n", &format!("{:.0}", item.value / total * 100.0))]);
+            if (width(item.name, BODY) + width(&share, SMALL)) * BOLD + size::GAP_LG <= inner {
+                canvas.label(Label::new(Point::new(r.x1 - INSET, r.y0 + HEAD / 2.0), share, SMALL, tint(h)).medium().beside(-1.0));
             }
-        } else {
-            canvas.shape(RoundedRect::from_rect(r, size::RADIUS_MD), None, Some(Pen::border(Tone::Ink(tint))));
-            canvas.label(Label::new(Point::new(r.x0 + size::GAP_MD, r.y0 + HEAD / 2.0), item.name, FONT - 1.0, TEXT).bold().start(0.0));
+            continue;
+        }
+        canvas.shape(RoundedRect::from_rect(r, size::RADIUS_2XL), Some(Tone::Role(h, Look::Solid)), None);
+        let value = number(item.value);
+        if r.width() >= BIG.0 && r.height() >= BIG.1 {
+            canvas.label(Label::new(Point::new(left, r.y0 + NAME_AT), item.name, NAME, ON_ACCENT).bold().start(inner));
+            canvas.label(Label::new(Point::new(left, r.y1 - FIGURE_AT), value, FIGURE, ON_ACCENT).bold().start(0.0));
+        } else if r.height() >= SMALLEST && width(item.name, BODY) * BOLD <= inner {
+            canvas.label(Label::new(Point::new(left, r.y0 + NAME_AT - GAP), item.name, BODY, ON_ACCENT).bold().start(0.0));
+            canvas.label(Label::new(Point::new(left, r.y0 + NAME_AT - GAP + LINE), value, BODY, ON_ACCENT).medium().start(0.0));
         }
     }
 }

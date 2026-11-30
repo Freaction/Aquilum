@@ -116,3 +116,21 @@ fn enter_inserts_the_chosen_template_into_the_open_note() {
     h.deliver();
     assert!(h.app.text.to_string().contains("Заготовка Книга.md"), "{}", h.app.text.to_string());
 }
+
+#[test]
+fn a_template_chosen_with_no_open_note_keeps_its_text_after_the_new_note_opens() {
+    let mut h = Harness::new();
+    fill_templates(&h, &["Книга.md"]);
+    h.settle();
+    assert!(h.app.note.is_none(), "заметка уже открыта");
+    h.app.open_templates(&mut h.root);
+    h.settle();
+    let outcome = h.app.templates_key(&mut h.root, &Key::Named(NamedKey::Enter), Modifiers::empty());
+    assert!(outcome.is_some(), "Enter не выбрал шаблон");
+    h.parked();
+    h.settle();
+    let path = h.app.note.as_ref().map(|note| note.path.clone()).expect("заметка не открылась");
+    h.save_now();
+    assert_eq!(h.app.text.to_string(), "Заготовка Книга.md");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "Заготовка Книга.md");
+}

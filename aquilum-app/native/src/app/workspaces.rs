@@ -166,7 +166,7 @@ impl App {
         }
         if pressed && id == dialog.buttons.create {
             self.create_vault();
-        } else if pressed && Some(id) == dialog.buttons.open {
+        } else if pressed && id == dialog.buttons.open {
             self.pick_workspace();
         }
         let row = action.downcast_ref::<RowAction>();

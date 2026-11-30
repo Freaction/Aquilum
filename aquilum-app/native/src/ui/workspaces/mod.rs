@@ -32,7 +32,7 @@ pub struct WorkspaceDialog {
 
 pub struct Buttons {
     pub create: WidgetId,
-    pub open: Option<WidgetId>,
+    pub open: WidgetId,
 }
 
 pub struct Rows {
@@ -97,12 +97,8 @@ pub fn no_vault(error: Option<&str>) -> (NewWidget<Flex>, Buttons) {
 
 fn buttons() -> (NewWidget<Flex>, Buttons) {
     let create = NewWidget::new(TextButton::new(t("workspaces.create"), Variant::Primary).icon_before(icons::FOLDER_PLUS));
-    let mut ids = Buttons { create: create.id(), open: None };
-    let mut row = Flex::row().main_axis_alignment(MainAxisAlignment::Center);
-    if crate::system::DESKTOP {
-        let open = NewWidget::new(TextButton::new(t("common.openFolder"), Variant::Secondary).icon_before(icons::FOLDER_OPEN));
-        ids.open = Some(open.id());
-        row = row.with_fixed(open);
-    }
-    (NewWidget::new(row.with_fixed(create)).with_props(PropertySet::new().with(Gap::new(Length::px(size::SPACE_8)))), ids)
+    let open = NewWidget::new(TextButton::new(t("common.openFolder"), Variant::Secondary).icon_before(icons::FOLDER_OPEN));
+    let ids = Buttons { create: create.id(), open: open.id() };
+    let row = Flex::row().main_axis_alignment(MainAxisAlignment::Center).with_fixed(open).with_fixed(create);
+    (NewWidget::new(row).with_props(PropertySet::new().with(Gap::new(Length::px(size::SPACE_8)))), ids)
 }

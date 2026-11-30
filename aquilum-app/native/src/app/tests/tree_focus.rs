@@ -93,3 +93,23 @@ fn losing_the_focus_hides_the_keyboard_and_getting_it_shows_it() {
     let _ = h.root.redraw();
     assert!(seen(&h, |signal| matches!(signal, RenderRootSignal::EndIme)), "тап вне поля не спрятал клавиатуру");
 }
+
+#[test]
+fn pressing_the_note_scrollbar_keeps_the_keyboard_in_the_text() {
+    let mut h = Harness::new();
+    let text: String = (1..=300).map(|i| format!("Строка {i}\n")).collect();
+    h.open(h.write_note("Длинная.md", &text));
+    let _ = h.root.redraw();
+    let editor = h.focus_editor();
+    let area = h.root.get_widget(h.app.note_ids.as_ref().unwrap().scroll.id()).unwrap().ctx().bounding_box();
+    let (x, y) = (area.x1 - 3.0, area.y0 + 30.0);
+    let mut state = pointer_at(x, y, 1.0);
+    state.buttons.insert(PointerButton::Primary);
+    h.root.handle_pointer_event(PointerEvent::Down(PointerButtonEvent { pointer: MOUSE, button: Some(PointerButton::Primary), state: state.clone() }));
+    h.root.handle_pointer_event(moved(MOUSE, PointerState { position: PhysicalPosition::new(x, y + 120.0), ..state }));
+    h.root.handle_pointer_event(PointerEvent::Up(PointerButtonEvent { pointer: MOUSE, button: Some(PointerButton::Primary), state: pointer_at(x, y + 120.0, 1.0) }));
+    h.deliver();
+    let offset = h.app.note_ids.as_ref().unwrap().scroll.get(&h.root).unwrap().inner().offset();
+    assert!(offset > 100.0, "нажатие не попало в ползунок: прокрутка {offset}");
+    assert_eq!(h.root.focused_widget(), Some(editor), "ползунок прокрутки забрал фокус у текста");
+}

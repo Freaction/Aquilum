@@ -69,7 +69,7 @@ mod imp {
     }
 
     pub fn pick_folder(_: Option<&Path>) -> Option<PathBuf> {
-        None
+        documents::pick_folder()
     }
 
     pub fn save_file(_: &str, _: &[&str], name: &str) -> Option<Destination> {

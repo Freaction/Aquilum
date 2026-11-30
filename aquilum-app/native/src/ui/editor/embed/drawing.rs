@@ -2,10 +2,10 @@ use std::ops::Range;
 
 use masonry::core::{BrushIndex, render_text};
 use masonry::imaging::record::Glyph;
-use masonry::imaging::{Composite, GroupRef, PaintSink, Painter};
+use masonry::imaging::{BlurredRoundedRect, ClipRef, Composite, GroupRef, PaintSink, Painter};
 use masonry::kurbo::{Affine, BezPath, Point, Rect, RoundedRect, Stroke};
 use masonry::parley::Layout;
-use masonry::peniko::{BlendMode, Brush, BrushRef, Color, Fill, FontData, ImageBrush, Style};
+use masonry::peniko::{BlendMode, Brush, BrushRef, Color, Fill, FontData, Gradient, ImageBrush, Style};
 
 use super::super::markdown;
 use super::panel;
@@ -16,6 +16,7 @@ use crate::ui::tokens::size;
 
 const UNDERLINE: f64 = 1.0;
 const UNDERLINE_GAP: f64 = 2.0;
+const GLOW: f64 = 0.6;
 
 pub(super) enum Item {
     Text(Point, Layout<BrushIndex>, String),
@@ -27,6 +28,8 @@ pub(super) enum Item {
     Dim(Box<Item>),
     Path(BezPath, Paint, Option<Stroke>),
     Glyphs(FontData, f32, Vec<Glyph>, Option<Color>),
+    Masked(BezPath, Vec<Item>),
+    Blur(RoundedRect, Color, f64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -42,11 +45,12 @@ pub struct Drawing {
     pub hits: Vec<(Rect, Action, Option<f64>)>,
     pub(super) view: f64,
     pub(super) width: f64,
+    pub(super) glow: bool,
 }
 
 impl Drawing {
     pub(super) fn new(height: f64, items: Vec<Item>) -> Self {
-        Drawing { height, items, hits: Vec::new(), view: 0.0, width: 0.0 }
+        Drawing { height, items, hits: Vec::new(), view: 0.0, width: 0.0, glow: false }
     }
 
     pub(super) fn card(width: f64, height: f64, items: Vec<Item>) -> Self {
@@ -91,8 +95,18 @@ impl Drawing {
         if self.view <= 0.0 {
             return self.draw(painter, x, y, palette, hover, search);
         }
-        let frame = Rect::new(x, y, x + self.view, y + self.height).to_rounded_rect(panel::RADIUS);
-        painter.fill(frame, panel::Tone::Surface.fill()).draw();
+        let rect = Rect::new(x, y, x + self.view, y + self.height);
+        let frame = rect.to_rounded_rect(if self.glow { size::RADIUS_3XL } else { panel::RADIUS });
+        if self.glow && theme::is_dark() {
+            let tm = theme::current();
+            let [glow, edge] = [tm.diagram_glow, tm.diagram_bg].map(|c| tm.editor_bg.lerp_rect(c.with_alpha(1.0), c.components[3]));
+            let oval = Affine::translate(rect.center().to_vec2()) * Affine::scale_non_uniform(rect.width() / 2.0 * GLOW, rect.height() / 2.0 * GLOW);
+            let stops = [0.0, 0.25, 0.5, 0.75, 1.0].map(|t: f32| (t, glow.lerp_rect(edge, t * t * (3.0 - 2.0 * t))));
+            let glow = Brush::from(Gradient::new_radial((0.0, 0.0), 1.0).with_stops(stops));
+            painter.fill(frame, &glow).brush_transform(Some(oval)).draw();
+        } else {
+            painter.fill(frame, panel::Tone::Surface.fill()).draw();
+        }
         painter.with_fill_clip(frame, |painter| self.draw(painter, x - self.scrolled(scroll), y, palette, hover, search));
     }
 
@@ -157,6 +171,7 @@ pub(super) fn paint_item<S: PaintSink + ?Sized>(painter: &mut Painter<'_, S>, it
         }
         Item::Bullet(p) => markdown::paint_bullet(painter, at * *p),
         Item::Dim(inner) => dimmed(painter, |painter| paint_item(painter, inner, at, palette, hover)),
+        Item::Path(path, Paint::Shade(shade), stroke) => shade.paint(painter, path, stroke.as_ref(), at),
         Item::Path(path, paint, stroke) => {
             let brush = paint.brush(palette);
             match stroke {
@@ -165,6 +180,19 @@ pub(super) fn paint_item<S: PaintSink + ?Sized>(painter: &mut Painter<'_, S>, it
             }
         }
         Item::Glyphs(font, size, glyphs, color) => painter.glyphs(font, ink(color, palette)).transform(at).font_size(*size).hint(true).draw(&Style::Fill(Fill::NonZero), glyphs),
+        Item::Masked(clip, inner) => painter.with_clip(ClipRef::fill_with_rule(clip, Fill::EvenOdd).with_transform(at), |painter| {
+            for item in inner {
+                paint_item(painter, item, at, palette, hover);
+            }
+        }),
+        Item::Blur(shape, color, std_dev) => painter.blurred_rounded_rect(BlurredRoundedRect {
+            transform: at,
+            rect: shape.rect(),
+            color: *color,
+            radius: shape.radii().top_left,
+            std_dev: *std_dev,
+            composite: Composite::default(),
+        }),
     }
 }
 

@@ -39,6 +39,14 @@ impl App {
                 self.toggle_dictation(root);
                 done
             }
+            Command::DeleteFiles => {
+                let targets = self.tree.selection();
+                if targets.is_empty() {
+                    return None;
+                }
+                self.confirm_delete(root, targets);
+                done
+            }
             Command::WideMode => {
                 self.toggle_wide_mode(root);
                 done

@@ -1,24 +1,26 @@
-use masonry::kurbo::{BezPath, Circle, Point, Rect, RoundedRect, Vec2};
+use masonry::kurbo::{Circle, Point};
 
-use super::super::super::markdown::{MUTED, ON_ACCENT, TEXT};
+use super::super::super::markdown::{DIAGRAM_MUTED, TEXT};
 use super::super::panel::Tone as Hue;
-use super::super::tone::Tone;
-use super::arrow::bow;
-use super::canvas::{Canvas, FONT, LINK, Label, Pen, Text, wrap};
-use super::columns::{GAP, columns};
+use super::super::shade::Look;
+use super::super::tone::{Tone, tint};
+use super::canvas::{BOLD, Canvas, FONT, LINK, Label, Pen, SMALL, Text, wrap};
+use super::spline::{joined, spline};
 use super::{titled, unquote};
 use crate::ui::tokens::size;
 
 const WRAP: f64 = 140.0;
-const COLUMN: f64 = 96.0;
-const LEVEL: f64 = 22.0;
-const FACE: f64 = 10.0;
-const SMALL: f64 = FONT - 2.0;
+const STEP: f64 = 92.0;
+const WIDEST: f64 = 240.0;
+const TOP: f64 = 51.5;
+const LEVEL: f64 = 40.0;
+const FACE: f64 = 9.5;
+const FLOOR: f64 = 20.0;
+const RING: f64 = 3.0;
 
 struct Step {
     name: Text,
     score: u8,
-    actors: String,
     section: Option<usize>,
 }
 
@@ -37,37 +39,50 @@ pub(super) fn draw(lines: &[&str], canvas: &mut Canvas) {
         if let Some(rest) = line.strip_prefix("section ") {
             sections.push(unquote(rest));
         } else if let Some((name, rest)) = line.split_once(':') {
-            let (score, actors) = rest.split_once(':').unwrap_or((rest, ""));
-            let score = score.trim().parse::<u8>().unwrap_or(3).clamp(1, 5);
-            let actors = actors.split(',').map(str::trim).filter(|a| !a.is_empty()).collect::<Vec<_>>().join(", ");
-            steps.push(Step { name: wrap(unquote(name), WRAP), score, actors, section: sections.len().checked_sub(1) });
+            let score = rest.split(':').next().unwrap_or_default().trim().parse::<u8>().unwrap_or(3).clamp(1, 5);
+            steps.push(Step { name: wrap(unquote(name), WRAP), score, section: sections.len().checked_sub(1) });
         }
     }
     if steps.is_empty() {
         return;
     }
-    let widths = steps.iter().map(|s| s.name.width.max(COLUMN) + size::GAP_XL * 2.0).collect();
-    let of: Vec<_> = steps.iter().map(|s| s.section).collect();
-    let (lefts, widths, y) = columns(title, &sections, &of, widths, canvas);
-    let card = steps.iter().map(|s| s.name.height()).fold(0.0, f64::max) + size::GAP_MD * 2.0;
-    let top = y + card + GAP + FACE;
-    let faces: Vec<Point> = steps.iter().enumerate().map(|(k, s)| Point::new(lefts[k] + widths[k] / 2.0, top + f64::from(5 - s.score) * LEVEL)).collect();
-    for pair in faces.windows(2) {
-        let curve = bow(pair[0], Vec2::new(1.0, 0.0), pair[1], Vec2::new(-1.0, 0.0));
-        let mut path = BezPath::new();
-        path.move_to(pair[0]);
-        path.curve_to(curve.p1, curve.p2, pair[1]);
-        canvas.shape(path, None, Some(Pen::new(Tone::Edge, LINK)));
-    }
-    let actors = top + LEVEL * 4.0 + FACE + GAP;
-    for (k, s) in steps.iter().enumerate() {
-        let r = Rect::new(lefts[k], y, lefts[k] + widths[k], y + card);
-        canvas.shape(RoundedRect::from_rect(r, size::RADIUS_LG), Some(Tone::Editor), Some(Pen::border(Tone::Border)));
-        canvas.label(Label::block(r.center(), &s.name, FONT, TEXT));
-        canvas.shape(Circle::new(faces[k], FACE), Some(Tone::Ink(mood(s.score))), None);
-        canvas.label(Label::new(faces[k], s.score.to_string(), SMALL, ON_ACCENT).bold());
-        if !s.actors.is_empty() {
-            canvas.label(Label { width: widths[k], ..Label::new(Point::new(r.center().x, actors), s.actors.as_str(), SMALL, MUTED) });
+    let natural: Vec<f64> = steps.iter().map(|s| (s.name.width * SMALL / FONT * BOLD + size::GAP_2XL).max(STEP)).collect();
+    let extra = ((canvas.room() - natural.iter().sum::<f64>()) / natural.len() as f64).max(0.0);
+    let mut right = 0.0;
+    let xs: Vec<f64> = natural
+        .iter()
+        .map(|&w| {
+            let w = (w + extra).min(w.max(WIDEST));
+            right += w;
+            right - w / 2.0
+        })
+        .collect();
+    for (k, name) in sections.iter().enumerate() {
+        let cols: Vec<f64> = steps.iter().zip(&xs).filter(|(s, _)| s.section == Some(k)).map(|(_, &x)| x).collect();
+        if let (Some(a), Some(b)) = (cols.first(), cols.last()) {
+            canvas.label(Label::new(Point::new((a + b) / 2.0, 0.0), *name, SMALL, DIAGRAM_MUTED).bold());
         }
     }
+    let faces: Vec<Point> = steps.iter().zip(&xs).map(|(s, &x)| Point::new(x, TOP + f64::from(5 - s.score) * LEVEL)).collect();
+    let bottom = TOP + LEVEL * 4.0 + FLOOR;
+    let curves = spline(&faces, false);
+    if let (Some(a), Some(b)) = (curves.first(), curves.last()) {
+        let mut area = joined(&curves);
+        area.line_to((b.p3.x, bottom));
+        area.line_to((a.p0.x, bottom));
+        area.close_path();
+        canvas.shape(area, Some(Tone::Role(Hue::Success, Look::Area)), None);
+    }
+    for (k, curve) in curves.into_iter().enumerate() {
+        let (a, b) = (mood(steps[k].score), mood(steps[k + 1].score));
+        canvas.shape(joined(&[curve]), None, Some(Pen::new(Tone::Ink(a), LINK * 2.0).towards((a != b).then_some(b))));
+    }
+    for (k, s) in steps.iter().enumerate() {
+        let h = mood(s.score);
+        canvas.shape(Circle::new(faces[k], FACE), Some(Tone::Role(h, Look::Tile)), Some(Pen::new(Tone::Role(h, Look::Tile), RING)));
+        canvas.label(Label::new(faces[k], s.score.to_string(), SMALL, tint(h)).bold());
+        let rows = s.name.lines.len() as f64;
+        canvas.label(Label::block(Point::new(xs[k], bottom + size::GAP_XL + rows * SMALL * 0.75), &s.name, SMALL, TEXT).medium());
+    }
+    canvas.title(title, Vec::new());
 }

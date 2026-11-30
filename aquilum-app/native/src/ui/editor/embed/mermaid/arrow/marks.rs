@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use masonry::kurbo::Vec2;
 use mermaid_rs_renderer::Edge;
 
-use super::super::super::super::markdown::MUTED;
+use super::super::super::super::markdown::DIAGRAM_MUTED;
 use super::super::canvas::{Label, width};
 use super::super::scene::Wire;
 use super::super::shape::Node;
@@ -30,7 +30,7 @@ pub(in super::super) fn marks(wire: &Wire, arrow: &Arrow, nodes: &HashMap<&str, 
         let side = Vec2::new(-dir.y, dir.x);
         let off = nodes.get(id.as_str()).filter(|_| !looped).map_or(0.0, |n| side.dot(tip - n.rect.center()));
         let toward = side * if off.abs() > 1.0 { off.signum() } else { -side.dot(other - tip).signum() };
-        let label = Label { width: width(&text, NOTE), ..Label::new(tip, text, NOTE, MUTED) };
+        let label = Label { width: width(&text, NOTE), ..Label::new(tip, text, NOTE, DIAGRAM_MUTED) };
         labels.push(if looped {
             let (out, away) = (-dir, (tip - other).normalize());
             let flat = out.x.abs() > 0.5;

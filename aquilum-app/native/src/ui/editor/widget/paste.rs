@@ -65,11 +65,12 @@ impl TextEditor {
 
     pub(super) fn paste_link(&mut self, id: masonry::core::WidgetId, text: &str) -> bool {
         let url = text.trim();
+        if !self.smart.links || self.doc.markdown.is_none() || !is_bare_url(url) || crate::images::kind(url) == Some(crate::images::MediaKind::Image) {
+            return false;
+        }
         let range = self.selection();
-        let before = self.doc.before(range.start);
-        let before = &before[before.floor_char_boundary(before.len().saturating_sub(64))..];
-        let in_link = before.rfind("](").is_some_and(|i| !before[i..].contains([')', ' ']));
-        if !self.smart.links || self.doc.markdown.is_none() || !is_bare_url(url) || crate::images::kind(url) == Some(crate::images::MediaKind::Image) || in_link {
+        let before = self.doc.copy(self.doc.floor(range.start.saturating_sub(64))..range.start);
+        if before.rfind("](").is_some_and(|i| !before[i..].contains([')', ' '])) {
             return false;
         }
         let selected = self.doc.copy(range).trim().to_owned();

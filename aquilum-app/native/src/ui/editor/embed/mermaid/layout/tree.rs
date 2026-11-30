@@ -58,7 +58,8 @@ pub(in super::super) fn tree(graph: &Graph) -> Scene {
     for e in &graph.edges {
         kids.entry(e.from.as_str()).or_default().push(e.to.as_str());
     }
-    let dims = graph.nodes.iter().map(|(id, n)| (id.as_str(), size::node(n.shape, &size::text(&n.label), false))).collect();
+    let deep: std::collections::HashSet<&str> = graph.mindmap.nodes.iter().filter(|n| n.level > 1).map(|n| n.id.as_str()).collect();
+    let dims = graph.nodes.iter().map(|(id, n)| (id.as_str(), if deep.contains(id.as_str()) { size::leaf(&size::text(&n.label)) } else { size::node(n.shape, &size::text(&n.label), false) })).collect();
     let root = graph.mindmap.root_id.as_deref().or_else(|| graph.nodes.keys().map(String::as_str).find(|id| graph.edges.iter().all(|e| e.to != *id)));
     let mut tree = Tree { kids, dims, depth: HashMap::new(), left: HashMap::new(), span: HashMap::new(), mid: HashMap::new() };
     let mut scene = Scene::default();
@@ -87,7 +88,8 @@ pub(in super::super) fn tree(graph: &Graph) -> Scene {
             columns[d][s] = columns[d][s].max(tree.dims[id].0);
         }
         let half = tree.dims[root].0 / 2.0;
-        let inner: Vec<[f64; 2]> = (0..levels).map(|d| [0, 1].map(|s| half + (1..d).map(|i| columns[i][s] + ACROSS).sum::<f64>() + ACROSS)).collect();
+        let gap = |d: usize| if d > 1 { ACROSS / 2.0 } else { ACROSS };
+        let inner: Vec<[f64; 2]> = (0..levels).map(|d| [0, 1].map(|s| half + (1..d).map(|i| columns[i][s]).sum::<f64>() + (1..=d).map(gap).sum::<f64>())).collect();
         let rect = |id: &str| {
             let ((w, h), d, y) = (tree.dims[id], tree.depth[id], tree.mid[id]);
             let x0 = match (d, tree.left[id]) {

@@ -1,11 +1,10 @@
 use super::*;
 use crate::app::book::Picked;
 use crate::i18n::{t, t_with};
-use crate::ui::widgets::{Label, Pressed};
+use crate::ui::widgets::Pressed;
 use aquilum_core::search::paths::same_path;
 use aquilum_core::settings::models::SyncSettings;
 use aquilum_core::sync::SyncStatus;
-use masonry::core::{Widget, WidgetRef};
 
 fn sign_in(h: &Harness) {
     let sync = h._data.path().join("sync");
@@ -18,11 +17,6 @@ fn state(h: &Harness) -> &crate::app::workspaces::WorkspacesState {
         Some(Popup::Workspaces(state)) => state,
         _ => panic!("окно баз не открыто"),
     }
-}
-
-fn texts(widget: WidgetRef<'_, dyn Widget>) -> Vec<String> {
-    let own = widget.downcast::<Label>().map(|label| label.inner().text().to_owned());
-    own.into_iter().chain(widget.children().into_iter().flat_map(texts)).collect()
 }
 
 fn cloud_texts(h: &Harness) -> Vec<String> {

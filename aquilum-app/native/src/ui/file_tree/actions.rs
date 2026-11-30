@@ -122,21 +122,22 @@ impl FileTree {
 
     fn context_menu(&mut self, root: &mut RenderRoot, index: usize, at: Point) -> Option<TreeAction> {
         let row = self.model.rows()[index].clone();
-        let note = aquilum_core::search::paths::is_markdown(&row.path) || aquilum_core::search::paths::is_plain_text(&row.path);
-        if !row.folder && !note {
-            return None;
-        }
         let targets = self.model.focus(index);
         self.refresh(root);
         Some(TreeAction::ContextMenu { targets, clicked: row.path, folder: row.folder, at })
     }
 
     pub fn start_rename(&mut self, root: &mut RenderRoot, path: PathBuf) {
+        let shown = self.model.rows().iter().any(|row| !row.folder && row.path == path && path.file_name().is_some_and(|name| *name == *row.name));
+        let stem = path.file_stem().filter(|_| shown && path.extension().is_some()).map(|stem| stem.to_string_lossy().len());
         self.model.start_rename(path);
         self.rename = None;
         self.refresh(root);
         if let Some(field) = self.rename {
             field.focus_all(root);
+            if let Some(stem) = stem {
+                field.edit(root, |mut name| crate::ui::editor::TextEditor::select_byte_range(&mut name, 0, stem));
+            }
         }
     }
 

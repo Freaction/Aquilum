@@ -34,7 +34,7 @@ impl App {
             return Outcome::default();
         }
         self.close_lookup(root);
-        let opened = self.create_note_titled(root, Some(&title));
+        let opened = self.create_note_titled(root, Some(&title), "");
         Outcome { title: opened, ..Outcome::default() }
     }
 

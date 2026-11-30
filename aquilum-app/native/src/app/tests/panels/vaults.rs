@@ -122,8 +122,6 @@ fn deleting_the_open_vault_moves_on_and_the_last_one_leaves_the_empty_screen() {
     assert!(!vaults[1].exists());
     assert!(h.app.tree.root().is_none());
     assert!(rows(&h).is_empty());
-    let buttons = &h.app.chrome.as_ref().unwrap().vault_buttons;
-    assert_eq!(buttons.open.is_some(), crate::system::DESKTOP);
     h.escape();
     assert!(h.app.popup.is_none());
     h.snapshot("no-vault.png");

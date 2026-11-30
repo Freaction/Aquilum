@@ -24,6 +24,36 @@ pub const WARNING: BrushIndex = BrushIndex(EXTRA + 6);
 pub const INFO: BrushIndex = BrushIndex(EXTRA + 7);
 pub const IDEA: BrushIndex = BrushIndex(TOKENS + 3);
 const TAGS: usize = EXTRA + 8;
+const DIAGRAM: usize = TAGS + palette::TAG_COLORS;
+pub const DIAGRAM_MUTED: BrushIndex = BrushIndex(DIAGRAM);
+const HUES: usize = 7;
+
+pub fn hue_ink(slot: usize, deep: bool) -> BrushIndex {
+    BrushIndex(DIAGRAM + 1 + slot + if deep { 0 } else { HUES })
+}
+
+fn diagram(tm: &Theme) -> [Color; 1 + HUES * 2] {
+    let pick = |light: Color, dark: Color| if crate::ui::theme::is_dark() { dark } else { light };
+    let muted = tm.diagram_muted;
+    let tm = crate::ui::theme::palette();
+    [
+        muted,
+        pick(tm.blue_700, tm.blue_200),
+        pick(tm.teal_700, tm.teal_200),
+        pick(tm.green_800, tm.green_200),
+        pick(tm.amber_800, tm.amber_200),
+        pick(tm.red_700, tm.red_200),
+        pick(tm.purple_700, tm.purple_200),
+        pick(tm.gray_700, tm.gray_200),
+        pick(tm.blue_600, tm.blue_300),
+        pick(tm.teal_600, tm.teal_300),
+        pick(tm.green_700, tm.green_300),
+        pick(tm.amber_700, tm.amber_300),
+        pick(tm.red_600, tm.red_300),
+        pick(tm.purple_600, tm.purple_300),
+        pick(tm.gray_600, tm.gray_300),
+    ]
+}
 
 pub(super) const LIST_CALLOUTS: [(char, fn(&Theme) -> Color); 7] = [
     ('!', |t| t.list_callout_important),
@@ -40,7 +70,7 @@ pub fn palette(tm: &Theme, text: Color) -> Vec<Brush> {
     let code = [tm.editor_code_keyword, tm.editor_code_string, tm.editor_code_number, tm.editor_code_comment, tm.editor_code_function, tm.editor_code_type, tm.editor_code_property];
     let extra = [tm.text_secondary, tm.text_danger, tm.text_on_accent, tm.text_muted, tm.text_success, tm.text_link.multiply_alpha(0.6), tm.text_warning, tm.text_info];
     let tags = palette::NAMES[..palette::TAG_COLORS].iter().filter_map(|name| palette::color(name, tm)).map(|color| blend(color, text, 0.3));
-    [text, Color::TRANSPARENT, tm.text_tertiary, tm.text_link, tm.editor_list_marker_color, tm.text_accent].into_iter().chain(tones).chain(code).chain(extra).chain(tags).map(Brush::from).collect()
+    [text, Color::TRANSPARENT, tm.text_tertiary, tm.text_link, tm.editor_list_marker_color, tm.text_accent].into_iter().chain(tones).chain(code).chain(extra).chain(tags).chain(diagram(tm)).map(Brush::from).collect()
 }
 
 fn blend(color: Color, text: Color, share: f32) -> Color {

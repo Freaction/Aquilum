@@ -31,6 +31,7 @@ pub fn shortcut_key(key: Key, code: Code, modifiers: Modifiers) -> Key {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
     Global,
+    Files,
     Text,
     Editor,
     Navigation,
@@ -50,6 +51,7 @@ impl Scope {
     fn title(self) -> &'static str {
         match self {
             Scope::Global => "global",
+            Scope::Files => "fileTree",
             Scope::Text => "editing",
             Scope::Editor => "editor",
             Scope::Navigation => "navigation",
@@ -80,6 +82,7 @@ pub enum Command {
     FocusMode,
     WideMode,
     Dictate,
+    DeleteFiles,
     ZoomIn,
     ZoomOut,
     ZoomReset,

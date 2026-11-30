@@ -1,7 +1,7 @@
 use super::super::vault::Vault;
 use super::workspace::{indexed_vault, requested_vault, workspace_vault};
 use super::{listing, offset, text_window,
-    content, content_or_empty, flag, limit, open_after_write, optional_content, optional_names, optional_text,
+    asked, content, content_or_empty, flag, limit, open_after_write, optional_content, optional_names, optional_text,
     require_write, shorten, text, tool, version_name_property, workspace_property,
 };
 use crate::files::document::read_head;

@@ -4,13 +4,14 @@ use masonry::kurbo::{Point, Rect, RoundedRect};
 use mermaid_rs_renderer::NodeShape;
 
 use super::super::super::markdown::TEXT;
-use super::super::tone::Tone;
-use super::canvas::{Canvas, FONT, Label, Pen, Text, single};
+use super::super::panel::Tone as Hue;
+use super::super::tone::{Tone, ink};
+use super::canvas::{BODY, Canvas, FONT, Label, Pen, Text, single};
 use super::graph::edge;
 use super::scene::Wire;
 use super::layout::{NODE_GAP, RANK_GAP, measure};
-use super::shape::Node;
-use super::{arrow, unquote};
+use super::shape::{Node, opening};
+use super::{arrow, hue, unquote};
 use crate::ui::tokens::size;
 
 const PAD: f64 = 12.0;
@@ -48,22 +49,6 @@ fn tokens(line: &str) -> Vec<&str> {
     out
 }
 
-fn shape(open: &str) -> NodeShape {
-    let starts = |p: &str| open.starts_with(p);
-    match () {
-        _ if starts("((") => NodeShape::Circle,
-        _ if starts("([") => NodeShape::Stadium,
-        _ if starts("[(") => NodeShape::Cylinder,
-        _ if starts("{{") => NodeShape::Hexagon,
-        _ if starts("{") => NodeShape::Diamond,
-        _ if starts("(") => NodeShape::RoundRect,
-        _ if starts("[/") => NodeShape::Parallelogram,
-        _ if starts("[\\") => NodeShape::ParallelogramAlt,
-        _ if starts(">") => NodeShape::Asymmetric,
-        _ => NodeShape::Rectangle,
-    }
-}
-
 fn leaf(token: &str) -> Cell<'_> {
     let spanned = token.rsplit_once(':').filter(|(_, s)| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()));
     let (body, span) = spanned.map_or((token, 1), |(b, s)| (b, s.parse().unwrap_or(1)));
@@ -72,7 +57,7 @@ fn leaf(token: &str) -> Cell<'_> {
     }
     let (id, rest) = body.find(['[', '(', '{', '>']).map_or((body, ""), |i| (&body[..i], &body[i..]));
     let label = if rest.is_empty() { id } else { rest.trim_matches(|c| "[](){}<>/\\\"".contains(c)) };
-    let shape = shape(rest);
+    let shape = opening(rest);
     let (text, dims) = measure(shape, unquote(label));
     Cell { kind: Kind::Leaf(id, text, shape, dims), span: span.max(1) }
 }
@@ -172,6 +157,7 @@ pub(super) fn draw(lines: &[&str], canvas: &mut Canvas) {
     let mut out = Vec::new();
     lay(&cells, columns, Point::ZERO, count as f64 * natural(&cells) + NODE_GAP * (count - 1) as f64, &mut out);
     let mut nodes: HashMap<&str, Node> = HashMap::new();
+    let hues: HashMap<&str, Hue> = out.iter().filter_map(|(_, kind)| if let Kind::Leaf(id, ..) = kind { Some(*id) } else { None }).enumerate().map(|(i, id)| (id, hue(i))).collect();
     for (r, kind) in &out {
         match kind {
             Kind::Leaf(id, _, shape, dims) => _ = nodes.insert(id, Node { rect: fitted(*shape, *r, *dims), shape: *shape }),
@@ -188,15 +174,19 @@ pub(super) fn draw(lines: &[&str], canvas: &mut Canvas) {
         let (Some(a), Some(b)) = (nodes.get(from), nodes.get(to)) else { continue };
         let walls: Vec<_> = nodes.iter().filter(|(id, _)| *id != from && *id != to).map(|(_, n)| n.rect).collect();
         let wire = Wire::between(edge(from, to, label.clone(), (false, *head)), label.as_deref().map(single), *a, *b, arrow::sides(*a, *b, &walls));
-        arrow::edges(&[wire], &nodes, true, |_| Tone::Edge, canvas);
+        arrow::edges(&[wire], &nodes, true, |_| (hues.get(from).map_or(Tone::Edge, |&h| Tone::Ink(h)), hues.get(to).copied()), canvas);
     }
     for (r, kind) in &out {
-        if let Kind::Leaf(_, text, shape, dims) = kind {
+        if let Kind::Leaf(id, text, shape, dims) = kind {
             let node = Node { rect: fitted(*shape, *r, *dims), shape: *shape };
-            if let Some(outline) = node.outline() {
-                canvas.shape(outline, Some(Tone::Editor), Some(Pen::border(Tone::Border)));
+            let h = hues.get(id).copied();
+            if let (Some(outline), Some(h)) = (node.outline(), h) {
+                canvas.shape(outline, Some(Tone::Panel(h)), None);
             }
-            canvas.label(Label::block(r.center(), text, FONT, TEXT));
+            canvas.label(match h {
+                Some(h) => Label::block(r.center(), text, BODY, ink(h)).bold(),
+                None => Label::block(r.center(), text, FONT, TEXT),
+            });
         }
     }
 }

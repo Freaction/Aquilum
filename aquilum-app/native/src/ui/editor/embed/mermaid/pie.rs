@@ -1,30 +1,44 @@
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use masonry::kurbo::{Arc, BezPath, Circle, Point, Rect, RoundedRect, Vec2};
+use masonry::kurbo::{Arc, BezPath, Point, Rect, RoundedRect, Shape, Vec2};
 use mermaid_rs_renderer::Graph;
 
-use super::super::super::markdown::TEXT;
+use super::super::super::markdown::{DIAGRAM_MUTED, TEXT};
 use super::super::tone::Tone;
+use super::canvas::{Canvas, Label, Pen, width};
 use super::{PALETTE, number};
-use super::canvas::{Canvas, FONT, Label, Pen, width};
-use crate::i18n::t;
+use crate::i18n::{t, t_with};
 use crate::ui::tokens::size;
 
-const HOLE: f64 = 0.58;
-const SEAM: f64 = 2.0;
-const TOLERANCE: f64 = 0.1;
-const MARKER: f64 = 12.0;
-const RADIUS: f64 = 152.0;
-const TITLE: f64 = 37.5;
+const RADIUS: f64 = 88.0;
+const HOLE: f64 = 0.74;
+const SEAM: f64 = 4.0;
+const CORNER: f64 = 4.0;
+const MARKER: f64 = 10.0;
+const KEY: f64 = 13.0;
+const TOTAL: f64 = 28.0;
+const ROW: f64 = 28.0;
 
-fn sector(center: Point, outer: f64, start: f64, end: f64) -> BezPath {
-    let inner = outer * HOLE;
+fn sector(center: Point, (start, sweep): (f64, f64)) -> BezPath {
+    let (outer, inner) = (RADIUS - CORNER, RADIUS * HOLE + CORNER);
+    let at = |r: f64, a: f64| center + Vec2::from_angle(a) * r;
+    let (o, i) = (CORNER / outer, CORNER / inner);
     let mut path = BezPath::new();
-    path.move_to(center + Vec2::from_angle(start) * outer);
-    path.extend(Arc::new(center, (outer, outer), start, end - start, 0.0).append_iter(TOLERANCE));
-    path.line_to(center + Vec2::from_angle(end) * inner);
-    path.extend(Arc::new(center, (inner, inner), end, start - end, 0.0).append_iter(TOLERANCE));
+    path.move_to(at(outer, start + o));
+    path.extend(Arc::new(center, (outer, outer), start + o, (sweep - o * 2.0).max(0.0), 0.0).append_iter(0.1));
+    path.line_to(at(inner, start + sweep - i));
+    path.extend(Arc::new(center, (inner, inner), start + sweep - i, -(sweep - i * 2.0).max(0.0), 0.0).append_iter(0.1));
     path.close_path();
+    path
+}
+
+fn ring(center: Point) -> BezPath {
+    let mut path = BezPath::new();
+    for (r, sweep) in [(RADIUS, TAU), (RADIUS * HOLE, -TAU)] {
+        path.move_to(center + Vec2::new(r, 0.0));
+        path.extend(Arc::new(center, (r, r), 0.0, sweep, 0.0).append_iter(0.1));
+        path.close_path();
+    }
     path
 }
 
@@ -38,46 +52,47 @@ fn shares(graph: &Graph) -> Vec<(String, f64)> {
 }
 
 pub(super) fn draw(graph: &Graph, room: f64, canvas: &mut Canvas) {
-    let (center, radius) = (Point::ORIGIN, RADIUS);
+    let center = Point::new(RADIUS, RADIUS);
     let items = shares(graph);
     let total: f64 = items.iter().map(|(_, v)| v).sum();
-    let seam = Pen::new(Tone::Editor, SEAM);
     let mut angle = -FRAC_PI_2;
     for (i, (_, value)) in items.iter().enumerate() {
         let sweep = value / total * TAU;
+        let tone = Tone::Solid(PALETTE[i]);
         if items.len() == 1 {
-            canvas.shape(Circle::new(center, radius * (1.0 + HOLE) / 2.0), None, Some(Pen::new(Tone::Ink(PALETTE[0]), radius * (1.0 - HOLE))));
+            canvas.shape(ring(center), Some(tone), None);
         } else {
-            canvas.shape(sector(center, radius, angle, angle + sweep), Some(Tone::Ink(PALETTE[i])), Some(seam));
+            let gap = SEAM / (RADIUS * (1.0 + HOLE) / 2.0);
+            canvas.shape(sector(center, (angle + gap / 2.0, sweep - gap)), Some(tone), Some(Pen::new(tone, CORNER * 2.0)));
         }
         angle += sweep;
     }
-    if graph.pie_show_data && total > 0.0 {
-        canvas.label(Label::new(center, number(total), FONT + 6.0, TEXT).bold());
+    if total > 0.0 {
+        canvas.label(Label::new(center, number(total), TOTAL, TEXT).bold());
     }
-    if let Some(title) = &graph.pie_title {
-        let y = center.y - radius - size::GAP_2XL - TITLE / 2.0;
-        canvas.label(Label::new(Point::new(center.x, y), title.clone(), FONT + 1.0, TEXT).bold());
-    }
-    let texts: Vec<String> = items
+    let rows: Vec<(String, String)> = items
         .iter()
         .map(|(label, value)| {
-            let data = if graph.pie_show_data { format!(" [{}]", number(*value)) } else { String::new() };
-            format!("{label}{data} · {:.0}%", value / total * 100.0)
+            let share = t_with("diagram.percent", &[("n", &format!("{:.0}", value / total * 100.0))]);
+            (label.clone(), if graph.pie_show_data { format!("{} · {share}", number(*value)) } else { share })
         })
         .collect();
-    let widest = texts.iter().map(|text| width(text, FONT)).fold(0.0, f64::max) + MARKER + size::GAP_LG;
-    let step = FONT * 1.7;
-    let stacked = radius * 2.0 + size::GAP_3XL + widest > room;
+    let widest = rows.iter().map(|(a, b)| width(a, KEY) + width(b, KEY)).fold(0.0, f64::max) + MARKER + size::GAP_LG * 2.0;
+    let stacked = RADIUS * 2.0 + size::GAP_3XL + widest > room;
     let (x, top) = if stacked {
-        (center.x - radius, center.y + radius + size::GAP_3XL)
+        (0.0, RADIUS * 2.0 + size::GAP_3XL)
     } else {
-        (center.x + radius + size::GAP_3XL, center.y - (texts.len() as f64 - 1.0) * step / 2.0)
+        (RADIUS * 2.0 + size::GAP_3XL + size::GAP_XS * 2.0, center.y - (rows.len() as f64 - 1.0) * ROW / 2.0)
     };
-    for (i, text) in texts.into_iter().enumerate() {
-        let y = top + i as f64 * step;
+    for (i, (label, share)) in rows.into_iter().enumerate() {
+        let y = top + i as f64 * ROW;
         let marker = Rect::new(x, y - MARKER / 2.0, x + MARKER, y + MARKER / 2.0);
-        canvas.shape(RoundedRect::from_rect(marker, size::RADIUS_MD), Some(Tone::Ink(PALETTE[i])), None);
-        canvas.label(Label::new(Point::new(marker.x1 + size::GAP_LG, y), text, FONT, TEXT).start(0.0));
+        canvas.shape(RoundedRect::from_rect(marker, size::RADIUS_MD).to_path(0.1), Some(Tone::Solid(PALETTE[i])), None);
+        let text = marker.x1 + size::GAP_LG;
+        let w = width(&label, KEY);
+        canvas.label(Label::new(Point::new(text, y), label, KEY, TEXT).medium().start(w));
+        let ws = width(&share, KEY);
+        canvas.label(Label::new(Point::new(text + w + size::GAP_LG, y), share, KEY, DIAGRAM_MUTED).start(ws));
     }
+    canvas.card(graph.pie_title.as_deref(), Vec::new());
 }

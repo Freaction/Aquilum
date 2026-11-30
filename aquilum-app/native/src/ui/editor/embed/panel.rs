@@ -57,7 +57,7 @@ impl Tone {
     fn colors(self) -> (Color, Color) {
         let tm = theme::current();
         match self {
-            Tone::Surface => (tm.bg_surface_subtle, tm.icon_muted),
+            Tone::Surface => (tm.panel_bg, tm.icon_muted),
             Tone::Accent => (tm.bg_accent_subtle, tm.icon_accent),
             Tone::Info => (tm.bg_info_subtle, tm.icon_info),
             Tone::Success => (tm.bg_success_subtle, tm.icon_success),

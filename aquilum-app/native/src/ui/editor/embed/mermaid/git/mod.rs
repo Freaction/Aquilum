@@ -2,8 +2,9 @@ mod parse;
 
 use masonry::kurbo::{BezPath, Circle, Line, Point, Rect, RoundedRect, Vec2};
 
-use super::super::super::markdown::{MUTED, TEXT};
-use super::super::tone::Tone;
+use super::super::super::markdown::DIAGRAM_MUTED;
+use super::super::shade::Look;
+use super::super::tone::{Tone, ink};
 use super::arrow::bow;
 use super::canvas::{BOLD, Canvas, FONT, LINE, LINK, Label, Pen, chip_rect, width, wrap};
 use super::hue;
@@ -13,7 +14,7 @@ use parse::{Mark, parse};
 const LANE: f64 = 72.0;
 const STEP: f64 = 48.0;
 const DOT: f64 = 7.0;
-const SMALL: f64 = FONT - 2.0;
+const SMALL: f64 = FONT - 3.0;
 const WRAP: f64 = 400.0;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -66,10 +67,8 @@ fn chart(lines: &[&str], flow: Flow, canvas: &mut Canvas) {
     let at = |k: usize| put(along[k], git.commits[k].lane);
     for (l, (name, _)) in git.lanes.iter().enumerate() {
         let start = if right { names } else { head };
-        canvas.shape(Line::new(put(start, l), put(along[last] + STEP / 2.0, l)), None, Some(Pen::border(Tone::Guide).dashed()));
-        let chip = Rect::from_center_size(put(start / 2.0, l), (names, head));
-        canvas.shape(RoundedRect::from_rect(chip, size::RADIUS_LG), Some(Tone::Panel(tint(l))), None);
-        canvas.label(Label::new(chip.center(), name.clone(), FONT, TEXT).bold());
+        canvas.shape(Line::new(put(start, l), put(along[last] + STEP / 2.0, l)), None, Some(Pen::new(Tone::Role(tint(l), Look::Faint), LINK * 2.0)));
+        canvas.label(Label::new(put(start / 2.0, l), name.clone(), SMALL, ink(tint(l))).bold().backed());
     }
     for (k, c) in git.commits.iter().enumerate() {
         for (n, &p) in c.parents.iter().enumerate() {
@@ -91,7 +90,7 @@ fn chart(lines: &[&str], flow: Flow, canvas: &mut Canvas) {
         let (p, ink) = (at(k), Tone::Ink(tint(c.lane)));
         let ring = Pen::new(ink, LINK);
         match c.mark {
-            Mark::Normal => canvas.shape(Circle::new(p, DOT), Some(ink), None),
+            Mark::Normal => canvas.shape(Circle::new(p, DOT), Some(Tone::Role(tint(c.lane), Look::Ring)), None),
             Mark::Highlight => canvas.shape(RoundedRect::from_rect(Rect::from_center_size(p, (DOT * 2.0, DOT * 2.0)), size::RADIUS_SM), Some(ink), None),
             Mark::Merge | Mark::Pick => {
                 canvas.shape(Circle::new(p, DOT), Some(Tone::Editor), Some(ring));
@@ -106,13 +105,13 @@ fn chart(lines: &[&str], flow: Flow, canvas: &mut Canvas) {
         }
         let aside = DOT + size::GAP_SM;
         if let Some(id) = &c.id {
-            let label = Label::new(p, id.clone(), SMALL, MUTED);
+            let label = Label::new(p, id.clone(), SMALL, DIAGRAM_MUTED).backed();
             canvas.label(if right { Label { at: p + Vec2::new(0.0, aside + SMALL * 0.75), ..label } } else { Label { at: p + Vec2::new(aside, 0.0), ..label.start(0.0) } });
         }
         if let Some(tag) = tag {
             let plate = chip_rect(Point::ZERO, tag);
             let shift = if right { Vec2::new(0.0, aside + plate.height() / 2.0) } else { Vec2::new(aside + plate.width() / 2.0, 0.0) };
-            canvas.chip(p - shift, tag);
+            canvas.chip(p - shift, tag, tint(c.lane));
         }
     }
 }

@@ -7,6 +7,22 @@ use crate::ui::tokens::size;
 
 const TOLERANCE: f64 = 0.1;
 
+pub(super) fn opening(open: &str) -> NodeShape {
+    let starts = |p: &str| open.starts_with(p);
+    match () {
+        _ if starts("((") => NodeShape::Circle,
+        _ if starts("([") => NodeShape::Stadium,
+        _ if starts("[(") => NodeShape::Cylinder,
+        _ if starts("{{") => NodeShape::Hexagon,
+        _ if starts("{") => NodeShape::Diamond,
+        _ if starts("(") => NodeShape::RoundRect,
+        _ if starts("[/") => NodeShape::Parallelogram,
+        _ if starts("[\\") => NodeShape::ParallelogramAlt,
+        _ if starts(">") => NodeShape::Asymmetric,
+        _ => NodeShape::Rectangle,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Side {
     Top,
@@ -78,8 +94,9 @@ impl Node {
         let rounded = |radius: f64| RoundedRect::from_rect(self.rect, radius).to_path(TOLERANCE);
         Some(match self.shape {
             NodeShape::Text => return None,
-            NodeShape::Rectangle | NodeShape::ActorBox | NodeShape::Subroutine => rounded(size::RADIUS_LG),
-            NodeShape::RoundRect | NodeShape::MindmapDefault => rounded(size::RADIUS_2XL.min(h / 2.0)),
+            NodeShape::Rectangle | NodeShape::ActorBox | NodeShape::Subroutine => rounded(size::RADIUS_2XL.min(h / 2.0)),
+            NodeShape::RoundRect => rounded(size::RADIUS_2XL.min(h / 2.0)),
+            NodeShape::MindmapDefault => rounded(h / 2.0),
             NodeShape::Stadium => rounded(h / 2.0),
             NodeShape::ForkJoin => rounded(size::RADIUS_SM),
             NodeShape::Circle | NodeShape::DoubleCircle => Circle::new(c, self.rect.width().min(h) / 2.0).to_path(TOLERANCE),

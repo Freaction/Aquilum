@@ -52,13 +52,17 @@ impl TreeModel {
             self.anchor = Some(row.path.clone());
         }
         self.rebuild();
+        self.selection()
+    }
+
+    pub fn selection(&self) -> Vec<PathBuf> {
         self.rows.iter().filter(|r| r.selected).map(|r| r.path.clone()).collect()
     }
 
     pub fn drag_sources(&self, index: usize) -> Vec<PathBuf> {
         let Some(row) = self.rows.get(index) else { return Vec::new() };
         if self.selected.len() > 1 && self.selected.contains(&identity(&row.path)) {
-            self.rows.iter().filter(|r| r.selected).map(|r| r.path.clone()).collect()
+            self.selection()
         } else {
             vec![row.path.clone()]
         }

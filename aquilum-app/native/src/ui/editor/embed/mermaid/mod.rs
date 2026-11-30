@@ -3,7 +3,7 @@ mod arrow;
 mod block;
 mod c4;
 mod canvas;
-mod columns;
+mod class;
 #[cfg(test)]
 mod check;
 mod gantt;
@@ -21,6 +21,7 @@ mod sankey;
 mod scene;
 mod sequence;
 mod shape;
+mod spline;
 #[cfg(test)]
 mod tests;
 mod timeline;
@@ -45,7 +46,7 @@ use scene::Scene;
 
 const KEEP: usize = 16;
 
-pub(super) const PALETTE: [Hue; 6] = [Hue::Accent, Hue::Info, Hue::Success, Hue::Warning, Hue::Idea, Hue::Danger];
+pub(super) const PALETTE: [Hue; 5] = [Hue::Accent, Hue::Info, Hue::Warning, Hue::Success, Hue::Idea];
 
 pub(super) fn hue(i: usize) -> Hue {
     PALETTE[i % PALETTE.len()]
@@ -149,7 +150,7 @@ fn own(head: &str) -> Option<fn(&[&str], &mut Canvas)> {
 pub fn mermaid(source: &str, available: f64, make: &mut dyn FnMut(&Spec) -> Layout<BrushIndex>) -> Option<Drawing> {
     let lines = lines(source);
     let head = lines.first()?.trim().to_lowercase();
-    let mut canvas = Canvas::default();
+    let mut canvas = Canvas::new(available - super::panel::PAD * 2.0);
     if let Some(draw) = own(&head) {
         draw(&lines[1..], &mut canvas);
     } else {

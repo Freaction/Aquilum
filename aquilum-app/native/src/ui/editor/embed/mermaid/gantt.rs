@@ -1,38 +1,39 @@
 use std::collections::HashMap;
+use std::f64::consts::{FRAC_PI_4, SQRT_2};
 
-use chrono::{Datelike, NaiveDate};
-use masonry::kurbo::{Line, Point, Rect, RoundedRect};
+use chrono::{Datelike, Local, NaiveDate};
+use masonry::kurbo::{Affine, Line, Point, Rect, RoundedRect, Shape};
 use mermaid_rs_renderer::{GanttStatus, Graph};
 
-use super::super::super::markdown::{MUTED, SECONDARY, TEXT};
+use super::super::super::markdown::{DIAGRAM_MUTED, ON_ACCENT, TEXT};
 use super::super::panel::Tone as Hue;
-use super::super::tone::Tone;
-use super::canvas::{BOLD, Canvas, FONT, LINE, Label, Pen, width};
-use super::shape::polygon;
+use super::super::shade::Look;
+use super::super::tone::{Tone, tint};
+use super::canvas::{BODY, BOLD, CAPTION, Canvas, Label, Pen, SMALL, width};
+use super::hue;
+use crate::i18n::{t, t_with};
 use crate::ui::tokens::size;
 
-const ROW: f64 = 40.0;
-const BAR: f64 = 0.5;
-const CHART: f64 = FONT * 26.0;
-const TICKS: usize = 4;
+const ROW: f64 = 30.0;
+const BAR: f64 = 20.0;
+const HEAD: f64 = 16.0;
+const SCALE: f64 = -17.5;
+const TOP: f64 = -4.0;
+const CHART: f64 = 424.0;
+const TICK: f64 = 56.0;
+const STEPS: [(f64, &str); 6] = [(1.0, "%d.%m"), (7.0, "%d.%m"), (14.0, "%d.%m"), (30.0, "%m.%Y"), (91.0, "%m.%Y"), (365.0, "%Y")];
 const DAYS: f64 = 3.0;
-
-fn look(status: Option<GanttStatus>) -> (Tone, Option<Tone>) {
-    match status {
-        Some(GanttStatus::Done) => (Tone::Panel(Hue::Success), Some(Tone::Ink(Hue::Success))),
-        Some(GanttStatus::Active) => (Tone::Accent, None),
-        Some(GanttStatus::Crit) => (Tone::Panel(Hue::Danger), Some(Tone::Ink(Hue::Danger))),
-        Some(GanttStatus::Milestone) => (Tone::Ink(Hue::Warning), None),
-        None => (Tone::Panel(Hue::Accent), Some(Tone::Ink(Hue::Accent))),
-    }
-}
+const MARK: f64 = 6.0;
+const PILL: f64 = 18.0;
+const INSET: f64 = 10.0;
+const RING: f64 = 2.0;
 
 fn day(value: &str) -> Option<f64> {
     NaiveDate::parse_from_str(&value.trim().replace(['/', '.'], "-"), "%Y-%m-%d").ok().map(|d| f64::from(d.num_days_from_ce()))
 }
 
-fn date(day: f64) -> String {
-    NaiveDate::from_num_days_from_ce_opt(day.round() as i32).map_or_else(String::new, |d| d.format("%Y-%m-%d").to_string())
+fn date(day: f64, format: &str) -> String {
+    NaiveDate::from_num_days_from_ce_opt(day.round() as i32).map_or_else(String::new, |d| d.format(format).to_string())
 }
 
 fn length(value: &str) -> Option<f64> {
@@ -69,66 +70,98 @@ pub(super) fn draw(graph: &Graph, canvas: &mut Canvas) {
     let last = spans.iter().map(|s| s.0 + s.1).fold(f64::MIN, f64::max).max(first + 1.0);
     let scale = CHART / (last - first);
     let compact = graph.gantt_display_mode.as_deref().is_some_and(|m| m.eq_ignore_ascii_case("compact"));
-    let (mut rows, mut lanes, mut sections) = (Vec::new(), Vec::<(usize, f64)>::new(), Vec::<(&str, usize, usize)>::new());
-    let (mut count, mut current) = (0, None);
+    let milestone = |s: Option<GanttStatus>| s == Some(GanttStatus::Milestone);
+    let (mut y, mut lanes, mut current, mut heads, mut rows) = (0.0, Vec::<(f64, f64)>::new(), None, Vec::new(), Vec::new());
     for (t, &(start, long)) in tasks.iter().zip(&spans) {
         if t.section.as_deref() != current {
             current = t.section.as_deref();
             lanes.clear();
-            sections.extend(current.map(|name| (name, count, count)));
+            if let Some(name) = current {
+                heads.push((name.to_uppercase(), y + HEAD - size::GAP_MD));
+                y += HEAD;
+            }
         }
-        let row = match lanes.iter_mut().find(|(_, end)| compact && start >= *end) {
+        let mid = match lanes.iter_mut().find(|(_, end)| compact && start >= *end) {
             Some(lane) => {
                 lane.1 = start + long;
                 lane.0
             }
             None => {
-                lanes.push((count, start + long));
-                count += 1;
-                count - 1
+                lanes.push((y + ROW / 2.0, start + long));
+                y += ROW;
+                y - ROW / 2.0
             }
         };
-        if let Some(s) = sections.last_mut().filter(|_| current.is_some()) {
-            s.2 = s.2.max(row);
-        }
-        rows.push(row);
-    }
-    let named = sections.iter().map(|s| width(s.0, FONT - 1.0) * BOLD).fold(0.0, f64::max);
-    let task_x = size::GAP_XL + if named > 0.0 { named + size::GAP_XL } else { 0.0 };
-    let left = task_x + tasks.iter().map(|t| width(&t.label, FONT - 1.0)).fold(FONT * 6.5, f64::max) + size::GAP_XL;
-    let (right, bottom) = (left + CHART, count as f64 * ROW);
-    let x = |t: f64| left + (t - first) * scale;
-    for (i, &(name, a, b)) in sections.iter().enumerate() {
-        let band = Rect::new(0.0, a as f64 * ROW, right, (b + 1) as f64 * ROW);
-        if i % 2 == 0 {
-            canvas.shape(RoundedRect::from_rect(band, size::RADIUS_LG), Some(Tone::Editor), None);
-        }
-        canvas.label(Label::new(Point::new(size::GAP_XL, band.y0 + ROW / 2.0), name, FONT - 1.0, SECONDARY).bold().start(0.0));
-    }
-    for k in 0..=TICKS {
-        let t = first + (last - first) * k as f64 / TICKS as f64;
-        canvas.shape(Line::new((x(t), 0.0), (x(t), bottom)), None, Some(Pen::border(Tone::Border).dashed()));
-        let text = if origin.is_some() { date(t) } else { format!("{:.0}", t - first) };
-        canvas.label(Label::new(Point::new(x(t), bottom + FONT), text, FONT - 3.0, MUTED));
-    }
-    canvas.shape(Line::new((left, bottom), (right, bottom)), None, Some(Pen::border(Tone::Border)));
-    if let Some(title) = &graph.gantt_title {
-        canvas.label(Label::new(Point::new((left + right) / 2.0, -LINE), title.as_str(), FONT + 1.0, TEXT).bold());
-    }
-    for ((t, &(start, long)), &row) in tasks.iter().zip(&spans).zip(&rows) {
-        let (middle, tall) = (row as f64 * ROW + ROW / 2.0, ROW * BAR);
-        let (fill, stroke) = look(t.status);
-        let x0 = x(start);
-        let end = if t.status == Some(GanttStatus::Milestone) {
-            let r = tall * 0.6;
-            canvas.shape(polygon(&[Point::new(x0, middle - r), Point::new(x0 + r, middle), Point::new(x0, middle + r), Point::new(x0 - r, middle)], true), Some(fill), None);
-            x0 + r
-        } else {
-            let bar = Rect::new(x0, middle - tall / 2.0, x(start + long).max(x0 + tall), middle + tall / 2.0);
-            canvas.shape(RoundedRect::from_rect(bar, tall / 2.0), Some(fill), stroke.map(Pen::border));
-            bar.x1
+        let tint = match t.status {
+            Some(GanttStatus::Crit | GanttStatus::Milestone) => Hue::Danger,
+            _ => hue(heads.len().saturating_sub(1)),
         };
-        let at = if compact { end + size::GAP_LG } else { task_x };
-        canvas.label(Label::new(Point::new(at, middle), t.label.as_str(), FONT - 1.0, TEXT).start(0.0));
+        rows.push((mid, tint));
     }
+    let names = tasks.iter().filter(|t| !compact && !milestone(t.status)).map(|t| width(&t.label, SMALL) * BOLD);
+    let left = names.chain(heads.iter().map(|(name, _)| width(name, CAPTION) * BOLD)).fold(0.0, f64::max) + size::GAP_XL;
+    let (right, bottom) = (left + CHART, y + size::GAP_LG);
+    let x = |t: f64| left + (t - first) * scale;
+    let (step, format) = STEPS.into_iter().find(|s| s.0 * scale >= TICK).unwrap_or(STEPS[5]);
+    let mut tick = first;
+    while tick < last {
+        canvas.shape(Line::new((x(tick), TOP), (x(tick), bottom)), None, Some(Pen::border(Tone::Grid)));
+        let text = if origin.is_some() { date(tick, format) } else { format!("{:.0}", tick - first) };
+        if right - x(tick) >= width(&text, SMALL) * BOLD + size::GAP_MD * 2.0 {
+            canvas.label(Label::new(Point::new(x(tick) + size::GAP_MD, SCALE), text, SMALL, DIAGRAM_MUTED).medium().start(0.0));
+        }
+        tick += step;
+    }
+    canvas.shape(Line::new((right, TOP), (right, bottom)), None, Some(Pen::border(Tone::Grid)));
+    for (k, (name, at)) in heads.iter().enumerate() {
+        canvas.label(Label::new(Point::new(0.0, *at), name.as_str(), CAPTION, tint(hue(k))).bold().start(0.0));
+    }
+    let now = f64::from(Local::now().date_naive().num_days_from_ce());
+    let mut solid = Vec::new();
+    for ((t, &(start, long)), &(mid, tint)) in tasks.iter().zip(&spans).zip(&rows) {
+        let x0 = x(start);
+        if milestone(t.status) {
+            let reach = MARK * SQRT_2 * 2.0;
+            solid.push(Rect::from_center_size((x0, mid), (reach, reach)));
+            let mut mark = RoundedRect::new(-MARK, -MARK, MARK, MARK, size::RADIUS_MD).to_path(0.1);
+            mark.apply_affine(Affine::translate((x0, mid)) * Affine::rotate(FRAC_PI_4));
+            canvas.shape(mark, Some(Tone::Role(tint, Look::Flat)), None);
+            canvas.label(Label::new(Point::new(x0 + MARK * SQRT_2 + size::GAP_MD, mid), t.label.as_str(), BODY, TEXT).bold().start(0.0).backed());
+            continue;
+        }
+        let bar = Rect::new(x0, mid - BAR / 2.0, x(start + long).max(x0 + BAR), mid + BAR / 2.0);
+        solid.push(bar);
+        let (look, pen) = match t.status {
+            Some(GanttStatus::Active) => (Look::Head, Some(Pen::new(Tone::Editor, RING))),
+            _ => (Look::Solid, None),
+        };
+        canvas.shape(RoundedRect::from_rect(bar, BAR / 2.0), Some(Tone::Role(tint, look)), pen);
+        let done = match t.status {
+            Some(GanttStatus::Done) => Some(1.0),
+            _ => origin.map(|_| ((now - start) / long).clamp(0.0, 1.0)),
+        };
+        let share = done.map(|d| t_with("diagram.percent", &[("n", &format!("{:.0}", d * 100.0))]));
+        if let Some(share) = share.filter(|s| bar.width() >= width(s, CAPTION) * BOLD + INSET * 2.0) {
+            canvas.label(Label::new(Point::new(bar.x0 + INSET, mid), share, CAPTION, ON_ACCENT).bold().start(0.0));
+        }
+        let at = if compact { bar.x1 + size::GAP_LG } else { 0.0 };
+        canvas.label(Label::new(Point::new(at, mid), t.label.as_str(), SMALL, TEXT).medium().start(0.0).backed());
+    }
+    if origin.is_some() && (first..=last).contains(&now) {
+        let (at, text) = (x(now), t("history.today"));
+        let pen = Pen::new(Tone::Role(Hue::Accent, Look::Flat), RING).dashed();
+        let mut cuts: Vec<(f64, f64)> = solid.iter().map(|r| r.inflate(size::GAP_SM, size::GAP_SM)).filter(|r| (r.x0..=r.x1).contains(&at)).map(|r| (r.y0, r.y1)).collect();
+        cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut from = TOP;
+        for (y0, y1) in cuts.into_iter().chain([(bottom, bottom)]) {
+            if y0 > from {
+                canvas.shape(Line::new((at, from), (at, y0.min(bottom))), None, Some(pen));
+            }
+            from = from.max(y1);
+        }
+        let pill = Rect::from_center_size((at, bottom + size::GAP_XS + PILL / 2.0), (width(&text, CAPTION) * BOLD + size::GAP_2XL, PILL));
+        canvas.shape(RoundedRect::from_rect(pill, PILL / 2.0), Some(Tone::Role(Hue::Accent, Look::Flat)), None);
+        canvas.label(Label::new(pill.center(), text, CAPTION, ON_ACCENT).bold());
+    }
+    canvas.title(graph.gantt_title.as_deref(), Vec::new());
 }

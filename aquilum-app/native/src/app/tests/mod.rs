@@ -24,6 +24,7 @@ mod support;
 mod tab_list;
 mod templates;
 mod text_files;
+mod tree_files;
 mod tree_filter;
 mod tree_focus;
 mod tree_pins;

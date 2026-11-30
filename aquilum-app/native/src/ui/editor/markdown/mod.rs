@@ -14,7 +14,7 @@ mod tests;
 pub use blocks::{Block, Callout, Frame, Item, State};
 #[cfg(test)]
 pub use blocks::classify;
-pub use brushes::{ACCENT, DANGER, IDEA, INFO, LINK, MUTED, ON_ACCENT, SECONDARY, SUCCESS, SYNTAX, TEXT, WARNING, palette, tone};
+pub use brushes::{ACCENT, DANGER, DIAGRAM_MUTED, IDEA, INFO, LINK, MUTED, ON_ACCENT, SECONDARY, SUCCESS, SYNTAX, TEXT, WARNING, hue_ink, palette, tone};
 pub use decor::{Boxed, Decor, Link};
 pub use inline::bare_urls;
 #[cfg(test)]

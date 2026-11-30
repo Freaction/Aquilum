@@ -130,6 +130,10 @@ impl FileTree {
         self.show_row(root, index);
     }
 
+    pub fn selection(&self) -> Vec<PathBuf> {
+        self.model.selection()
+    }
+
     pub fn clear_selection(&mut self, root: &mut RenderRoot) {
         self.model.clear_selection();
         self.refresh(root);

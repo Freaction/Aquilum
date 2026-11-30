@@ -72,7 +72,7 @@ pub fn version_name_property() -> Value {
 
 pub fn open_after_write(core: &Core, vault: &Vault, note: &Path, arguments: &Value) {
     if vault.visible && flag(arguments, "open", true) && !core.active_note.is(note) {
-        super::bridge::open_note_after_write(core, note);
+        super::bridge::open_note_after_write(core, note, false);
     }
 }
 

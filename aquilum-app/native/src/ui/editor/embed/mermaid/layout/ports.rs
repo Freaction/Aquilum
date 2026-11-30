@@ -22,18 +22,17 @@ pub(super) struct Tip<'a> {
 
 pub(super) fn plan(links: &[Option<[Tip<'_>; 2]>]) -> Vec<Option<[Port; 2]>> {
     let marked: HashSet<(&str, Side)> = links.iter().flatten().flatten().filter(|t| t.marked).map(|t| (t.id, t.side)).collect();
-    let mut slots: HashMap<(&str, Side, Option<&str>), Vec<(f64, usize, usize)>> = HashMap::new();
+    let mut slots: HashMap<(&str, Side), Vec<(f64, usize, usize)>> = HashMap::new();
     for (i, tips) in links.iter().enumerate() {
         let Some(pair) = tips else { continue };
         for (end, tip) in pair.iter().enumerate() {
             let along = if matches!(tip.side, Side::Top | Side::Bottom) { tip.toward.x } else { tip.toward.y };
-            let other = (!marked.contains(&(tip.id, tip.side))).then_some(pair[1 - end].id);
-            slots.entry((tip.id, tip.side, other)).or_default().push((along, i, end));
+            slots.entry((tip.id, tip.side)).or_default().push((along, i, end));
         }
     }
     let mut ports = vec![[None; 2]; links.len()];
-    for ((_, side, other), mut list) in slots {
-        let rail = if other.is_some() { RAIL } else { MARKED };
+    for ((id, side), mut list) in slots {
+        let rail = if marked.contains(&(id, side)) { MARKED } else { RAIL };
         list.sort_by(|x, y| x.0.total_cmp(&y.0));
         let middle = (list.len() as f64 - 1.0) / 2.0;
         for (k, &(_, i, end)) in list.iter().enumerate() {

@@ -110,3 +110,18 @@ fn installed_families_are_sorted_unique_and_skip_the_bundled_ones() {
     assert!(names.windows(2).all(|pair| pair[0].to_lowercase() <= pair[1].to_lowercase()));
     assert!(names.iter().all(|name| !known.contains(&name.as_str()) && !name.starts_with(['.', '@'])));
 }
+
+#[test]
+fn text_on_a_light_custom_accent_stays_readable_and_the_default_keeps_white() {
+    use super::colors::{contrast, themed};
+    for hex in ["#FFE066", "#F2F2F2", "#7CFC00", "#00E5FF", "#1471EB", "#B00020"] {
+        let rgb = parse_hex(hex).unwrap();
+        for dark in [false, true] {
+            let theme = themed(dark, rgb);
+            assert!(contrast(theme.text_on_accent, theme.bg_accent) >= 4.5, "{hex} (тёмная: {dark}): {:.2}", contrast(theme.text_on_accent, theme.bg_accent));
+            assert!(contrast(theme.icon_on_accent, theme.bg_accent) >= 3.0, "значки на {hex} (тёмная: {dark})");
+        }
+    }
+    let default = themed(false, DEFAULT_PRIMARY);
+    assert_eq!(default.text_on_accent, tokens::LIGHT.text_on_accent);
+}

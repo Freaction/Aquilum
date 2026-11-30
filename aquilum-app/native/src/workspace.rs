@@ -42,7 +42,7 @@ impl Workspace {
 
         let root = match vault {
             Some(vault) => Some(aquilum_core::search::paths::canonical_path(vault)),
-            None => core.ui_state.list_workspaces().ok().and_then(|known| known.into_iter().next()).map(|w| PathBuf::from(w.path)),
+            None => core.ui_state.list_workspaces().ok().and_then(|known| known.into_iter().map(|w| PathBuf::from(w.path)).find(|path| crate::system::readable(path))),
         };
         if let Some(root) = &root {
             if let Err(e) = core.ui_state.resolve_workspace(&root.to_string_lossy(), crate::dates::now_ms()) {

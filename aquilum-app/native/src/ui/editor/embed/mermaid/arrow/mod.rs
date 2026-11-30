@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use masonry::kurbo::{ParamCurve, Point, Rect};
 use mermaid_rs_renderer::EdgeStyle;
 
+use super::super::panel::Tone as Hue;
 use super::super::tone::Tone;
 use super::canvas::{Canvas, chip_rect};
 use super::scene::Wire;
@@ -22,10 +23,10 @@ pub(super) use marks::{marked, marks};
 const SAMPLES: usize = 20;
 const CLEAR: f64 = 4.0;
 
-pub(super) fn message(style: EdgeStyle, points: Vec<Point>, canvas: &mut Canvas) {
+pub(super) fn message(style: EdgeStyle, points: Vec<Point>, (from, to): (Hue, Hue), canvas: &mut Canvas) {
     let ends = [End::None, End::Arrow];
     if let Some(arrow) = Arrow::along(points, ends.map(End::inset)) {
-        arrow.draw(head::pen(style, Tone::Edge), ends, canvas);
+        arrow.draw(head::pen(style, Tone::Ink(from)).towards(Some(to)), ends, canvas);
     }
 }
 
@@ -77,16 +78,17 @@ pub(super) fn lines(wires: &[Wire], nodes: &HashMap<&str, Node>, vertical: bool)
         .collect()
 }
 
-pub(super) fn edges(wires: &[Wire], nodes: &HashMap<&str, Node>, vertical: bool, tone: impl Fn(&Wire) -> Tone, canvas: &mut Canvas) {
+pub(super) fn edges(wires: &[Wire], nodes: &HashMap<&str, Node>, vertical: bool, tone: impl Fn(&Wire) -> (Tone, Option<Hue>), canvas: &mut Canvas) {
     for (wire, arrow) in wires.iter().zip(lines(wires, nodes, vertical)) {
         let Some(arrow) = arrow else { continue };
         let ends = End::pair(&wire.edge);
-        arrow.draw(head::pen(wire.edge.style, tone(wire)), ends, canvas);
+        let (tone, to) = tone(wire);
+        arrow.draw(head::pen(wire.edge.style, tone).towards(to), ends, canvas);
         if let (Some(text), Some(spot)) = (&wire.label, chip(wire, &arrow)) {
-            canvas.chip(spot.center(), text);
+            canvas.chip(spot.center(), text, if let Tone::Ink(h) = tone { h } else { Hue::Surface });
         }
         for label in marks(wire, &arrow, nodes) {
-            canvas.label(label);
+            canvas.label(label.backed());
         }
     }
 }

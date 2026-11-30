@@ -5,6 +5,7 @@ use super::table::BINDINGS;
 use super::{Command, Scope, command};
 
 const WIDGETS: &[&[Scope]] = &[
+    &[Scope::Files],
     &[Scope::Text, Scope::Editor, Scope::Navigation, Scope::Caret],
     &[Scope::Text, Scope::Navigation, Scope::Table, Scope::Caret],
     &[Scope::Image],

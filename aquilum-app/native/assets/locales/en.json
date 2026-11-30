@@ -495,6 +495,7 @@
     },
     "shortcuts": {
       "global": "Global",
+      "fileTree": "File tree",
       "newNote": "New note",
       "newTab": "New tab",
       "closeTab": "Close tab",
@@ -509,6 +510,7 @@
       "focusMode": "Focus mode",
       "wideMode": "Full-width note",
       "dictate": "Dictation",
+      "deleteFiles": "Delete the files selected in the tree",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "zoomReset": "Reset zoom",
@@ -625,7 +627,10 @@
     "notesTitle": "Delete the notes?",
     "noteTitle": "Delete the note?",
     "folderTitle": "Delete the folder?",
+    "fileTitle": "Delete the file?",
+    "filesTitle": "Delete the files?",
     "manyDescription": "The selected notes ({{count}}) will move to the knowledge base trash.",
+    "filesDescription": "The selected files ({{count}}) will move to the knowledge base trash.",
     "noteDescription": "“{{name}}” will move to the knowledge base trash.",
     "folderDescription": "“{{name}}” will move to the knowledge base trash with everything inside.",
     "deleteMany": "Delete {{count}}",
@@ -780,6 +785,7 @@
     "nameTaken": "a folder with this name already exists",
     "createFailed": "Could not create the base: {{reason}}",
     "openFailed": "Could not open “{{path}}”. The folder may have been renamed, deleted, or left on a disconnected drive.",
+    "noAccess": "No access to “{{path}}”. Tap “Open folder” and allow Aquilum to access all files.",
     "listFailed": "Could not read the list of knowledge bases: {{reason}}",
     "cloud": "In the cloud",
     "cloudLoading": "Loading…",
@@ -796,6 +802,9 @@
     "critical": "critical",
     "option": "or",
     "break": "break",
-    "other": "other"
+    "other": "other",
+    "thousands": "{{n}}K",
+    "millions": "{{n}}M",
+    "percent": "{{n}}%"
   }
 }
