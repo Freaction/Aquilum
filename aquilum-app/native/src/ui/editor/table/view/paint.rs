@@ -67,7 +67,7 @@ impl TableView {
                 plus(painter, band.center(), tm.icon_faint);
             }
         }
-        if let Some(span) = self.bar_span(s) {
+        if let Some(span) = self.bar_span(s).filter(|_| !overlay.print) {
             let mut bar = Scrollbar::new(Axis::Horizontal);
             bar.set_hovered(overlay.bar_active);
             bar.paint(painter, &Span { track: span.track + Vec2::new(x, y), ..span });

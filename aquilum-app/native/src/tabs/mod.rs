@@ -69,7 +69,7 @@ impl Tabs {
         self.tabs.iter_mut().find(|t| t.id == id)
     }
 
-    fn find_path(&self, path: &Path) -> Option<Uuid> {
+    pub fn find_path(&self, path: &Path) -> Option<Uuid> {
         self.tabs.iter().find(|t| t.path.as_deref() == Some(path)).map(|t| t.id)
     }
 
@@ -86,12 +86,17 @@ impl Tabs {
             self.active = id;
             return;
         }
-        let index = self.tabs.iter().position(|t| t.id == self.active);
-        let tab = Tab { id: index.map_or_else(Uuid::new_v4, |i| self.tabs[i].id), path: Some(path), document_id: None, graph: false };
-        self.active = tab.id;
-        match index {
-            Some(i) => self.tabs[i] = tab,
-            None => self.tabs.push(tab),
+        if self.tab_mut(self.active).is_none() {
+            let tab = Tab::empty();
+            self.active = tab.id;
+            self.tabs.push(tab);
+        }
+        self.replace(self.active, path);
+    }
+
+    pub fn replace(&mut self, id: Uuid, path: PathBuf) {
+        if let Some(tab) = self.tab_mut(id) {
+            *tab = Tab { id, path: Some(path), document_id: None, graph: false };
         }
     }
 

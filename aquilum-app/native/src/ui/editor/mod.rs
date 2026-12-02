@@ -20,6 +20,8 @@ pub use table::Command as TableCommand;
 pub use embed::media::media_line;
 pub use change::Change;
 pub use widget::{Search, Smart, Status, TextEditor};
+#[cfg(any(target_os = "android", test))]
+pub use widget::is_bare_url;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Edit {

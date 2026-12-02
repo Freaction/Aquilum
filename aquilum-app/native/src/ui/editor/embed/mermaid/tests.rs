@@ -29,7 +29,7 @@ fn blocks() -> Vec<String> {
 }
 
 fn draw(source: &str, available: f64) -> Option<Drawing> {
-    mermaid(source, available, &mut |_| Layout::default())
+    mermaid(source, available, false, &mut |_| Layout::default())
 }
 
 fn chain() -> String {
@@ -104,7 +104,7 @@ fn layouts_are_cached_by_source_text() {
 fn label_plates_keep_their_lines_whatever_the_letter_case() {
     let mut wraps = Vec::new();
     let source = "flowchart TD\n    A -->|да| B\n    A -->|ДА| C\n    A -->|Подпись ПРОПИСНЫМИ| D";
-    mermaid(source, 700.0, &mut |spec| {
+    mermaid(source, 700.0, false, &mut |spec| {
         if !["A", "B", "C", "D"].contains(&spec.text) {
             wraps.push(spec.wrap);
         }
@@ -131,4 +131,13 @@ fn slash_command_templates_parse_into_their_diagrams_and_draw() {
         assert!(parts >= 2, "{:?} разобрана не полностью: {body}", graph.kind);
         assert!(draw(body, 600.0).is_some(), "не нарисована: {body}");
     }
+}
+
+#[test]
+fn a_wide_diagram_scrolls_on_screen_but_fits_the_page_when_printed() {
+    let source = chain();
+    let screen = draw(&source, 300.0).expect("цепочка нарисована");
+    assert!(screen.max_scroll() > 0.0, "на экране широкая цепочка не ужимается мельче MIN_SCALE и прокручивается");
+    let paper = mermaid(&source, 300.0, true, &mut |_| Layout::default()).expect("цепочка нарисована");
+    assert_eq!(paper.max_scroll(), 0.0, "в печати диаграмма шире страницы и обрезается справа");
 }

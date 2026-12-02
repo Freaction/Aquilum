@@ -66,6 +66,12 @@ impl Harness {
         opened
     }
 
+    pub(super) fn quick_note(&mut self, dictate: bool) -> Option<std::path::PathBuf> {
+        self.app.quick_note(&mut self.root, dictate);
+        self.parked();
+        self.app.note.as_ref().map(|note| note.path.clone())
+    }
+
     pub(super) fn anim(&mut self, elapsed: std::time::Duration) {
         self.root.handle_window_event(masonry::core::WindowEvent::AnimFrame(elapsed));
     }

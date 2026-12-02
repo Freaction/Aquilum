@@ -119,6 +119,35 @@ fn the_microphone_does_not_repeat_what_the_speakers_play() {
     assert!(mine.to_lowercase().contains("лукоморья"), "{mine}");
 }
 
+#[test]
+#[ignore = "plays AQUILUM_SPEECH_WAV in real time through the accurate tier at AQUILUM_SPEECH_ROOT; AQUILUM_SPEECH_THREADS overrides the thread count"]
+fn drafts_keep_flowing_while_a_phrase_is_finished() {
+    use std::time::{Duration, Instant};
+    let speech = samples(&std::fs::read(std::env::var("AQUILUM_SPEECH_WAV").unwrap()).unwrap());
+    let threads = std::env::var("AQUILUM_SPEECH_THREADS").ok().and_then(|value| value.parse().ok()).unwrap_or(crate::threads::count(crate::threads::Work::Burst));
+    let mut session = Session::open(std::path::Path::new(&std::env::var("AQUILUM_SPEECH_ROOT").unwrap()), threads, false).unwrap();
+    session.start(&[vec![16_000]]).unwrap();
+    let (start, mut out, mut longest) = (Instant::now(), Vec::new(), Duration::ZERO);
+    let show = |out: &mut Vec<(usize, Update)>| for (_, update) in out.drain(..) {
+        if let Update::Final(text) = update { eprintln!("{:>6.2} с  {text}", start.elapsed().as_secs_f32()); }
+    };
+    let mut played = 0;
+    while played < speech.len() {
+        std::thread::sleep(Duration::from_millis(50));
+        let due = ((start.elapsed().as_secs_f64() * 16_000.0) as usize).min(speech.len());
+        session.push(0, 0, &speech[played..due]);
+        played = due;
+        let pulled = Instant::now();
+        session.pull(start.elapsed(), &mut out);
+        longest = longest.max(pulled.elapsed());
+        show(&mut out);
+    }
+    session.finish(&mut out);
+    show(&mut out);
+    eprintln!("потоков {threads}, дольше всего черновик стоял {} мс", longest.as_millis());
+    assert!(longest < Duration::from_millis(100));
+}
+
 fn paced(session: &mut Session, channels: &[&[f32]], step: usize) -> Vec<(usize, Update)> {
     let mut out = Vec::new();
     let longest = channels.iter().map(|samples| samples.len()).max().unwrap_or(0);

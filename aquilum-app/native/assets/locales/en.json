@@ -673,6 +673,15 @@
     "download": "Download update",
     "install": "Update"
   },
+  "pdfExport": {
+    "saving": "Saving the PDF",
+    "failed": "The PDF was not saved",
+    "retry": "Try again"
+  },
+  "share": {
+    "saving": "Saving what you shared",
+    "copying": "Copying files to the vault"
+  },
   "reader": {
     "pdf": {"previousPage": "Previous page", "nextPage": "Next page", "zoomOut": "Zoom out", "zoomIn": "Zoom in", "fitWidth": "Fit width", "fitPage": "Fit page", "error": "Could not open PDF"},
     "openFailed": "Could not open the book",

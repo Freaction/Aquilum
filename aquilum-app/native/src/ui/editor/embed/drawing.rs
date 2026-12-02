@@ -46,11 +46,13 @@ pub struct Drawing {
     pub(super) view: f64,
     pub(super) width: f64,
     pub(super) glow: bool,
+    pub(super) rows: Vec<(f64, usize)>,
+    pub(super) zoom: f64,
 }
 
 impl Drawing {
     pub(super) fn new(height: f64, items: Vec<Item>) -> Self {
-        Drawing { height, items, hits: Vec::new(), view: 0.0, width: 0.0, glow: false }
+        Drawing { height, items, hits: Vec::new(), view: 0.0, width: 0.0, glow: false, rows: Vec::new(), zoom: 1.0 }
     }
 
     pub(super) fn card(width: f64, height: f64, items: Vec<Item>) -> Self {
@@ -68,6 +70,12 @@ impl Drawing {
     pub fn scrollbar(&self, x: f64, y: f64, offset: f64) -> Option<Span> {
         let track = Rect::new(x, y + self.height - size::SCROLLBAR_WIDTH, x + self.view, y + self.height);
         (self.max_scroll() > 0.0).then(|| Span { track, viewport: self.view, content: self.width, offset: self.scrolled(offset) })
+    }
+
+    /// Ряд под высотой `y` от верха рисунка: строка исходника от начала вставки и верх ряда.
+    /// У рисунка без рядов (таблица, диаграмма) это первая строка и верх рисунка.
+    pub fn row_at(&self, y: f64) -> (usize, f64) {
+        self.rows.iter().rev().find(|(top, _)| *top <= y).map_or((0, 0.0), |&(top, line)| (line, top))
     }
 
     pub fn action_at(&self, p: Point) -> Option<&Action> {
@@ -97,21 +105,22 @@ impl Drawing {
         }
         let rect = Rect::new(x, y, x + self.view, y + self.height);
         let frame = rect.to_rounded_rect(if self.glow { size::RADIUS_3XL } else { panel::RADIUS });
-        if self.glow && theme::is_dark() {
+        let inner = if self.glow && theme::is_dark() {
             let tm = theme::current();
             let [glow, edge] = [tm.diagram_glow, tm.diagram_bg].map(|c| tm.editor_bg.lerp_rect(c.with_alpha(1.0), c.components[3]));
             let oval = Affine::translate(rect.center().to_vec2()) * Affine::scale_non_uniform(rect.width() / 2.0 * GLOW, rect.height() / 2.0 * GLOW);
             let stops = [0.0, 0.25, 0.5, 0.75, 1.0].map(|t: f32| (t, glow.lerp_rect(edge, t * t * (3.0 - 2.0 * t))));
             let glow = Brush::from(Gradient::new_radial((0.0, 0.0), 1.0).with_stops(stops));
             painter.fill(frame, &glow).brush_transform(Some(oval)).draw();
+            panel::outline(painter, frame, panel::Tone::Surface)
         } else {
-            painter.fill(frame, panel::Tone::Surface.fill()).draw();
-        }
-        painter.with_fill_clip(frame, |painter| self.draw(painter, x - self.scrolled(scroll), y, palette, hover, search));
+            panel::backdrop(painter, frame, panel::Tone::Surface)
+        };
+        painter.with_fill_clip(inner, |painter| self.draw(painter, x - self.scrolled(scroll), y, palette, hover, search));
     }
 
     fn draw<S: PaintSink + ?Sized>(&self, painter: &mut Painter<'_, S>, x: f64, y: f64, palette: &[Brush], hover: Option<usize>, search: Option<&crate::ui::editor::Search>) {
-        let at = Affine::translate((x, y));
+        let at = Affine::translate((x, y)) * Affine::scale(self.zoom);
         let hover = hover.and_then(|i| self.hits.get(i)).map(|(r, ..)| *r);
         let mut seen = 0;
         for item in &self.items {
@@ -119,7 +128,7 @@ impl Drawing {
                 let shown = layout.lines().last().map_or(0, |l| l.text_range().end);
                 for found in search.ranges(text, &mut seen).into_iter().filter(|r| r.end <= shown) {
                     for (b, _) in markdown::range_rects(layout, found.start, found.end) {
-                        painter.fill(Rect::new(x + p.x + b.x0, y + p.y + b.y0, x + p.x + b.x1, y + p.y + b.y1), theme::current().search_match_bg).draw();
+                        painter.fill(at.transform_rect_bbox(Rect::new(p.x + b.x0, p.y + b.y0, p.x + b.x1, p.y + b.y1)), theme::current().search_match_bg).draw();
                     }
                 }
             }

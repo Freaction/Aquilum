@@ -6,7 +6,9 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,6 +22,7 @@ import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.SystemBarStyle;
 import androidx.core.content.FileProvider;
+import androidx.core.content.IntentCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -32,6 +35,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 
 public class MainActivity extends DocumentActivity {
     private static final int SAFE_AREA = WindowInsetsCompat.Type.systemBars()
@@ -43,8 +49,16 @@ public class MainActivity extends DocumentActivity {
     private ImeView ime;
 
     private static final int MICROPHONE = 1;
+    private static final String NOTE = "com.dmitriy.aquilum.NOTE";
+    private static final String DICTATE = "com.dmitriy.aquilum.DICTATE";
 
     private static native void onLink(String link);
+
+    private static native void onQuickNote(boolean dictate);
+
+    private static native void onShare(String title, String text, String files);
+
+    private static native void onSharing();
 
     private static native void onMicrophone(boolean granted);
 
@@ -84,10 +98,10 @@ public class MainActivity extends DocumentActivity {
                 onKeyUp(KeyEvent.KEYCODE_BACK, new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0));
             }
         });
-        deliver(getIntent());
         new File(updateFile()).delete();
         ime = new ImeView(this);
         addContentView(ime, new ViewGroup.LayoutParams(1, 1));
+        deliver(getIntent());
     }
 
     public void imeStart(boolean multiline, int session) {
@@ -112,11 +126,42 @@ public class MainActivity extends DocumentActivity {
         deliver(intent);
     }
 
-    private static void deliver(Intent intent) {
+    private void deliver(Intent intent) {
         Uri link = intent.getData();
-        if (Intent.ACTION_VIEW.equals(intent.getAction()) && link != null) {
+        String action = intent.getAction();
+        if (Intent.ACTION_VIEW.equals(action) && link != null) {
             onLink(link.toString());
+        } else if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            return;
+        } else if (Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            share(intent);
+        } else if (NOTE.equals(action)) {
+            ime.showOnFocus();
+            onQuickNote(false);
+        } else if (DICTATE.equals(action)) {
+            onQuickNote(true);
         }
+    }
+
+    /** «Поделиться» из другого приложения: файлы копируются в кэш в фоне (видео бывает большим), заметку делает Rust. */
+    private void share(Intent intent) {
+        String title = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        onSharing();
+        List<Uri> uris = Intent.ACTION_SEND.equals(intent.getAction())
+                ? Collections.singletonList(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri.class))
+                : IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri.class);
+        new Thread(() -> {
+            StringBuilder files = new StringBuilder();
+            for (Uri uri : uris == null ? Collections.<Uri>emptyList() : uris) {
+                try {
+                    String path = uri == null ? null : cache(uri, "shared", documentName(uri.toString()));
+                    if (path != null) files.append(path).append('\n');
+                } catch (RuntimeException ignored) {
+                }
+            }
+            onShare(title, text == null ? "" : text.toString(), files.toString());
+        }).start();
     }
 
     public void leave() {
@@ -209,9 +254,13 @@ public class MainActivity extends DocumentActivity {
     String cacheImage(Uri uri, String mime) {
         if (mime != null && !mime.startsWith("image/")) return null;
         String extension = mime == null ? null : MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
-        File dir = new File(getCacheDir(), "pasted");
+        return cache(uri, "pasted", extension == null ? "image" : "image." + extension);
+    }
+
+    private String cache(Uri uri, String folder, String name) {
+        File dir = new File(getCacheDir(), folder);
         dir.mkdirs();
-        File out = new File(dir, extension == null ? "image" : "image." + extension);
+        File out = new File(dir, name == null ? "file" : new File(name).getName());
         try (InputStream in = getContentResolver().openInputStream(uri); OutputStream dest = new FileOutputStream(out)) {
             if (in == null) return null;
             byte[] buf = new byte[8192];
@@ -230,17 +279,42 @@ public class MainActivity extends DocumentActivity {
     }
 
     public void installApk(String path) {
-        Uri apk = FileProvider.getUriForFile(this, getPackageName() + ".updates", new File(path));
-        Intent intent = new Intent(Intent.ACTION_VIEW)
-                .setDataAndType(apk, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        runOnUiThread(() -> startActivity(intent));
+        runOnUiThread(() -> startActivity(viewFile(path)));
     }
 
+    /** Ссылка — в браузере, файл из базы (видео, PDF) — в приложении, которое умеет его показать. */
     public void openUri(String uri) {
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(uri)));
-        } catch (ActivityNotFoundException ignored) {
+            startActivity(uri.startsWith("/") ? viewFile(uri) : new Intent(Intent.ACTION_VIEW, Uri.parse(uri)));
+        } catch (ActivityNotFoundException | IllegalArgumentException ignored) {
+        }
+    }
+
+    private Intent viewFile(String path) {
+        String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(path.substring(path.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
+        Uri file = FileProvider.getUriForFile(this, getPackageName() + ".updates", new File(path));
+        return new Intent(Intent.ACTION_VIEW).setDataAndType(file, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    }
+
+    /** Первый кадр видео для заметки — JPEG во временном файле кэша, его удаляет Rust. */
+    public String videoPoster(String path) {
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(path);
+            Bitmap frame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (frame == null) return null;
+            File out = File.createTempFile("poster", ".jpg", getCacheDir());
+            try (OutputStream dest = new FileOutputStream(out)) {
+                frame.compress(Bitmap.CompressFormat.JPEG, 90, dest);
+            }
+            return out.getAbsolutePath();
+        } catch (IOException | RuntimeException e) {
+            return null;
+        } finally {
+            try {
+                retriever.release();
+            } catch (IOException ignored) {
+            }
         }
     }
 }

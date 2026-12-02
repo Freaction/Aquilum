@@ -18,6 +18,8 @@ use crate::ui::editor::resolve::Resolver;
 use crate::ui::editor::{Smart, TextEditor};
 use crate::ui::tokens::size;
 use crate::ui::{style, theme};
+use crate::i18n::t;
+use super::super::confirm::Confirmed;
 
 const LOADING: Duration = Duration::from_secs(15);
 
@@ -42,15 +44,25 @@ impl App {
         self.pick(move || crate::native_dialog::save_file("PDF", &["pdf"], &name).map(|dest| Picked::Pdf(note, dest)));
     }
 
-    pub(in crate::app) fn write_pdf(&mut self, dest: Destination) {
+    /// Экспорт идёт в фоне под заставкой ожидания (та же, что у загрузки обновления); итог — `pdf_written`.
+    pub(in crate::app) fn write_pdf(&mut self, root: &mut RenderRoot, dest: Destination) {
         let Some(note) = self.note.as_ref().map(|n| n.path.clone()) else { return };
         let (body, smart) = (self.body(), Smart::from_config(&self.workspace.core.settings.get_config()));
         let embeds = self.tree.root().map(|root| loading(&self.workspace.core, root, note.clone(), &self.workspace.data_dir));
-        self.own(jobs::detach("экспорт PDF", move || {
-            if let Err(error) = render(&stem(&note), body, smart, embeds).and_then(|pdf| dest.write(&pdf)) {
-                report!("{dest} не экспортирован в PDF: {error}");
-            }
+        super::super::update::splash(root, &mut self.update.exporting, Some((t("pdfExport.saving"), dest.to_string(), None)));
+        self.own(jobs::deliver("экспорт PDF", self.picked_tx.clone(), &self.workspace.wake, move || {
+            let written = render(&stem(&note), body, smart, embeds).and_then(|pdf| dest.write(&pdf));
+            Some(Picked::Exported(written.map_err(|error| format!("{dest}: {error}"))))
         }));
+    }
+
+    /// Заставка уходит; если PDF не записан — окно с ошибкой и повтором, а не только строка в журнале (issue #75).
+    pub(in crate::app) fn pdf_written(&mut self, root: &mut RenderRoot, written: Result<(), String>) {
+        super::super::update::splash(root, &mut self.update.exporting, None);
+        if let Err(error) = written {
+            report!("не экспортирован в PDF: {error}");
+            self.ask(root, Confirmed::ExportPdf, &t("pdfExport.failed"), &error, &t("common.close"), &t("pdfExport.retry"));
+        }
     }
 }
 

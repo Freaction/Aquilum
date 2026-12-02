@@ -4,6 +4,9 @@ use crate::ui::scroll::bar::{Scrollbar, Span};
 
 impl TextEditor {
     pub(super) fn block_span(&self, start: usize) -> Option<Span> {
+        if self.doc.print {
+            return None;
+        }
         let i = self.doc.at_offset(start);
         let p = self.doc.paragraph(i);
         match (p.fold, p.embed.map(|embed| &embed.view)) {

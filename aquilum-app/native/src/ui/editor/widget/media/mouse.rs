@@ -56,7 +56,7 @@ impl TextEditor {
                         self.videos.add(path);
                         ctx.request_anim_frame();
                     } else {
-                        self.request(Request::Open { target: path.to_string_lossy().into_owned(), wiki: false, new_tab: false });
+                        crate::system::open(&path.to_string_lossy());
                     }
                 }
             }

@@ -46,6 +46,11 @@ impl Spoken {
     pub(super) fn active(&self) -> bool {
         self.phase != Phase::Off
     }
+
+    #[cfg(any(target_os = "android", test))]
+    pub(super) fn target(&self) -> Option<PathBuf> {
+        self.target.clone()
+    }
 }
 
 impl App {

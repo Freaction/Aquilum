@@ -10,11 +10,17 @@ const COPY: i32 = 16_908_321;
 const PASTE: i32 = 16_908_322;
 const PASTE_PLAIN: i32 = 16_908_337;
 
+/// Присланное через «Поделиться»: заголовок, текст, файлы, скопированные в кэш.
+pub type Shared = (Option<String>, String, Vec<std::path::PathBuf>);
+
 #[derive(Default)]
 struct Bridge {
     session: Session,
     commands: Vec<Command>,
     images: Vec<std::path::PathBuf>,
+    shares: Vec<Shared>,
+    sharing: bool,
+    quick: Vec<bool>,
     wake: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
@@ -67,6 +73,31 @@ pub fn image(path: String) -> bool {
 
 pub fn images() -> Vec<std::path::PathBuf> {
     with(|bridge| std::mem::take(&mut bridge.images))
+}
+
+/// Java начала копировать присланное: можно показывать заставку, пока файлы не готовы.
+pub fn started() {
+    notify(|bridge| bridge.sharing = true);
+}
+
+pub fn sharing() -> bool {
+    with(|bridge| std::mem::take(&mut bridge.sharing))
+}
+
+pub fn share(title: Option<String>, text: String, files: String) {
+    notify(|bridge| bridge.shares.push((title.filter(|t| !t.trim().is_empty()), text, files.lines().map(Into::into).collect())));
+}
+
+pub fn shares() -> Vec<Shared> {
+    with(|bridge| std::mem::take(&mut bridge.shares))
+}
+
+pub fn quick_note(dictate: bool) {
+    notify(|bridge| bridge.quick.push(dictate));
+}
+
+pub fn quick_notes() -> Vec<bool> {
+    with(|bridge| std::mem::take(&mut bridge.quick))
 }
 
 pub fn start(multiline: bool) {

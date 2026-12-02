@@ -95,12 +95,13 @@ impl<'a> Live<'a> {
             if feeds.iter().flatten().any(|capture| capture.device == *id) {
                 continue;
             }
-            let index = feeds.len();
+            let index = feeds.iter().position(Option::is_none).unwrap_or(feeds.len());
             match capture::open(device, source, Feed { lane, index }, self.signals.clone()) {
                 Ok(capture) => {
                     report!("диктовка: {} — слушаю «{}»", source.label(), capture.name);
                     opened.push((index, capture.rate));
-                    feeds.push(Some(capture));
+                    if index == feeds.len() { feeds.push(None); }
+                    feeds[index] = Some(capture);
                 }
                 Err(error) => {
                     if !self.refused.contains(id) {

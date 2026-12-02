@@ -55,6 +55,8 @@ mod pointer;
 #[cfg(target_os = "linux")]
 mod primary;
 pub use paste::Smart;
+#[cfg(any(target_os = "android", test))]
+pub use paste::is_bare_url;
 mod select;
 mod selection_highlight;
 mod state;

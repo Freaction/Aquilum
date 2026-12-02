@@ -64,7 +64,12 @@ impl Document {
 
     pub fn anchor_at(&mut self, y: f64) {
         let i = self.at_y(y + 8.0);
-        self.anchor = self.placed.then_some((self.start(i), self.top(i)));
+        self.hold(self.start(i), self.top(i));
+    }
+
+    /// Следующая вёрстка оставит строку с `offset` на высоте `y`: разница уйдёт в прокрутку.
+    pub fn hold(&mut self, offset: usize, y: f64) {
+        self.anchor = self.placed.then_some((offset, y));
     }
 
     pub(super) fn start(&self, line: usize) -> usize {

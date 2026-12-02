@@ -13,6 +13,7 @@ pub(in crate::app) enum Confirmed {
     Delete(Vec<PathBuf>),
     ResetGraph,
     ManualUpdate(String),
+    ExportPdf,
 }
 
 impl App {
@@ -39,6 +40,7 @@ impl App {
             }
             Confirmed::ResetGraph => self.reset_graph_settings(root),
             Confirmed::ManualUpdate(url) => crate::system::open_url(&url),
+            Confirmed::ExportPdf => self.export_pdf(root),
         }
     }
 

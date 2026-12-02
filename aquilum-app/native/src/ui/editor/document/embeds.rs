@@ -10,7 +10,7 @@ use super::super::embed::{self, Font, MediaView, Spec, View};
 use super::super::embed::media;
 use super::super::highlight::Lang;
 use super::super::resolve::{Fetch, Grid, Media};
-use super::super::markdown::{self, Block, Callout, Frame, Part, Reveal};
+use super::super::markdown::{self, Block, Callout, Frame};
 use super::super::table::{self, TableView};
 use super::{Document, Embed, text};
 
@@ -34,43 +34,6 @@ fn book_header(header: &str) -> (bool, String, String) {
 }
 
 impl Document {
-    pub(super) fn run_end(&self, i: usize) -> Option<(usize, Reveal)> {
-        let count = self.lines.count();
-        let block = |j: usize| &self.blocks.get(j).1;
-        let until = |pred: &dyn Fn(&Block) -> bool| (i..count).find(|j| pred(block(*j)));
-        let resolved = self.resolver.is_some();
-        match block(i) {
-            Block::Table { first: true, .. } => until(&|b| matches!(b, Block::Table { last: true, .. })).map(|e| (e, Part::Table.reveal())),
-            Block::Code { first: true, lang: Some(lang), .. } if lang.previewed() => {
-                let part = if *lang == Lang::Mermaid { Part::Mermaid } else { Part::Math };
-                until(&|b| matches!(b, Block::Code { last: true, .. })).map(|e| (e, part.reveal()))
-            }
-            Block::Code { first: true, lang: Some(Lang::Dataview), .. } if resolved => until(&|b| matches!(b, Block::Code { last: true, .. })).map(|e| (e, Part::Dataview.reveal())),
-            Block::Image if resolved => Some((i, Part::Image.reveal())),
-            Block::Callout { kind: Callout::Book, .. } if resolved => {
-                let book = |j: usize| matches!(block(j), Block::Callout { kind: Callout::Book, .. });
-                let quoted = |j: usize| self.blocks.get(j).0.quote > 0 && !matches!(block(j), Block::Callout { .. });
-                let blank = |j: usize| self.text[self.lines.range(j)].trim_matches(|c: char| c.is_whitespace() || c == '>').is_empty();
-                let mut end = i;
-                let mut next = i + 1;
-                while next < count {
-                    if quoted(next) && !blank(next) || book(next) {
-                        end = next;
-                        next += 1;
-                        continue;
-                    }
-                    let after = (next..count).find(|j| !blank(*j));
-                    match after.filter(|j| book(*j)) {
-                        Some(j) => next = j,
-                        None => break,
-                    }
-                }
-                Some((end, Part::Book.reveal()))
-            }
-            _ => None,
-        }
-    }
-
     pub fn table_at(&self, start: usize) -> Option<(Range<usize>, &TableView)> {
         let i = self.at_offset(start);
         let (end, _) = self.run_end(i)?;
@@ -123,17 +86,17 @@ impl Document {
                 let mut stamps = std::hash::DefaultHasher::new();
                 let rows = (first..=last)
                     .filter_map(|k| match &self.blocks.get(k).1 {
-                        Block::Callout { range, kind: Callout::Book } => Some(&self.line(k)[range.end..]),
+                        Block::Callout { range, kind: Callout::Book } => Some((k - first, &self.line(k)[range.end..])),
                         _ => None,
                     })
-                    .map(|header| {
+                    .map(|(line, header)| {
                         let (wiki, target, title) = book_header(header);
                         let (mut book, stamp) = resolver.book(&target);
                         if let Fetch::Ready(book) = &mut book {
                             book.linked |= wiki;
                         }
                         stamp.hash(&mut stamps);
-                        embed::BookRow { book, target, title }
+                        embed::BookRow { book, target, title, line }
                     })
                     .collect();
                 (Fetched::Books(rows), stamps.finish())
@@ -164,7 +127,7 @@ impl Document {
             Fetched::Books(rows) => View::Drawing(embed::books(&rows, available, &mut |spec| text::spec_layout(fcx, lcx, styles, fonts, spec))),
             Fetched::Preview(lang, body) => {
                 let drawing = match lang {
-                    Lang::Mermaid => embed::mermaid(&body, available, &mut |spec| text::spec_layout(fcx, lcx, styles, fonts, spec)),
+                    Lang::Mermaid => embed::mermaid(&body, available, self.print, &mut |spec| text::spec_layout(fcx, lcx, styles, fonts, spec)),
                     _ => embed::math(&body, f64::from(fonts.size), available),
                 };
                 let Some(drawing) = drawing else {

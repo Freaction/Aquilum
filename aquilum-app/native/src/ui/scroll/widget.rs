@@ -125,10 +125,11 @@ impl<W: Widget> Widget for ScrollArea<W> {
         }
         ctx.run_layout(&mut self.child, child);
         self.content = child.get_coord(axis);
-        let before = self.offset;
-        self.clamp();
-        if self.announce && self.offset != before {
-            ctx.submit_action::<Scrolled>(Scrolled(self.offset));
+        // Смещение обрезается в compose, после сдвигов, которые содержимое запросило в своей раскладке (ScrollBy):
+        // обрезанное здесь по сжавшемуся содержимому, оно потеряло бы точку, от которой считан сдвиг.
+        let clamped = self.offset.clamp(0.0, self.max_offset());
+        if self.announce && clamped != self.offset {
+            ctx.submit_action::<Scrolled>(Scrolled(clamped));
         }
         ctx.set_clip_path(size.to_rect());
         ctx.place_child(&mut self.child, Point::ZERO);

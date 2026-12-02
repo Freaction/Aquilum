@@ -106,10 +106,13 @@ impl Canvas {
         self.bounds = Some(self.bounds.map_or(rect, |b| b.union(rect)));
     }
 
-    pub fn finish(mut self, available: f64, make: &mut dyn FnMut(&Spec) -> Layout<BrushIndex>) -> Option<Drawing> {
+    /// Диаграмма ужимается до колонки, но не мельче `MIN_SCALE` (мельче подписи не читаются), шире — прокручивается вбок.
+    /// На бумаге прокрутки нет: в печати такая диаграмма уменьшается целиком (`Drawing::zoom`), подписи вместе с рамками.
+    pub fn finish(mut self, available: f64, print: bool, make: &mut dyn FnMut(&Spec) -> Layout<BrushIndex>) -> Option<Drawing> {
         self.heading();
         let bounds = self.bounds.filter(|b| b.width() > 0.0 && b.height() > 0.0)?;
-        let scale = (available / bounds.width()).clamp(MIN_SCALE, 1.0);
+        let fit = (available / bounds.width()).min(1.0);
+        let scale = fit.max(MIN_SCALE);
         let width = bounds.width() * scale;
         let left = ((available - width) / 2.0).max(0.0);
         let at = Affine::translate((left, MARGIN)) * Affine::scale(scale) * Affine::translate(-bounds.origin().to_vec2());
@@ -170,10 +173,13 @@ impl Canvas {
             }
             items.push(Item::Text(Point::new(x, anchor.y - h / 2.0), layout, label.text));
         }
-        let mut drawing = Drawing { glow: true, ..Drawing::card(available, bounds.height() * scale + MARGIN * 2.0, items) };
-        drawing.width = drawing.width.max(width);
+        let (area, zoom) = (Rect::new(0.0, 0.0, available.max(width), bounds.height() * scale + MARGIN * 2.0), if print { fit / scale } else { 1.0 });
+        let mut drawing = Drawing { glow: true, zoom, ..Drawing::card(available, area.height() * zoom, items) };
+        if !print {
+            drawing.width = drawing.width.max(area.width());
+        }
         if !holes.elements().is_empty() {
-            let mut clip = Rect::new(0.0, 0.0, drawing.width, drawing.height).inflate(MARGIN, MARGIN).to_path(0.1);
+            let mut clip = area.inflate(MARGIN, MARGIN).to_path(0.1);
             clip.extend(holes);
             let under = drawing.items.drain(..lines).collect();
             drawing.items.insert(0, Item::Masked(clip, under));

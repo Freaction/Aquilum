@@ -272,6 +272,7 @@
   --q-diagram-bg: var(--q-black-alpha-08);
   --q-diagram-plot: var(--q-black-alpha-03);
   --q-panel-bg: var(--q-bg-surface-subtle);
+  --q-panel-border: transparent;
 
   --q-book-callout-cover-bg: var(--q-gray-150);
 
@@ -297,6 +298,7 @@
   --q-diagram-bg: var(--q-black-alpha-30);
   --q-diagram-plot: var(--q-white-alpha-03);
   --q-panel-bg: var(--q-bg-canvas);
+  --q-panel-border: var(--q-block-divider);
   --q-editor-code-bg: var(--q-bg-sunken);
   --q-block-bg: var(--q-white-alpha-03);
   --q-block-border: var(--q-border-subtle);

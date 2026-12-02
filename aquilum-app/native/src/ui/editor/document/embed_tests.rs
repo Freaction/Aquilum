@@ -1,10 +1,12 @@
+use std::ops::Range;
 use std::sync::Arc;
 
-use masonry::parley::{Affinity, Cursor};
+use masonry::core::StyleSet;
+use masonry::parley::{Affinity, Cursor, FontContext, LayoutContext};
 
 use super::super::resolve::{Book, Fetch, Grid, Media, Request, Resolver};
 use super::tests::{laid, markdown};
-use super::Fold;
+use super::{Document, Fold};
 
 struct Files;
 
@@ -71,4 +73,46 @@ fn clicks_in_a_table_cell_place_caret_word_and_cell() {
         };
         assert_eq!(anchor..caret, expected, "щелчков: {count}");
     }
+}
+
+struct Shelf;
+
+impl Resolver for Shelf {
+    fn dataview(&self, _: &str) -> (Fetch<Grid>, u64) {
+        (Fetch::Pending, 0)
+    }
+    fn media(&self, _: &str, _: bool) -> (Fetch<Media>, u64) {
+        (Fetch::Pending, 0)
+    }
+    fn book(&self, target: &str) -> (Fetch<Book>, u64) {
+        (Fetch::Ready(Book { title: target.to_owned(), linked: true, author: "Автор".into(), cover: None, pages: None, file: None, page: None }), 0)
+    }
+    fn request(&self, _: Request) {}
+}
+
+#[test]
+fn a_book_group_opens_whole_wherever_layout_starts() {
+    const BOOKS: usize = 60;
+    let text: String = (0..BOOKS).map(|i| format!("> [!book] [[Книга {i}]]
+")).collect::<String>() + "после";
+    let mut doc = markdown(&text);
+    doc.resolver = Some(Arc::new(Shelf));
+    doc.keep = (0.0, 100_000.0);
+    let (mut fcx, mut lcx, styles) = (FontContext::default(), LayoutContext::new(), StyleSet::new(16.0));
+    let mut folds = |doc: &mut Document, selection: Option<Range<usize>>| {
+        doc.layout(&mut fcx, &mut lcx, &styles, Some(600.0), None, selection);
+        (0..BOOKS).map(|i| doc.paragraph(i).fold).collect::<Vec<_>>()
+    };
+    let closed = folds(&mut doc, None);
+    assert!(closed[0] == Fold::Head && closed[1..].iter().all(|f| *f == Fold::Member), "группа книг не собралась в одну карточку: {closed:?}");
+    let first = Some(0..0);
+    let open = |folds: &[Fold]| folds.iter().all(|f| *f == Fold::None);
+    assert!(open(&folds(&mut doc, first.clone())), "каретка в первой книге раскрыла не всю группу");
+    let middle = doc.paragraph(40).start;
+    doc.keep = (doc.top(40), doc.top(45));
+    folds(&mut doc, first.clone());
+    doc.invalidate(middle);
+    assert!(open(&folds(&mut doc, first.clone())), "раскладка с середины открытой группы снова свернула её хвост в карточку");
+    doc.invalidate(middle);
+    assert_eq!(folds(&mut doc, None), closed, "уход каретки, замеченный с середины группы, не свернул её целиком");
 }

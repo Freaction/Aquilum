@@ -7,6 +7,7 @@ pub enum Work {
     Frame,
     Parallel,
     Background,
+    Burst,
 }
 
 pub fn count(work: Work) -> usize {
@@ -17,6 +18,7 @@ pub fn count(work: Work) -> usize {
         Work::Frame => (cores - 1).min(4),
         Work::Parallel => cores.min(4),
         Work::Background => (cores - 1).clamp(1, 2),
+        Work::Burst => (cores / 2).clamp(1, 4),
     }
 }
 
@@ -69,6 +71,7 @@ mod tests {
         let cores = std::thread::available_parallelism().map_or(1, NonZero::get);
         assert!(count(Work::Parallel) <= cores && count(Work::Parallel) >= 1);
         assert!(count(Work::Background) < cores.max(2) && count(Work::Background) >= 1);
+        assert!(count(Work::Burst) <= cores.div_ceil(2) && (1..=4).contains(&count(Work::Burst)));
         assert!(count(Work::Frame) < cores);
         assert_eq!(count(Work::Frame) == 0, cores <= 2);
     }

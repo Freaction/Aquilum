@@ -23,6 +23,7 @@ mod note_page;
 mod panel;
 #[cfg(feature = "memory-probe")]
 mod probe;
+mod quick;
 mod reader;
 mod root_ui;
 mod search;
@@ -180,6 +181,7 @@ pub struct App {
     update: update::UpdateView,
     dictation: crate::dictation::Dictation,
     spoken: dictation::Spoken,
+    quick: quick::Quick,
     pub open_error: Option<(PathBuf, String)>,
     pub open_error_ids: Option<crate::ui::note::OpenErrorIds>,
     pub save_error_ids: Option<crate::ui::note::SaveErrorIds>,

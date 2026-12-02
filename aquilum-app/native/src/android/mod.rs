@@ -59,6 +59,14 @@ pub fn safe_area() -> PhysicalInsets<u32> {
     PhysicalInsets::new(side(16), side(0), side(48), side(32))
 }
 
+/// Первый кадр видео: Java (`MediaMetadataRetriever`) кладёт его в кэш JPEG-файлом.
+pub fn video_poster(path: &std::path::Path) -> Option<masonry::peniko::ImageBrush> {
+    let frame = java::ask_text(jni::jni_str!("videoPoster"), &path.to_string_lossy())?;
+    let bytes = std::fs::read(&frame);
+    let _ = std::fs::remove_file(&frame);
+    crate::images::decode(&bytes.ok()?)
+}
+
 pub fn leave() {
     java::run(jni::jni_str!("leave"));
 }

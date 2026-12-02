@@ -25,6 +25,7 @@ impl App {
         self.refresh_tabs(root);
         self.request_panel(root);
         self.workspace.core.active_note.set(self.note.as_ref().map(|n| n.path.clone()));
+        self.start_quick(root);
     }
 
     fn show_tab(&mut self, root: &mut RenderRoot) -> bool {
@@ -102,7 +103,10 @@ impl App {
         self.view = None;
         self.restore = None;
         let note = self.note.take();
-        self.keep_dictating(note);
+        let left = note.as_ref().map(|note| note.path.clone());
+        if !self.keep_dictating(note) && let Some(left) = left {
+            self.drop_quick(&left, super::super::quick::blank(self.text.chars()));
+        }
     }
 
     pub(in crate::app) fn show_page(&self, root: &mut RenderRoot, index: usize) {

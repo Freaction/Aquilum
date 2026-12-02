@@ -142,5 +142,17 @@ impl Host {
         for image in images {
             let _ = std::fs::remove_file(image);
         }
+        if crate::android::ime::sharing() {
+            self.app.sharing(root, true);
+        }
+        for (title, text, files) in crate::android::ime::shares() {
+            self.app.receive_shared(root, title, text, files);
+        }
+        for dictate in crate::android::ime::quick_notes() {
+            self.app.quick_note(root, dictate);
+        }
+        if self.app.take_keyboard() {
+            self.ime_tapped();
+        }
     }
 }

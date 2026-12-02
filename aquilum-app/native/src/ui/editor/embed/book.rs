@@ -17,6 +17,7 @@ pub struct Row {
     pub book: Fetch<Book>,
     pub target: String,
     pub title: String,
+    pub line: usize,
 }
 
 fn clipped(text: &str, width: f64, spec: impl Fn(&str) -> Spec<'_>, make: &mut dyn FnMut(&Spec) -> Layout<BrushIndex>) -> Layout<BrushIndex> {
@@ -29,6 +30,14 @@ fn clipped(text: &str, width: f64, spec: impl Fn(&str) -> Spec<'_>, make: &mut d
     if end == 0 { return ellipsis; }
     let shown = format!("{}{ELLIPSIS}", &text[..end]);
     make(&spec(&shown))
+}
+
+fn leading_above(layout: &Layout<BrushIndex>) -> f64 {
+    layout.lines().next().map_or(0.0, |l| f64::from(l.metrics().content_block_min_coord - l.metrics().block_min_coord).max(0.0))
+}
+
+fn leading_below(layout: &Layout<BrushIndex>) -> f64 {
+    layout.lines().last().map_or(0.0, |l| f64::from(l.metrics().block_max_coord - l.metrics().content_block_max_coord).max(0.0))
 }
 
 fn row(items: &mut Vec<Item>, hits: &mut Vec<(Rect, super::Action, Option<f64>)>, entry: &Row, top: f64, available: f64, make: &mut dyn FnMut(&Spec) -> Layout<BrushIndex>) {
@@ -56,13 +65,14 @@ fn row(items: &mut Vec<Item>, hits: &mut Vec<(Rect, super::Action, Option<f64>)>
     let title = clipped(&entry.title, text_w, |s| Spec::plain(s, Font::Editor, title_brush.clone()), make);
     let author_text = if book.author.is_empty() { t("book.author") } else { book.author.clone() };
     let author = clipped(&author_text, text_w, |s| Spec::plain(s, Font::Editor, MUTED), make);
-    let block = f64::from(title.height()) + f64::from(author.height());
+    let leading = leading_below(&title) + leading_above(&author);
+    let th = f64::from(title.height()) - leading + size::SPACE_12;
+    let block = th + f64::from(author.height());
     let ty = top + pad + (COVER_H - block) / 2.0;
     if book.linked {
         let shown = title.lines().next().map_or(0, |l| l.text_range().end);
         hits.extend(super::link_hits(&title, Point::new(text_x, ty), &[(0..shown, entry.target.clone())]));
     }
-    let th = f64::from(title.height());
     items.push(Item::Text(Point::new(text_x, ty), title, entry.title.clone()));
     items.push(Item::Text(Point::new(text_x, ty + th), author, author_text));
     if let Some(button) = button {
@@ -84,14 +94,16 @@ pub fn books(rows: &[Row], available: f64, make: &mut dyn FnMut(&Spec) -> Layout
     let height = row_h * rows.len() as f64;
     let mut items = Vec::new();
     let mut hits = Vec::new();
+    let mut lines = Vec::with_capacity(rows.len());
     for (i, entry) in rows.iter().enumerate() {
         let top = row_h * i as f64;
         if i > 0 {
             items.push(Item::Fill(Rect::new(0.0, top - 0.5, available, top + 0.5).to_rounded_rect(0.0), Tone::Divider));
         }
         row(&mut items, &mut hits, entry, top, available, make);
+        lines.push((top, entry.line));
     }
-    Drawing { hits, ..Drawing::card(available, height, items) }
+    Drawing { hits, rows: lines, ..Drawing::card(available, height, items) }
 }
 
 #[cfg(test)]
@@ -114,5 +126,27 @@ mod tests {
             let layout = clipped(text, 0.1, |s| Spec::plain(s, Font::Editor, TEXT), &mut make);
             assert!(layout.lines().next().is_some(), "missing ellipsis for {text}");
         }
+    }
+
+    #[test]
+    fn author_sits_space_12_under_the_title_instead_of_editor_leading() {
+        let _lock = crate::ui::theme::test_lock();
+        let (mut fcx, mut lcx) = (FontContext::new(), LayoutContext::new());
+        let mut make = |spec: &Spec<'_>| {
+            let style = crate::ui::text::Style::ui(40.0);
+            let font = crate::ui::theme::ui_font_settings();
+            let mut layout = crate::ui::text::builder(&mut fcx, &mut lcx, spec.text, crate::ui::theme::ui_font(&font.family), style).build(spec.text);
+            layout.break_all_lines(None);
+            layout
+        };
+        let book = Book { title: "Название".into(), linked: false, author: "Автор".into(), cover: None, pages: None, file: None, page: None };
+        let rows = [Row { book: Fetch::Ready(book), target: "Название".into(), title: "Название".into(), line: 0 }];
+        let drawing = books(&rows, 600.0, &mut make);
+        let at = |text: &str| drawing.items.iter().find_map(|i| match i { Item::Text(p, l, t) if t == text => Some((p.y, l)), _ => None }).unwrap();
+        let ((title_y, title), (author_y, author)) = (at("Название"), at("Автор"));
+        let title_ink = title_y + f64::from(title.lines().next().unwrap().metrics().content_block_max_coord);
+        let author_ink = author_y + f64::from(author.lines().next().unwrap().metrics().content_block_min_coord);
+        assert!(author_y - title_y < f64::from(title.height()), "author keeps a full editor line below the title");
+        assert!((author_ink - title_ink - size::SPACE_12).abs() < 0.5, "title ink ends at {title_ink}, author ink starts at {author_ink}");
     }
 }

@@ -4,6 +4,7 @@
   --q-duration-normal: 200ms;
   --q-duration-morph: 450ms;
   --q-duration-slower: 500ms;
+  --q-duration-loop: 1200ms;
 
   --q-ease-default: cubic-bezier(0.4, 0, 0.2, 1);
   --q-ease-in: cubic-bezier(0.4, 0, 1, 1);

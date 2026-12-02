@@ -17,6 +17,9 @@ pub(in crate::app) enum Picked {
     NoteImage(PathBuf, PathBuf),
     Book(PathBuf, Option<PathBuf>),
     Pdf(PathBuf, crate::native_dialog::Destination),
+    Exported(Result<(), String>),
+    #[cfg(any(target_os = "android", test))]
+    Shared(Option<String>, String, Vec<PathBuf>),
 }
 
 const BYTES_PER_PAGE: u64 = 1024;
@@ -110,7 +113,10 @@ impl App {
                     self.import_book(root, &file);
                 }
             }
-            Picked::Pdf(note, dest) if current(&note) => self.write_pdf(dest),
+            Picked::Pdf(note, dest) if current(&note) => self.write_pdf(root, dest),
+            Picked::Exported(written) => self.pdf_written(root, written),
+            #[cfg(any(target_os = "android", test))]
+            Picked::Shared(title, text, files) => return self.save_shared(root, title.as_deref(), &text, &files),
             Picked::PageCover(..) | Picked::BookCover(..) | Picked::NoteImage(..) | Picked::Pdf(..) => {}
         }
         false

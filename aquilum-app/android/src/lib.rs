@@ -61,6 +61,26 @@ pub extern "system" fn Java_com_dmitriy_aquilum_DocumentActivity_onDocument<'loc
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dmitriy_aquilum_MainActivity_onQuickNote<'local>(_: EnvUnowned<'local>, _: JClass<'local>, dictate: jboolean) {
+    aquilum_native::android_quick_note(dictate);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dmitriy_aquilum_MainActivity_onSharing<'local>(_: EnvUnowned<'local>, _: JClass<'local>) {
+    aquilum_native::android_sharing();
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dmitriy_aquilum_MainActivity_onShare<'local>(mut env: EnvUnowned<'local>, _: JClass<'local>, title: JString<'local>, text: JString<'local>, files: JString<'local>) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let title = if title.is_null() { None } else { Some(title.try_to_string(env)?) };
+        aquilum_native::android_share(title, text.try_to_string(env)?, files.try_to_string(env)?);
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_dmitriy_aquilum_MainActivity_onLink<'local>(mut env: EnvUnowned<'local>, _: JClass<'local>, link: JString<'local>) {
     env.with_env(|env| -> jni::errors::Result<()> {
         aquilum_native::android_link(link.try_to_string(env)?);

@@ -3,7 +3,7 @@ use std::ops::Range;
 use masonry::core::{BrushIndex, StyleSet};
 use masonry::parley::{FontContext, LayoutContext};
 
-use super::super::super::markdown::{Block, Reveal};
+use super::super::super::markdown::Reveal;
 use super::super::{Document, Fold};
 
 impl Document {
@@ -12,9 +12,10 @@ impl Document {
         let all = !self.placed;
         let len = self.lines.count();
         let (mut i, until) = if all { (0, len) } else { (from.min(len.saturating_sub(1)), until.min(len)) };
-        while i > 0 && (self.heights.fold(i) == Fold::Member || self.inside(i) && matches!(self.blocks.get(i).1, Block::Code { first: false, lang: Some(lang), .. } if lang.previewed())) {
+        while i > 0 && self.heights.fold(i) == Fold::Member {
             i -= 1;
         }
+        i = self.run_start(i);
         let mut top = self.top(i);
         let keep = self.keep;
         let put = |doc: &mut Document, k: usize, height: f64, fold: Fold| {
@@ -25,6 +26,7 @@ impl Document {
             }
         };
         while i < until {
+            let mut source = i;
             if let Some((end, reveal)) = self.run_end(i) {
                 let span = self.start(i)..self.base + self.lines.end(end);
                 let open = reveal.opened(selection, &span) || reveal == Reveal::Above && self.source == Some(span.start);
@@ -68,11 +70,14 @@ impl Document {
                     i = end + 1;
                     continue;
                 }
+                source = end;
             }
-            let height = self.heights.text(i);
-            put(self, i, height, Fold::None);
-            top += height;
-            i += 1;
+            for k in i..=source {
+                let height = self.heights.text(k);
+                put(self, k, height, Fold::None);
+                top += height;
+            }
+            i = source + 1;
         }
         if all {
             self.heights.rebuild();

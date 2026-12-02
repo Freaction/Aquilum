@@ -34,7 +34,8 @@ pub fn separate_pasted_frontmatter(text: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
-fn is_bare_url(text: &str) -> bool {
+/// Текст — одна голая ссылка: такую вставку (и присланное через «Поделиться») подписывают заголовком страницы.
+pub fn is_bare_url(text: &str) -> bool {
     markdown::bare_urls(text).first().is_some_and(|url| *url == (0..text.len()))
 }
 

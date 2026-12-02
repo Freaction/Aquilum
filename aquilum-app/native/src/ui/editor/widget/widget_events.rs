@@ -90,6 +90,7 @@ impl TextEditor {
                     let extend = crate::ui::keymap::extend(state.modifiers);
                     if !extend {
                         self.clear_extra_cursors();
+                        self.hold_pressed(point);
                     }
                     self.select_at(point, state.count, extend);
                     self.menu = super::menu::Menu::Pressed(state.count);

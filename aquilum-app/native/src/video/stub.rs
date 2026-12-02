@@ -9,8 +9,8 @@ impl Engine {
         None
     }
 
-    pub fn poster(_path: &Path) -> Option<ImageBrush> {
-        None
+    pub fn poster(path: &Path) -> Option<ImageBrush> {
+        crate::android::video_poster(path)
     }
 
     pub fn toggle(&mut self) {}

@@ -2,7 +2,8 @@ use super::*;
 
 impl TextEditor {
     pub(super) fn refresh(&mut self, ctx: &mut EventCtx<'_>) {
-        if self.doc.markdown.is_some() {
+        let relayout = self.doc.markdown.is_some();
+        if relayout {
             ctx.request_layout();
         }
         self.reveal_caret();
@@ -10,7 +11,12 @@ impl TextEditor {
             let caret = self.caret();
             ctx.set_ime_area(caret);
             if !ctx.is_active() {
-                ctx.request_scroll_to(caret);
+                // Новое выделение раскрывает или сворачивает блоки: где каретка, известно только после вёрстки, туда и прокручивает do_layout.
+                if relayout {
+                    self.follow_caret = true;
+                } else {
+                    ctx.request_scroll_to(caret);
+                }
             }
         }
         if self.grips.on() {

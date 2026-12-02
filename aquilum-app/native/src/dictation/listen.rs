@@ -77,7 +77,7 @@ pub(super) fn run(root: &Path, inbox: &Receiver<Order>, shared: &Mutex<Heard>, w
         let prepared = (|| {
             let mut session = match cached.take() {
                 Some((language, session)) if language == english => session,
-                _ => Session::open(root, threads::count(Work::Background), english)?,
+                _ => Session::open(root, threads::count(Work::Burst), english)?,
             };
             session.set_terms(&terms);
             if sources.contains(&Source::Microphone) && !crate::system::microphone_allowed() {

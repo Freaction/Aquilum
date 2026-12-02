@@ -57,6 +57,6 @@ fn frames_wrap_their_messages() {
 
 #[test]
 fn five_participants_with_side_notes_fit_a_desktop_column() {
-    let drawing = mermaid(BIG, 620.0, &mut |_| Layout::default()).unwrap();
+    let drawing = mermaid(BIG, 620.0, false, &mut |_| Layout::default()).unwrap();
     assert_eq!(drawing.max_scroll(), 0.0);
 }

@@ -196,3 +196,41 @@ fn a_deleted_folder_comes_back_with_the_dictation_note() {
     stop(&mut h);
     assert_eq!(std::fs::read_to_string(&call).unwrap(), "текст Первая.");
 }
+
+#[test]
+fn an_empty_quick_note_left_during_dictation_goes_to_trash_when_dictation_stops() {
+    let mut h = Harness::new();
+    let a = h.vault.path().join("a.md");
+    h.open(a.clone());
+    let silent = h.quick_note(false).unwrap();
+    start(&mut h, silent.clone());
+    h.open(a.clone());
+    for _ in 0..10 {
+        h.step();
+    }
+    assert!(silent.exists(), "заметку с идущей диктовкой удалили");
+    stop(&mut h);
+    assert!(h.wait_for(|_| !silent.exists()), "пустая быстрая заметка осталась после диктовки");
+
+    let spoken = h.quick_note(false).unwrap();
+    start(&mut h, spoken.clone());
+    h.open(a);
+    say(&mut h, "Купить хлеб.");
+    stop(&mut h);
+    for _ in 0..10 {
+        h.step();
+    }
+    assert_eq!(std::fs::read_to_string(&spoken).unwrap(), "Купить хлеб.");
+}
+
+#[test]
+fn quick_dictation_during_dictation_returns_to_its_note_instead_of_a_new_one() {
+    let mut h = Harness::new();
+    let (a, b) = (h.vault.path().join("a.md"), h.write_note("b.md", "другая"));
+    start(&mut h, a.clone());
+    h.open(b);
+    h.quick_note(true);
+    assert!(h.app.note.as_ref().is_some_and(|note| note.is(&a)), "открыта не заметка с диктовкой");
+    assert!(h.app.spoken.active(), "диктовка прервалась");
+    assert!(!h.vault.path().join("Без названия.md").exists(), "создана лишняя заметка");
+}

@@ -1,3 +1,4 @@
+#[cfg(not(target_os = "android"))]
 const NAME: &str = "Aquilum";
 
 pub fn available() -> bool {

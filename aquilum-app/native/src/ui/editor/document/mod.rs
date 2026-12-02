@@ -15,6 +15,7 @@ mod lines;
 mod paragraph;
 #[cfg(feature = "memory-probe")]
 mod probe;
+mod runs;
 #[cfg(test)]
 mod corpus_blocks;
 #[cfg(test)]

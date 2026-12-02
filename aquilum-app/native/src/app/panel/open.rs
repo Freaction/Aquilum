@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use aquilum_core::files::gate;
 use aquilum_core::history::Source;
+use aquilum_core::search::paths::{is_markdown, is_plain_text};
 use aquilum_core::search::wiki::target::split;
 use masonry::app::RenderRoot;
 
@@ -31,6 +32,11 @@ impl App {
     }
 
     fn open_wiki(&mut self, root: &mut RenderRoot, raw: &str, new_tab: bool) -> bool {
+        let attachment = crate::vault_files::resolve(self.tree.root(), split(raw).note).filter(|file| file.is_file() && !is_markdown(file) && !is_plain_text(file));
+        if let Some(file) = attachment {
+            system::open(&file.to_string_lossy());
+            return false;
+        }
         let Some(path) = self.wiki_note(root, raw) else { return false };
         let offset = split(raw).anchor.and_then(|anchor| self.anchor_offset(&path, anchor));
         self.open_in_with_offset(root, path, new_tab, offset)

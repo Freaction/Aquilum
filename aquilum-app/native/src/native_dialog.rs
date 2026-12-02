@@ -22,6 +22,11 @@ mod imp {
         pub fn write(&self, bytes: &[u8]) -> Result<(), String> {
             std::fs::write(&self.target, bytes).map_err(|error| error.to_string())
         }
+
+        #[cfg(test)]
+        pub fn file(path: PathBuf) -> Self {
+            Destination { name: path.display().to_string(), target: path }
+        }
     }
 
     pub fn pick_file(filter: &str, extensions: &[&str]) -> Option<PathBuf> {

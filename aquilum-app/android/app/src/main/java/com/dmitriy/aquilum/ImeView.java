@@ -27,6 +27,8 @@ final class ImeView extends View {
     private final Editable text = Editable.Factory.getInstance().newEditable("");
     private final Connection connection = new Connection();
     private boolean active;
+    private boolean showLater;
+    private boolean showOnFocus;
     private boolean multiline;
     private int session;
     private int base = -1;
@@ -56,6 +58,7 @@ final class ImeView extends View {
 
     void stop() {
         active = false;
+        showLater = false;
         batch = 0;
         keyboard.hideSoftInputFromWindow(getWindowToken(), 0);
         clearFocus();
@@ -65,7 +68,20 @@ final class ImeView extends View {
     void show() {
         if (active) {
             requestFocus();
-            keyboard.showSoftInput(this, 0);
+            showLater = !keyboard.showSoftInput(this, 0);
+        }
+    }
+
+    void showOnFocus() {
+        showOnFocus = true;
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && showOnFocus) {
+            showOnFocus = false;
+            post(this::show);
         }
     }
 
@@ -108,6 +124,10 @@ final class ImeView extends View {
     public InputConnection onCreateInputConnection(EditorInfo info) {
         if (!active) {
             return null;
+        }
+        if (showLater) {
+            showLater = false;
+            post(this::show);
         }
         info.inputType = multiline
                 ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT

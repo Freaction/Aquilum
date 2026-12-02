@@ -26,10 +26,11 @@ fn described(devices: impl Iterator<Item = cpal::Device>) -> Vec<AudioDevice> {
 }
 
 fn present() -> AudioDevices {
-    let host = cpal::default_host();
-    let inputs = host.input_devices().map(described).unwrap_or_default();
-    let outputs = if super::Source::PICKS_OUTPUT { host.output_devices().map(described).unwrap_or_default() } else { Vec::new() };
-    AudioDevices { inputs, outputs }
+    super::capture::with_host(|host| {
+        let inputs = host.input_devices().map(described).unwrap_or_default();
+        let outputs = if super::Source::PICKS_OUTPUT { host.output_devices().map(described).unwrap_or_default() } else { Vec::new() };
+        AudioDevices { inputs, outputs }
+    })
 }
 
 type Running = Option<(Sender<()>, JoinHandle<()>)>;

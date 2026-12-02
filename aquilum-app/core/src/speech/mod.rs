@@ -5,6 +5,7 @@ mod dtln;
 mod gain;
 mod engine;
 mod fetch;
+mod finals;
 mod mix;
 mod session;
 mod store;

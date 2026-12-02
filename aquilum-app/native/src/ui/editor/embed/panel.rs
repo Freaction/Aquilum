@@ -1,6 +1,6 @@
 use masonry::core::BrushIndex;
 use masonry::imaging::Painter;
-use masonry::kurbo::{Point, Rect};
+use masonry::kurbo::{Point, Rect, RoundedRect, Stroke};
 use masonry::peniko::Color;
 
 use super::super::markdown::{ACCENT, DANGER, IDEA, INFO, SECONDARY, SUCCESS, WARNING};
@@ -71,6 +71,10 @@ impl Tone {
         self.colors().0
     }
 
+    fn edge(self) -> Option<Color> {
+        Some(theme::current().panel_border).filter(|color| self == Tone::Surface && color.components[3] > 0.0)
+    }
+
     pub fn brush(self) -> BrushIndex {
         match self {
             Tone::Surface => SECONDARY,
@@ -111,14 +115,30 @@ pub struct Header {
     pub button: Option<(Icon, bool, bool)>,
 }
 
+/// Подложка блока: заливка тона и обводка (`outline`). Возвращает область внутри обводки.
+pub fn backdrop(painter: &mut Painter<'_>, shape: RoundedRect, tone: Tone) -> RoundedRect {
+    painter.fill(shape, tone.fill()).draw();
+    outline(painter, shape, tone)
+}
+
+/// Обводка по внутреннему краю, если она у тона есть (тёмная `Surface` без неё сливается со страницей).
+/// Возвращает область внутри обводки: содержимое, обрезанное по ней, не ложится на рамку.
+pub fn outline(painter: &mut Painter<'_>, shape: RoundedRect, tone: Tone) -> RoundedRect {
+    let Some(color) = tone.edge() else { return shape };
+    let (edge, radius) = (size::BORDER_1, shape.radii().top_left);
+    let line = shape.rect().inset(-edge / 2.0).to_rounded_rect(radius - edge / 2.0);
+    painter.stroke(&line, &Stroke::new(edge), color).draw();
+    shape.rect().inset(-edge).to_rounded_rect(radius - edge)
+}
+
 pub fn paint(painter: &mut Painter<'_>, rect: Rect, tone: Tone, header: Option<Header>) {
-    let (fill, ink) = tone.colors();
-    painter.fill(rect.to_rounded_rect(RADIUS), fill).draw();
+    let inner = backdrop(painter, rect.to_rounded_rect(RADIUS), tone).rect();
     let Some(header) = header else { return };
     let tm = theme::current();
+    let ink = tone.colors().1;
     let bottom = rect.y0 + header.height;
     if bottom < rect.y1 {
-        painter.fill(Rect::new(rect.x0, bottom - size::BORDER_1, rect.x1, bottom), tm.border_subtle).draw();
+        painter.fill(Rect::new(inner.x0, bottom - size::BORDER_1, inner.x1, bottom), tm.border_subtle).draw();
     }
     let top = rect.y0 + (header.height - ICON) / 2.0;
     if let Some(icon) = header.icon {

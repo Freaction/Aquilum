@@ -5,7 +5,7 @@ use masonry::kurbo::Point;
 use super::App;
 use super::confirm::Confirmed;
 use crate::i18n::{t, t_with};
-use crate::ui::update::{UpdateBar, UpdateSplash, update_bar};
+use crate::ui::update::{Splash, UpdateBar, update_bar};
 use crate::ui::widgets::{Pressed, Slot};
 use crate::updater::Status;
 
@@ -14,6 +14,9 @@ pub(super) struct UpdateView {
     shown: Option<(Status, bool)>,
     pub(super) splash: Option<WidgetId>,
     pub(super) bar: Option<(String, UpdateBar)>,
+    pub(super) exporting: Option<WidgetId>,
+    #[cfg(any(target_os = "android", test))]
+    pub(super) sharing: Option<WidgetId>,
 }
 
 impl App {
@@ -23,27 +26,16 @@ impl App {
         let waiting = self.spoken.active();
         if self.update.shown.as_ref() != Some(&(status.clone(), waiting)) {
             self.update.shown = Some((status.clone(), waiting));
-            let splash = match &status {
+            let shown = match &status {
                 _ if waiting => None,
-                Status::Downloading { done, total, .. } => Some((false, total.filter(|t| *t > 0).map(|t| *done as f64 * 100.0 / t as f64))),
-                Status::Ready(_) | Status::Installing => Some((true, None)),
+                Status::Downloading { done, total, .. } => {
+                    let percent = total.filter(|t| *t > 0).map(|t| *done as f64 * 100.0 / t as f64);
+                    Some((t("update.downloading"), percent.map_or_else(|| t("update.preparing"), |p| format!("{}%", p.round())), percent))
+                }
+                Status::Ready(_) | Status::Installing => Some((t("update.installing"), t("update.willOpen"), Some(100.0))),
                 _ => None,
             };
-            match (splash, self.update.splash) {
-                (Some((installing, percent)), Some(layer)) => {
-                    root.edit_widget(layer, |mut w| UpdateSplash::set(&mut w.downcast(), installing, percent));
-                }
-                (Some((installing, percent)), None) => {
-                    let widget = UpdateSplash::new(installing, percent);
-                    self.update.splash = Some(widget.id());
-                    root.add_layer(widget, Point::ORIGIN);
-                }
-                (None, Some(layer)) => {
-                    root.remove_layer(layer);
-                    self.update.splash = None;
-                }
-                (None, None) => {}
-            }
+            splash(root, &mut self.update.splash, shown);
             if let Status::ManualRequired { version, url } = &status {
                 self.show_manual_update_dialog(root, version, url);
             }
@@ -111,5 +103,24 @@ impl App {
     pub(in crate::app) fn show_manual_update_dialog(&mut self, root: &mut RenderRoot, version: &str, url: &str) {
         let description = t_with("update.manualDesc", &[("version", version)]);
         self.ask(root, Confirmed::ManualUpdate(url.to_owned()), &t("update.manualTitle"), &description, &t("common.close"), &t("update.download"));
+    }
+}
+
+/// Заставка ожидания в своём слое: показать, обновить или убрать (`None`). Её показывают загрузка обновления и «Поделиться».
+pub(super) fn splash(root: &mut RenderRoot, layer: &mut Option<WidgetId>, shown: Option<(String, String, Option<f64>)>) {
+    match (shown, *layer) {
+        (Some((title, detail, progress)), Some(id)) => {
+            root.edit_widget(id, |mut w| Splash::set(&mut w.downcast(), title, detail, progress));
+        }
+        (Some((title, detail, progress)), None) => {
+            let widget = Splash::new(title, detail, progress);
+            *layer = Some(widget.id());
+            root.add_layer(widget, Point::ORIGIN);
+        }
+        (None, Some(id)) => {
+            root.remove_layer(id);
+            *layer = None;
+        }
+        (None, None) => {}
     }
 }

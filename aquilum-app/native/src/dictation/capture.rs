@@ -1,6 +1,7 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, DeviceId, ErrorKind, FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
 use std::sync::mpsc::Sender;
+use std::sync::{Mutex, PoisonError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -72,19 +73,34 @@ pub(super) enum Signal {
     Broken(Feed),
 }
 
+pub(super) fn with_host<T>(work: impl FnOnce(&cpal::Host) -> T) -> T {
+    static HOST: Mutex<Option<cpal::Host>> = Mutex::new(None);
+    let mut slot = HOST.lock().unwrap_or_else(PoisonError::into_inner);
+    let host = match slot.take() {
+        Some(host) if !stale(&host) => slot.insert(host),
+        _ => slot.insert(cpal::default_host()),
+    };
+    work(host)
+}
+
+fn stale(host: &cpal::Host) -> bool {
+    cpal::available_hosts().first() != Some(&host.id()) || host.devices().is_err()
+}
+
 /// Что слушать сейчас: выбранное в настройках устройство, а пока его нет — микрофон по умолчанию или все выходы.
 pub(super) fn devices(source: Source, chosen: &str) -> Vec<Device> {
-    let host = cpal::default_host();
-    let device = chosen_device(&host, chosen);
-    match source {
-        Source::Microphone => device.or_else(|| host.default_input_device()).into_iter().collect(),
-        Source::System => device.map_or_else(|| playback(&host), |device| vec![device]),
-    }
+    with_host(|host| {
+        let device = chosen_device(host, chosen);
+        match source {
+            Source::Microphone => device.or_else(|| host.default_input_device()).into_iter().collect(),
+            Source::System => device.map_or_else(|| playback(host), |device| vec![device]),
+        }
+    })
 }
 
 /// Выбранное в настройках устройство не подключено.
 pub(super) fn missing(chosen: &str) -> bool {
-    !chosen.is_empty() && chosen_device(&cpal::default_host(), chosen).is_none()
+    !chosen.is_empty() && with_host(|host| chosen_device(host, chosen).is_none())
 }
 
 fn chosen_device(host: &cpal::Host, chosen: &str) -> Option<Device> {
@@ -115,11 +131,10 @@ pub(super) fn open(device: &Device, source: Source, feed: Feed, samples: Sender<
 }
 
 #[cfg(target_os = "linux")]
-fn playback(_: &cpal::Host) -> Vec<Device> {
+fn playback(host: &cpal::Host) -> Vec<Device> {
     let monitor = || {
-        let pulse = cpal::host_from_id(cpal::HostId::PulseAudio).ok()?;
-        let monitor = format!("{}.monitor", pulse.default_output_device()?.id().ok()?).parse().ok()?;
-        pulse.device_by_id(&monitor)
+        let monitor = format!("{}.monitor", host.default_output_device()?.id().ok()?).parse().ok()?;
+        host.device_by_id(&monitor)
     };
     monitor().into_iter().collect()
 }
@@ -179,5 +194,19 @@ mod tests {
             }
         }
         assert!(!devices.is_empty() && captures.iter().all(Result::is_ok));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "нужны сервер PulseAudio и pactl: cargo test -p aquilum-native one_pulseaudio_connection -- --ignored"]
+    fn polling_devices_keeps_one_pulseaudio_connection() {
+        for _ in 0..30 {
+            super::devices(Source::Microphone, "");
+            super::devices(Source::System, "");
+            super::missing("pulseaudio:gone");
+        }
+        let clients = std::process::Command::new("pactl").args(["list", "clients"]).output().expect("pactl");
+        let ours = format!("\"cpal-pulseaudio-{}\"", std::process::id());
+        assert_eq!(String::from_utf8_lossy(&clients.stdout).matches(&ours).count(), 1);
     }
 }

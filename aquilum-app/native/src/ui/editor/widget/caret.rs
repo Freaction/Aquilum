@@ -79,16 +79,42 @@ impl TextEditor {
         if point.y >= self.doc.height() && !self.single_line {
             return (self.doc.len(), Affinity::Downstream);
         }
-        let i = self.doc.at_y(point.y.clamp(0.0, self.doc.height()));
+        let y = point.y.clamp(0.0, self.doc.height());
+        if let Some((line, _)) = self.drawn_row(y) {
+            return (self.doc.paragraph(line).start, Affinity::Downstream);
+        }
+        let i = self.doc.at_y(y);
         let p = self.doc.paragraph(i);
         if let Some(head) = self.doc.fold_head(i) {
-            let drawn = matches!(self.doc.paragraph(head).embed.map(|e| &e.view), Some(crate::ui::editor::embed::View::Drawing(_)));
-            let below = !drawn && point.y > (self.doc.top(head) + self.doc.bottom(head)) / 2.0;
+            let below = point.y > (self.doc.top(head) + self.doc.bottom(head)) / 2.0;
             return (if below { (self.doc.folded_end(head) + 1).min(self.doc.len()) } else { self.doc.paragraph(head).start }, Affinity::Downstream);
         }
         let Some(layout) = p.laid() else { return (p.start, Affinity::Downstream) };
         let (local, affinity) = caret::hit(layout, self.doc.slice(p.range()), point - self.doc.origin(i));
         (p.start + local, affinity)
+    }
+
+    /// Ряд нарисованного блока под `y`: строка исходника, которую показывает ряд (книга группы, иначе первая строка блока), и верх ряда.
+    pub(super) fn drawn_row(&self, y: f64) -> Option<(usize, f64)> {
+        let head = self.doc.fold_head(self.doc.at_y(y))?;
+        let Some(crate::ui::editor::embed::View::Drawing(drawing)) = self.doc.paragraph(head).embed.map(|e| &e.view) else { return None };
+        let top = self.doc.top(head);
+        let (line, row) = drawing.row_at(y - top);
+        Some((head + line, top + row))
+    }
+
+    /// Строка под нажатием остаётся под указателем, даже если нажатие раскрыло исходник блока и высоты поменялись.
+    pub(super) fn hold_pressed(&mut self, point: Point) {
+        let y = (point - self.shift()).y;
+        if self.single_line || y < 0.0 || y >= self.doc.height() {
+            return;
+        }
+        let (line, top) = self.drawn_row(y).unwrap_or_else(|| {
+            let i = self.doc.at_y(y);
+            (i, self.doc.top(i))
+        });
+        let start = self.doc.paragraph(line).start;
+        self.doc.hold(start, top);
     }
 
     pub(super) fn beside(&self, y: f64, left: bool) -> usize {

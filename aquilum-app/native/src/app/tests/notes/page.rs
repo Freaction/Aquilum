@@ -180,6 +180,22 @@ fn pdf_export_keeps_what_the_editor_shows() {
 }
 
 #[test]
+fn a_pdf_export_runs_under_a_splash_and_a_failed_write_is_shown() {
+    let mut h = Harness::new();
+    h.open(h.vault.path().join("a.md"));
+    let out = crate::test_dir::tempdir();
+    let file = out.path().join("a.pdf");
+    h.app.write_pdf(&mut h.root, crate::native_dialog::Destination::file(file.clone()));
+    assert!(h.app.update.exporting.is_some(), "пока PDF готовится, нет заставки ожидания");
+    assert!(h.wait_for(|h| h.app.update.exporting.is_none()), "заставка экспорта не закрылась");
+    assert!(std::fs::read(&file).unwrap_or_default().starts_with(b"%PDF"), "PDF не записан");
+    assert!(h.app.popup.is_none(), "удачный экспорт показал окно");
+    h.app.write_pdf(&mut h.root, crate::native_dialog::Destination::file(out.path().join("нет папки").join("a.pdf")));
+    assert!(h.wait_for(|h| h.app.update.exporting.is_none()), "заставка не закрылась после ошибки");
+    assert!(matches!(h.app.popup, Some(Popup::Confirm(..))), "ошибка записи PDF не показана");
+}
+
+#[test]
 fn the_space_below_a_short_note_puts_the_caret_at_the_end_and_selects_upward() {
     let mut h = Harness::new();
     let text = "первая строка\n```\nкод\n```";
@@ -209,4 +225,89 @@ fn a_long_note_title_wraps_on_a_narrow_screen() {
     let long = title_height(&mut h, "Очень длинное название заметки, которое не помещается в строку.md");
     assert!(long.height() > short.height() * 2.5, "название не переносится: {} при одной строке {}", long.height(), short.height());
     assert!(long.x1 <= 360.0, "название выходит за край окна: {}", long.x1);
+}
+
+#[test]
+fn a_share_from_another_app_becomes_a_new_note_with_its_text_and_files() {
+    let mut h = Harness::new();
+    let cache = crate::test_dir::tempdir();
+    let (photo, pdf) = (cache.path().join("IMG_2041.png"), cache.path().join("Договор.pdf"));
+    image::RgbaImage::from_pixel(40, 30, image::Rgba([200, 60, 60, 255])).save(&photo).unwrap();
+    std::fs::write(&pdf, b"%PDF-1.4").unwrap();
+    h.open(h.vault.path().join("a.md"));
+    let opened = |h: &Harness| h.app.note.as_ref().and_then(|n| n.path.file_name().map(|n| n.to_string_lossy().into_owned()));
+    let share = |h: &mut Harness, title: Option<&str>, text: &str, files: Vec<std::path::PathBuf>, note: &str| {
+        h.app.receive_shared(&mut h.root, title.map(str::to_owned), text.to_owned(), files);
+        assert!(h.app.update.sharing.is_some(), "пока присланное сохраняется, нет заставки ожидания");
+        assert!(h.wait_for(|h| h.app.update.sharing.is_none()), "заставка ожидания не закрылась");
+        h.parked();
+        assert_eq!(opened(h).as_deref(), Some(note));
+    };
+    share(&mut h, Some("Из галереи"), "  подпись к фото  ", vec![photo.clone(), pdf.clone()], "Из галереи.md");
+    let text = h.body_text();
+    assert!(text.starts_with("подпись к фото"), "текст не вставлен в начало: {text:?}");
+    assert!(text.contains("![") && text.contains("IMG_2041.png"), "фото не встроено: {text:?}");
+    assert!(text.contains("[[Files/Договор.pdf]]"), "документ не связан ссылкой: {text:?}");
+    assert!(h.vault.path().join("Files/IMG_2041.png").exists() && h.vault.path().join("Files/Договор.pdf").exists(), "файлы не скопированы в базу");
+    assert!(!photo.exists() && !pdf.exists(), "временные копии из кэша остались");
+    share(&mut h, None, "  ", vec![cache.path().join("нет такого.png")], "Из галереи.md");
+    let scan = cache.path().join("Скан паспорта.pdf");
+    std::fs::write(&scan, b"%PDF-1.4").unwrap();
+    share(&mut h, None, "", vec![scan], "Без названия.md");
+    share(&mut h, None, " http://127.0.0.1:9/page ", Vec::new(), "127.0.0.1 9.md");
+    assert_eq!(h.body_text().trim(), "[127.0.0.1:9](http://127.0.0.1:9/page)", "у ссылки без заголовка нет подписи, как при вставке ссылки");
+}
+
+#[test]
+fn a_quick_note_opens_for_typing_and_goes_to_trash_if_left_empty() {
+    let mut h = Harness::new();
+    let a = h.vault.path().join("a.md");
+    h.open(a.clone());
+    let empty = h.quick_note(false).unwrap();
+    assert_ne!(empty, a, "быстрая заметка не открылась");
+    assert_eq!(h.root.focused_widget(), h.app.editor_id(), "курсор не в тексте новой заметки");
+    assert!(h.app.take_keyboard(), "клавиатура не вызвана");
+    let written = h.quick_note(false).unwrap();
+    assert!(h.wait_for(|_| !empty.exists()), "пустая быстрая заметка осталась после ухода с неё");
+    h.focus_editor();
+    h.type_text("мысль");
+    h.open(a);
+    for _ in 0..10 {
+        h.step();
+    }
+    assert_eq!(std::fs::read_to_string(&written).unwrap(), "мысль", "написанное в быструю заметку потерялось");
+}
+
+#[test]
+fn two_quick_taps_in_a_row_leave_one_note() {
+    let mut h = Harness::new();
+    h.open(h.vault.path().join("a.md"));
+    h.app.quick_note(&mut h.root, false);
+    let first = h.app.tabs.active().path.clone().unwrap();
+    let second = h.quick_note(false).unwrap();
+    assert_ne!(first, second);
+    assert!(h.wait_for(|_| !first.exists()), "заметка от первого нажатия осталась пустой в базе");
+    assert!(second.exists());
+}
+
+#[test]
+fn an_empty_quick_note_does_not_survive_a_restart() {
+    let mut h = Harness::new();
+    h.open(h.vault.path().join("a.md"));
+    let written = h.quick_note(false).unwrap();
+    h.focus_editor();
+    h.type_text("мысль");
+    let empty = h.quick_note(false).unwrap();
+    let mut h = h.restarted(1.0);
+    assert!(h.wait_for(|_| !empty.exists()), "пустая быстрая заметка пережила перезапуск");
+    assert_eq!(h.app.tabs.active().path.as_deref(), Some(written.as_path()), "вкладка не вернулась к заметке, открытой до быстрой");
+    assert!(h.app.open_error.is_none(), "после перезапуска открыта ошибка чтения");
+    assert_eq!(std::fs::read_to_string(&written).unwrap(), "мысль", "заметка с текстом пострадала");
+
+    let a = h.vault.path().join("a.md");
+    h.open(a.clone());
+    h.app.quick_note(&mut h.root, false);
+    h.quick_note(false);
+    let h = h.restarted(1.0);
+    assert_eq!(h.app.tabs.active().path.as_deref(), Some(a.as_path()), "после двух нажатий подряд вкладка не вернулась к исходной заметке");
 }

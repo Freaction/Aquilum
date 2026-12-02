@@ -147,7 +147,7 @@ fn own(head: &str) -> Option<fn(&[&str], &mut Canvas)> {
     })
 }
 
-pub fn mermaid(source: &str, available: f64, make: &mut dyn FnMut(&Spec) -> Layout<BrushIndex>) -> Option<Drawing> {
+pub fn mermaid(source: &str, available: f64, print: bool, make: &mut dyn FnMut(&Spec) -> Layout<BrushIndex>) -> Option<Drawing> {
     let lines = lines(source);
     let head = lines.first()?.trim().to_lowercase();
     let mut canvas = Canvas::new(available - super::panel::PAD * 2.0);
@@ -162,7 +162,7 @@ pub fn mermaid(source: &str, available: f64, make: &mut dyn FnMut(&Spec) -> Layo
             _ => graph::draw(&laid.graph, laid.scene.as_ref()?, &laid.loops, &mut canvas),
         }
     }
-    canvas.finish(available, make)
+    canvas.finish(available, print, make)
 }
 
 fn laid(source: &str) -> Option<Rc<Laid>> {

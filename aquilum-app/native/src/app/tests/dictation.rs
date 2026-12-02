@@ -126,3 +126,16 @@ fn a_phrase_joins_the_paragraph_of_its_source_and_a_new_source_opens_a_labeled_o
     assert_eq!(joined("abc ", None, "Hi."), "Hi.");
     assert_eq!(joined("", None, "Hi."), "Hi.");
 }
+
+#[test]
+fn quick_dictation_without_a_model_offers_the_download_instead_of_an_empty_note() {
+    let mut h = Harness::new();
+    let a = h.vault.path().join("a.md");
+    h.open(a.clone());
+    h.quick_note(true);
+    assert!(h.app.note.as_ref().is_some_and(|note| note.is(&a)));
+    assert!(!h.vault.path().join("Без названия.md").exists(), "пустая заметка создана без модели");
+    if aquilum_core::speech::supported() {
+        assert!(matches!(&h.app.popup, Some(Popup::Settings { dialog, .. }) if dialog.section == Section::Dictation));
+    }
+}

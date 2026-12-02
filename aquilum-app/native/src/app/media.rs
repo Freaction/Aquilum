@@ -46,29 +46,79 @@ impl App {
         self.insert_media(root, &[Source::Bytes(png, "image.png")], None)
     }
 
+    /// «Поделиться» из другого приложения: пока Java копирует файлы, а здесь в фоне подтягивается заголовок присланной
+    /// ссылки (тот же `page_title`, что при вставке ссылки), видна заставка ожидания; потом — новая заметка (`save_shared`).
+    #[cfg(any(target_os = "android", test))]
+    pub fn receive_shared(&mut self, root: &mut RenderRoot, title: Option<String>, text: String, files: Vec<PathBuf>) {
+        self.sharing(root, true);
+        self.pick(move || {
+            let url = Some(text.trim().to_owned()).filter(|text| crate::ui::editor::is_bare_url(text));
+            let title = title.or_else(|| url.as_deref().map(aquilum_core::link_title::fetch::page_title));
+            let text = match (url, &title) {
+                (Some(url), Some(title)) => format!("[{}]({url})", aquilum_core::markdown::escape::label(title)),
+                _ => text,
+            };
+            Some(super::book::Picked::Shared(title, text, files))
+        });
+    }
+
+    /// Заставка «Сохраняем присланное» — от начала копирования в Java до новой заметки.
+    #[cfg(any(target_os = "android", test))]
+    pub fn sharing(&mut self, root: &mut RenderRoot, busy: bool) {
+        let shown = busy.then(|| (crate::i18n::t("share.saving"), crate::i18n::t("share.copying"), None));
+        super::update::splash(root, &mut self.update.sharing, shown);
+    }
+
+    /// Новая заметка из присланного: текст, затем файлы — как при перетаскивании. Файлы — временные копии из кэша, после
+    /// переноса в базу их нет. Название — от присылающего или заголовок ссылки, иначе «Без названия N»: имена файлов
+    /// с телефона (`IMG_…`, `-5220037169651589826_121`) в заголовке выглядят мусором. Пустое не создаёт заметку.
+    #[cfg(any(target_os = "android", test))]
+    pub(in crate::app) fn save_shared(&mut self, root: &mut RenderRoot, title: Option<&str>, text: &str, files: &[PathBuf]) -> bool {
+        self.sharing(root, false);
+        let sources: Vec<Source<'_>> = files.iter().map(|file| Source::Path(file)).collect();
+        let parts: Vec<String> = Some(text.trim().to_owned()).filter(|text| !text.is_empty()).into_iter().chain(self.attachments(&sources, None)).collect();
+        for file in files {
+            let _ = std::fs::remove_file(file);
+        }
+        !parts.is_empty() && self.create_note_titled(root, title, &format!("{}\n", parts.join("\n\n")))
+    }
+
     pub fn drop_files(&mut self, root: &mut RenderRoot, paths: &[PathBuf], at: Option<Point>) {
         let media: Vec<Source<'_>> = paths.iter().filter(|p| kind(&p.to_string_lossy()).is_some()).map(|p| Source::Path(p)).collect();
         self.insert_media(root, &media, at);
     }
 
     pub(in crate::app) fn insert_media(&mut self, root: &mut RenderRoot, sources: &[Source<'_>], at: Option<Point>) -> bool {
-        let (Some(ids), Some(workspace)) = (&self.note_ids, self.tree.root()) else { return false };
+        let Some(ids) = &self.note_ids else { return false };
         let Some(body) = root.get_widget(ids.body.id()) else { return false };
-        let column = body.ctx().bounding_box().width();
-        let lines: Vec<String> = sources
+        let lines = self.attachments(sources, Some(body.ctx().bounding_box().width()));
+        !lines.is_empty() && ids.body.edit(root, |mut editor| TextEditor::insert_media(&mut editor, &lines, at)).unwrap_or(false)
+    }
+
+    /// Файлы — в папку вложений базы, в заметку — строки: картинки и видео встраиваются (не шире колонки, если она известна), остальное — ссылкой.
+    fn attachments(&self, sources: &[Source<'_>], column: Option<f64>) -> Vec<String> {
+        let Some(workspace) = self.tree.root() else { return Vec::new() };
+        sources
             .iter()
             .filter_map(|source| {
-                let video = match source {
-                    Source::Path(path) => kind(&path.to_string_lossy()) == Some(MediaKind::Video),
-                    Source::Bytes(_, name) => kind(name) == Some(MediaKind::Video),
+                let media = match source {
+                    Source::Path(path) => kind(&path.to_string_lossy()),
+                    Source::Bytes(_, name) => kind(name),
                 };
-                let (name, ext) = if video { ("video", "mp4") } else { ("image", "png") };
+                let (name, ext) = match media {
+                    Some(MediaKind::Video) => ("video", "mp4"),
+                    Some(_) => ("image", "png"),
+                    None => ("file", "bin"),
+                };
                 let relative = vault_files::import(&self.workspace.core, workspace, *source, name, ext).ok()?;
-                let width = if video { Some(column) } else { natural_width(source).map(|w| w.min(column)) };
+                let width = match media {
+                    Some(MediaKind::Video) => column,
+                    Some(_) => column.and_then(|column| natural_width(source).map(|w| w.min(column))),
+                    None => return Some(format!("[[{relative}]]")),
+                };
                 Some(media_line(&relative, width))
             })
-            .collect();
-        !lines.is_empty() && ids.body.edit(root, |mut editor| TextEditor::insert_media(&mut editor, &lines, at)).unwrap_or(false)
+            .collect()
     }
 }
 
