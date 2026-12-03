@@ -6,6 +6,7 @@ import android.os.Binder;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Parcel;
+import android.os.RemoteException;
 
 /**
  * Служба для обнаружения Aquilum без знания package name
@@ -25,7 +26,7 @@ public class ExternalApiService extends Service {
         }
 
         @Override
-        protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
+        protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
             if (code == 1) {
                 data.enforceInterface(ExternalApi.ACTION);
                 String method = data.readString();
