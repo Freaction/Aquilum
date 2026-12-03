@@ -13,7 +13,7 @@ use super::schema::{Block, Control, Row};
 use crate::ui::scroll::ScrollArea;
 use crate::ui::text::selectable;
 use crate::ui::tokens::{number, size};
-use crate::ui::widgets::{Countdown, Font, Label, Leading, Rule, Scale};
+use crate::ui::widgets::{Countdown, Font, Label, Leading, LogoView, Rule, Scale};
 use crate::ui::style;
 
 pub(super) fn rows_column(rows: Vec<Row>, bindings: &mut HashMap<WidgetId, Binding>) -> Flex {
@@ -46,10 +46,12 @@ pub(super) fn block_widget(block: Block, bindings: &mut HashMap<WidgetId, Bindin
 
 fn row_widget(row: Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<dyn Widget> {
     let code = row.code.clone();
-    let mut text = Flex::column()
-        .main_axis_alignment(MainAxisAlignment::Center)
-        .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .with_fixed(selectable(&row.label, |t| t.text_secondary, None, LEADING));
+    let mut text = Flex::column().main_axis_alignment(MainAxisAlignment::Center).cross_axis_alignment(CrossAxisAlignment::Stretch);
+    let name = selectable(&row.label, |t| t.text_secondary, None, LEADING);
+    text = match &row.tag {
+        Some((tag, tone)) => text.with_fixed(NewWidget::new(Flex::row().with_fixed(name).with_fixed(status(tag, *tone))).with_props(PropertySet::new().with(Gap::new(Length::px(size::GAP_LG))))),
+        None => text.with_fixed(name),
+    };
     if let Some(description) = &row.description {
         text = text.with_fixed(selectable(description, |t| t.text_muted, None, LEADING));
     }
@@ -60,6 +62,10 @@ fn row_widget(row: Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<
         text = text.with_fixed(status(line, *tone));
     }
     let text = NewWidget::new(text).with_props(PropertySet::new().with(Gap::new(Length::px(size::GAP_SM))));
+    let text = match row.logo {
+        Some(logo) => NewWidget::new(Flex::row().with_fixed(LogoView::new(logo)).with(text, 1.0)).with_props(PropertySet::new().with(Gap::new(Length::px(size::GAP_LG)))),
+        None => text,
+    };
     let line = SettingRow::new(text, control_widget(&row, bindings));
     let Some(code) = code else {
         return line.with_props(PropertySet::new().with(Padding::from_vh(Length::px(size::GAP_XL), Length::ZERO))).erased();

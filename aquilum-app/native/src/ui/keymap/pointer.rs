@@ -57,8 +57,12 @@ pub fn thumb(cursor: CursorIcon) -> bool {
     matches!(cursor, CursorIcon::Grab | CursorIcon::Grabbing | CursorIcon::NwseResize)
 }
 
+pub fn holds(cursor: CursorIcon) -> bool {
+    cursor == CursorIcon::ContextMenu
+}
+
 pub fn shown(cursor: CursorIcon) -> CursorIcon {
-    if cursor == CursorIcon::Grab { CursorIcon::Default } else { cursor }
+    if matches!(cursor, CursorIcon::Grab | CursorIcon::ContextMenu) { CursorIcon::Default } else { cursor }
 }
 
 pub fn selects(cursor: CursorIcon) -> bool {

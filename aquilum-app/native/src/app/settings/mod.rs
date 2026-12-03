@@ -67,12 +67,10 @@ impl App {
             trash_page,
             autostart: crate::autostart::available().then(crate::autostart::enabled),
             update: crate::updater::available().then(|| self.updater.status()),
-            sync: self.workspace.core.sync.status(),
+            clouds: self.workspace.core.sync.each().map(|(cloud, service)| crate::ui::settings::schema::CloudState { cloud, status: service.status(), due: service.due(), last: service.last(), backup: service.backup() }).collect(),
             vault_sync: known.map(|known| known.sync),
             sync_large,
             sync_size: self.workspace.core.sync.size(),
-            sync_due: self.workspace.core.sync.due(),
-            sync_last: self.workspace.core.sync.last(),
             dictation: (section == Section::Dictation && aquilum_core::speech::supported()).then(|| self.dictation_state()),
         }
     }

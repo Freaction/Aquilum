@@ -12,7 +12,9 @@ pub const MEDIA_EXTENSIONS: &[&str] = &[
     "mov", "m4v", "mkv",
 ];
 
-static INDEX: Mutex<Option<(PathBuf, HashMap<String, String>)>> = Mutex::new(None);
+type Index = HashMap<String, Vec<String>>;
+
+static INDEX: Mutex<Option<(PathBuf, Index)>> = Mutex::new(None);
 
 fn is_media(path: &Path) -> bool {
     path.extension()
@@ -24,8 +26,8 @@ fn is_media(path: &Path) -> bool {
         })
 }
 
-fn scan(root: &Path) -> HashMap<String, String> {
-    let mut index = HashMap::new();
+fn scan(root: &Path) -> Index {
+    let mut index = Index::new();
     for entry in WalkDir::new(root)
         .into_iter()
         .filter_entry(is_visible_entry)
@@ -39,8 +41,8 @@ fn scan(root: &Path) -> HashMap<String, String> {
         };
         let relative = slash_path(relative);
         let name = key(&entry.file_name().to_string_lossy());
-        index.entry(key(&relative)).or_insert_with(|| relative.clone());
-        index.entry(name).or_insert(relative);
+        index.entry(key(&relative)).or_default().push(relative.clone());
+        index.entry(name).or_default().push(relative);
     }
     index
 }
@@ -53,7 +55,7 @@ fn key(path: &str) -> String {
         .to_lowercase()
 }
 
-fn index() -> MutexGuard<'static, Option<(PathBuf, HashMap<String, String>)>> {
+fn index() -> MutexGuard<'static, Option<(PathBuf, Index)>> {
     INDEX.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
@@ -86,7 +88,13 @@ fn may_hold_attachments(path: &Path) -> bool {
     !path.file_name().is_some_and(is_hidden_name) && (is_media(path) || path.extension().is_none() || path.is_dir())
 }
 
-pub fn resolve_attachments_impl(root: &Path, names: Vec<String>) -> Vec<Option<String>> {
+fn closeness(candidate: &str, near: &str) -> usize {
+    let folder = candidate.rsplit_once('/').map_or("", |(folder, _)| folder);
+    folder.split('/').zip(near.split('/')).take_while(|(a, b)| key(a) == key(b)).count()
+}
+
+pub fn resolve_attachments_impl(root: &Path, near: &Path, names: Vec<String>) -> Vec<Option<String>> {
+    let near = near.strip_prefix(root).map(slash_path).unwrap_or_default();
     let mut guard = index();
     if !matches!(guard.as_ref(), Some((cached, _)) if cached == root) {
         *guard = Some((root.to_path_buf(), scan(root)));
@@ -96,7 +104,10 @@ pub fn resolve_attachments_impl(root: &Path, names: Vec<String>) -> Vec<Option<S
     };
     names
         .iter()
-        .map(|name| found.get(&key(name)).cloned())
+        .map(|name| {
+            let candidates = found.get(&key(name))?;
+            candidates.iter().rev().max_by_key(|candidate| closeness(candidate, &near)).cloned()
+        })
         .collect()
 }
 
@@ -116,6 +127,7 @@ mod tests {
 
         let resolved = resolve_attachments_impl(
             root,
+            root,
             vec![
                 "Pasted image 1.png".to_owned(),
                 "Files/clip.mp4".to_owned(),
@@ -133,7 +145,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();
         fs::write(root.join("Note.md"), b"x").unwrap();
-        assert_eq!(resolve_attachments_impl(root, vec!["new.png".to_owned()]), vec![None]);
+        assert_eq!(resolve_attachments_impl(root, root, vec!["new.png".to_owned()]), vec![None]);
 
         let added = root.join("new.png");
         fs::write(&added, b"x").unwrap();
@@ -141,9 +153,23 @@ mod tests {
         forget_attachments_if_touched(&[added]);
 
         assert_eq!(
-            resolve_attachments_impl(root, vec!["new.png".to_owned()]),
+            resolve_attachments_impl(root, root, vec!["new.png".to_owned()]),
             vec![Some("new.png".to_owned())]
         );
+    }
+
+    #[test]
+    fn the_same_name_resolves_to_the_attachment_next_to_the_note() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        for folder in ["Flet/attachments", "HilbNets/attachments", "HilbNets/Опыты/attachments"] {
+            fs::create_dir_all(root.join(folder)).unwrap();
+            fs::write(root.join(folder).join("image.png"), b"x").unwrap();
+        }
+        let name = || vec!["image.png".to_owned()];
+        assert_eq!(resolve_attachments_impl(root, &root.join("Flet"), name()), vec![Some("Flet/attachments/image.png".to_owned())]);
+        assert_eq!(resolve_attachments_impl(root, &root.join("HilbNets"), name()), vec![Some("HilbNets/attachments/image.png".to_owned())]);
+        assert_eq!(resolve_attachments_impl(root, &root.join("HilbNets/Опыты"), name()), vec![Some("HilbNets/Опыты/attachments/image.png".to_owned())]);
     }
 
     const LINK: &str = "вложенные файлы/7cf4fd6066217977f20d9bb20c5d494b_MD5.jpg";
@@ -159,7 +185,7 @@ mod tests {
     #[test]
     fn a_path_with_a_space_in_the_folder_is_found() {
         let vault = vault_with("вложенные файлы");
-        assert_eq!(resolve_attachments_impl(vault.path(), vec![LINK.to_owned()]), vec![Some(LINK.to_owned())]);
+        assert_eq!(resolve_attachments_impl(vault.path(), vault.path(), vec![LINK.to_owned()]), vec![Some(LINK.to_owned())]);
     }
 
     #[test]
@@ -167,7 +193,7 @@ mod tests {
         use super::UnicodeNormalization;
         let decomposed: String = "вложенные файлы".nfd().collect();
         let vault = vault_with(&decomposed);
-        let found = resolve_attachments_impl(vault.path(), vec![LINK.to_owned(), LINK.replace(' ', "\u{a0}")]);
+        let found = resolve_attachments_impl(vault.path(), vault.path(), vec![LINK.to_owned(), LINK.replace(' ', "\u{a0}")]);
         assert!(found.iter().all(Option::is_some), "{found:?}");
         assert!(vault.path().join(found[0].as_deref().unwrap()).is_file());
     }

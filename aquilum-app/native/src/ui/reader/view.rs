@@ -19,7 +19,7 @@ impl ReaderView {
         let quote_button = can_quote.then(|| NewWidget::new(TextButton::new(t("reader.quote"), Variant::Primary).size(ControlSize::S)));
         let ids = ReaderIds { settings: settings_button.id(), close: close.id(), quote: quote_button.as_ref().map(NewWidget::id), pdf: pdf_controls.iter().map(NewWidget::id).collect() };
         let view = ReaderView {
-            layer_id: None,
+            layer: Default::default(),
             intro: crate::ui::widgets::Intro::new(crate::ui::widgets::NORMAL),
             session,
             pdf_controls: pdf_controls.into_iter().map(NewWidget::to_pod).collect(),

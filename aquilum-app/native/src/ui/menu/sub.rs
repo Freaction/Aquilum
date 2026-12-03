@@ -5,21 +5,25 @@ use masonry::properties::types::CrossAxisAlignment;
 use masonry::widgets::Flex;
 
 use super::item::MenuItem;
+use crate::ui::icons::Icon;
 use crate::ui::tokens::size;
 use crate::ui::widgets::{MaxContent, spaced};
 
 pub struct Swatch<'a> {
     pub label: &'a str,
     pub color: Option<Color>,
+    pub icon: Option<Icon>,
 }
 
 pub struct Submenu<'a> {
     pub at: usize,
     pub items: &'a [Swatch<'a>],
     pub checked: usize,
+    pub columns: usize,
 }
 
 pub(super) struct Sub {
+    pub(super) at: usize,
     pub(super) top: f64,
     pub(super) panel: WidgetPod<Flex>,
     pub(super) shown: bool,
@@ -46,9 +50,13 @@ impl Sub {
 
     pub(super) fn new(spec: &Submenu<'_>, top: f64) -> Self {
         let mut column = Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch);
-        for (index, swatch) in spec.items.iter().enumerate() {
-            column = column.with_fixed(NewWidget::new(MenuItem::swatch(index, swatch.label, swatch.color, spec.checked == index)));
+        let mut items = spec.items.iter().enumerate().map(|(index, swatch)| NewWidget::new(MenuItem::swatch(spec.at, index, swatch, spec.checked == index)));
+        while let Some(item) = items.next() {
+            column = column.with_fixed(match spec.columns {
+                0 | 1 => item.erased(),
+                columns => spaced(items.by_ref().take(columns - 1).fold(Flex::row().with_fixed(item), Flex::with_fixed), size::GAP_XS, 0.0).erased(),
+            });
         }
-        Sub { top, panel: panel(column).to_pod(), shown: false, rect: Rect::ZERO }
+        Sub { at: spec.at, top, panel: panel(column).to_pod(), shown: false, rect: Rect::ZERO }
     }
 }

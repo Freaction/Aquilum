@@ -16,8 +16,8 @@ fn started(device: &Device, remote: &Arc<FakeRemote>, folder: &Path) -> SyncServ
     fs::create_dir_all(folder).unwrap();
     fs::write(folder.join("dropbox.json"), "{}").unwrap();
     let remote = Arc::clone(remote);
-    let service = SyncService::with(folder.to_path_buf(), Box::new(move |_, _| Ok(Arc::clone(&remote) as Arc<dyn Remote>)));
-    service.start(Arc::downgrade(&device.core));
+    let service = SyncService::with(crate::sync::Cloud::Dropbox, folder.to_path_buf(), Box::new(move |_, _| Ok(Arc::clone(&remote) as Arc<dyn Remote>)));
+    service.start(Arc::downgrade(&device.core), Vec::new());
     service.set_vault(Some((device.root.clone(), NOTES_ONLY)), 0);
     service
 }
@@ -142,7 +142,7 @@ fn a_pass_without_network_is_offline_and_waits_for_its_turn() {
 #[test]
 fn the_cloud_vaults_need_a_login() {
     let (remote, folder) = (Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
-    let service = SyncService::with(folder.path().to_path_buf(), Box::new(move |_, _| Ok(Arc::clone(&remote) as Arc<dyn Remote>)));
+    let service = SyncService::with(crate::sync::Cloud::Dropbox, folder.path().to_path_buf(), Box::new(move |_, _| Ok(Arc::clone(&remote) as Arc<dyn Remote>)));
 
     assert!(matches!(service.vaults(), Err(SyncError::Remote(RemoteError::Auth))));
 }
@@ -160,4 +160,76 @@ fn sending_a_large_file_marks_it_at_once_and_uploads_it() {
     assert!(!service.large()[0].kept);
     until("файл в облаке", || remote.paths() == vec!["Видео.mp4".to_owned()]);
     finish(service);
+}
+
+#[test]
+fn the_backup_cloud_takes_its_turn_writes_to_its_own_folder_and_brings_nothing_back() {
+    let device = Device::new();
+    let (dropbox, yandex) = (Arc::new(FakeRemote::default()), Arc::new(FakeRemote::default()));
+    let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    dropbox.slow_transfers(Duration::from_millis(2));
+    yandex.slow_transfers(Duration::from_millis(2));
+    yandex.put(crate::sync::role::COPY, "");
+    yandex.put("Чужая.md", "в папке копии");
+    for index in 0..30 {
+        device.write(&format!("Заметка {index}.md"), &index.to_string());
+    }
+    fs::create_dir_all(two.path()).unwrap();
+    fs::write(two.path().join("backup"), crate::sync::shared::FRESH).unwrap();
+    let names = Arc::new(std::sync::Mutex::new(Vec::new()));
+
+    let sync = started(&device, &dropbox, one.path());
+    let copy = {
+        fs::write(two.path().join("dropbox.json"), "{}").unwrap();
+        let (remote, names) = (Arc::clone(&yandex), Arc::clone(&names));
+        let service = SyncService::with(crate::sync::Cloud::Dropbox, two.path().to_path_buf(), Box::new(move |_, name| {
+            names.lock().unwrap().push(name.to_owned());
+            Ok(Arc::clone(&remote) as Arc<dyn Remote>)
+        }));
+        service.start(Arc::downgrade(&device.core), Vec::new());
+        service.set_vault(Some((device.root.clone(), NOTES_ONLY)), 0);
+        service
+    };
+    until("синхронизация и копия прошли", || synced(&sync) && synced(&copy) && yandex.paths().len() == 32);
+
+    assert!(copy.backup() && !sync.backup());
+    let base = device.root.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(names.lock().unwrap().iter().filter(|name| !name.is_empty()).all(|name| *name == base), "{:?}", names.lock().unwrap());
+    assert!(device.read("Чужая.md").is_none(), "из копии ничего не скачивается");
+    assert_eq!(dropbox.paths().len(), 30);
+    [sync, copy].into_iter().for_each(finish);
+}
+
+#[test]
+fn disconnecting_forgets_the_backup_role() {
+    let folder = tempfile::tempdir().unwrap();
+    fs::write(folder.path().join("dropbox.json"), "{}").unwrap();
+    fs::write(folder.path().join("backup"), crate::sync::shared::FRESH).unwrap();
+    let service = SyncService::with(crate::sync::Cloud::Dropbox, folder.path().to_path_buf(), Box::new(|_, _| Err(RemoteError::Auth.into())));
+    assert!(service.backup());
+
+    service.disconnect().unwrap();
+
+    assert!(!service.backup() && !service.status().connected());
+}
+
+#[test]
+fn a_copy_becomes_the_main_cloud_at_once_without_a_vault_or_a_pass() {
+    let (folder, remote) = (tempfile::tempdir().unwrap(), Arc::new(FakeRemote::default()));
+    fs::write(folder.path().join("dropbox.json"), "{}").unwrap();
+    fs::write(folder.path().join("backup"), crate::sync::shared::FRESH).unwrap();
+    let cloud = Arc::clone(&remote);
+    let service = SyncService::with(crate::sync::Cloud::Dropbox, folder.path().to_path_buf(), Box::new(move |_, _| Ok(Arc::clone(&cloud) as Arc<dyn Remote>)));
+
+    service.shared.hold(false);
+    assert!(!service.backup(), "роль на устройстве меняется сразу");
+    for _ in 0..2 {
+        service.shared.assign(false).unwrap();
+        assert_eq!(remote.paths(), [crate::sync::role::MAIN], "повторное нажатие ничего не ломает");
+    }
+
+    service.shared.hold(true);
+    service.shared.assign(true).unwrap();
+    assert!(service.backup());
+    assert_eq!(remote.paths(), [crate::sync::role::COPY]);
 }

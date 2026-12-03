@@ -48,7 +48,7 @@ enum Side {
 }
 
 pub struct ReaderView {
-    layer_id: Option<u64>,
+    layer: crate::render::fade::LayerId,
     intro: crate::ui::widgets::Intro,
     session: Content,
     settings: Settings,

@@ -24,11 +24,10 @@ impl TreeModel {
             self.expanded.remove(&key);
             self.expanded.insert(identity(&path), path);
         }
-        let painted: Vec<(String, PathBuf, &'static str)> =
-            self.colors.iter().filter_map(|(key, (path, color))| Some((key.clone(), shifted(path, from, to)?, *color))).collect();
-        for (key, path, color) in painted {
-            self.colors.remove(&key);
-            self.colors.insert(identity(&path), (path, color));
+        let decorated: Vec<_> = self.decor.iter().filter_map(|(key, (path, names))| Some((key.clone(), shifted(path, from, to)?, *names))).collect();
+        for (key, path, names) in decorated {
+            self.decor.remove(&key);
+            self.decor.insert(identity(&path), (path, names));
         }
     }
 

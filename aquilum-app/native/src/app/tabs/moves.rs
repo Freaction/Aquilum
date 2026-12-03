@@ -23,7 +23,7 @@ impl App {
         self.commit_note();
         self.follow_move(root, &from, &to);
         let (failed, wake) = (self.failed_renames.0.clone(), std::sync::Arc::clone(&self.workspace.wake));
-        file_ops::rename(&self.workspace.core, from.clone(), to.clone(), move || {
+        file_ops::rename(&self.workspace.core, &self.files_undo, from.clone(), to.clone(), move || {
             let _ = failed.send((from, to));
             wake();
         });

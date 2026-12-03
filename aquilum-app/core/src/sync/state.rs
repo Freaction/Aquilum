@@ -20,6 +20,12 @@ pub enum SyncStatus {
     Failed(String),
 }
 
+impl SyncStatus {
+    pub fn connected(&self) -> bool {
+        !matches!(self, Self::Off(_) | Self::Login)
+    }
+}
+
 #[derive(Default)]
 pub struct State {
     pub vault: Option<(PathBuf, SyncSettings, i64)>,

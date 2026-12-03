@@ -1,4 +1,4 @@
-mod paint;
+pub(super) mod paint;
 mod pointer;
 
 pub(super) use paint::{Look, Texts, paint as paint_row};
@@ -20,7 +20,7 @@ pub enum RowAction {
     Press(Modifiers),
     DragStart(Point),
     DragMove(Point),
-    Drop(Point),
+    Drop(Option<Point>),
     ContextMenu(Point),
 }
 
@@ -29,13 +29,14 @@ pub struct TreeRow {
     pressed: bool,
     down_at: Option<Point>,
     dragging: bool,
+    held: bool,
     drop_over: bool,
     texts: Texts,
 }
 
 impl TreeRow {
     pub fn new(row: Row) -> Self {
-        TreeRow { row, pressed: false, down_at: None, dragging: false, drop_over: false, texts: Texts::default() }
+        TreeRow { row, pressed: false, down_at: None, dragging: false, held: false, drop_over: false, texts: Texts::default() }
     }
 
     #[cfg(test)]
@@ -90,7 +91,7 @@ impl Widget for TreeRow {
         len_req: LenReq,
         _cross_length: Option<Length>,
     ) -> Length {
-        crate::ui::widgets::fixed_height(axis, len_req, Self::height(), || paint::text_x(self.row.depth) + size::SIDEBAR_ITEM_PADDING)
+        crate::ui::widgets::fixed_height(axis, len_req, Self::height(), || paint::text_x(&self.row) + size::SIDEBAR_ITEM_PADDING)
     }
 
     fn layout(&mut self, _ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, _size: Size) {}
@@ -102,7 +103,7 @@ impl Widget for TreeRow {
     }
 
     fn get_cursor(&self, _ctx: &masonry::core::QueryCtx<'_>, _pos: Point) -> masonry::core::CursorIcon {
-        if self.dragging { masonry::core::CursorIcon::Grabbing } else { masonry::core::CursorIcon::Default }
+        if self.dragging { masonry::core::CursorIcon::Grabbing } else { masonry::core::CursorIcon::ContextMenu }
     }
 
     fn accessibility_role(&self) -> Role {

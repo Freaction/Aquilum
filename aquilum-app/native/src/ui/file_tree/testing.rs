@@ -5,6 +5,10 @@ use masonry::core::WidgetId;
 use super::FileTree;
 
 impl FileTree {
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
     pub fn built_rows(&self) -> std::ops::Range<usize> {
         self.first..self.first + self.row_ids.len()
     }

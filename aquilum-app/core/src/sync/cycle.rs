@@ -31,6 +31,8 @@ pub struct Vault<'a> {
     pub watch: &'a dyn Watch,
     pub allow_deletions: bool,
     pub allowed: &'a [String],
+    pub backup: bool,
+    pub alone: bool,
 }
 
 impl Vault<'_> {
@@ -68,7 +70,9 @@ pub fn run(vault: &Vault<'_>) -> Result<Outcome, SyncError> {
         return Ok(outcome);
     }
     let (view, cursor) = observe(vault)?;
-    if view.emptied() && !records.is_empty() {
+    let restore = vault.backup && vault.alone && records.is_empty() && local.files.is_empty();
+    let vault = &Vault { backup: vault.backup && !restore, ..*vault };
+    if view.emptied() && !records.is_empty() && !vault.backup {
         return Err(RemoteError::Failed("папка в облаке пуста или пропала, а файлы уже синхронизировались — проход остановлен".into()).into());
     }
     let paths: BTreeSet<&String> = local.files.keys().chain(view.paths()).chain(records.keys()).filter(|path| !local.kept.contains(*path)).collect();

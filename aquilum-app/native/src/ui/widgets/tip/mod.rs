@@ -26,7 +26,7 @@ enum State {
 }
 
 pub struct Tip {
-    pub(in crate::ui::widgets) label: bool,
+    pub(crate) label: bool,
     keys: Option<String>,
     axis: Axis,
     state: State,

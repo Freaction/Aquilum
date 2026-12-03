@@ -1,6 +1,7 @@
 use super::*;
 use aquilum_core::settings::models::SyncSettings;
-use aquilum_core::sync::{Large, Progress, Stage};
+use aquilum_core::sync::{Cloud, Large, Progress, Stage};
+use crate::ui::icons::logos;
 
 const INTERVALS: [u64; 5] = [0, 30, 60, 300, 600];
 
@@ -47,16 +48,21 @@ fn large_row(large: &Large) -> Row {
     info(path.clone(), Some(format!("{} · {place}", format_size(large.size))), Control::Buttons(send.into_iter().chain(reveal).chain([trash]).collect()))
 }
 
-fn status(ctx: &Context) -> String {
-    match &ctx.sync {
+fn role(state: &CloudState, part: &str) -> String {
+    format!("settings.sync.{}{part}", if state.backup { "copy" } else { "main" })
+}
+
+fn status(state: &CloudState) -> String {
+    match &state.status {
         SyncStatus::Off(None) => t("settings.sync.off"),
         SyncStatus::Off(Some(error)) | SyncStatus::Failed(error) => error.clone(),
         SyncStatus::Login => t("settings.sync.login"),
         SyncStatus::Deletions { planned, synced } => t_with("settings.sync.deletions", &[("planned", &planned.to_string()), ("synced", &synced.to_string())]),
         SyncStatus::Offline => t("settings.sync.offline"),
         SyncStatus::Unsynced { files, first } => t_with("settings.sync.unsynced", &[("files", &plural("settings.trash.files", *files as u64)), ("error", first)]),
-        SyncStatus::Running(_) | SyncStatus::Ready => match ctx.sync_last {
-            Some(at) => t_with("settings.sync.done", &[("time", &crate::dates::date_time(at))]),
+        SyncStatus::Running(_) => t(&role(state, "Running")),
+        SyncStatus::Ready => match state.last {
+            Some(at) => t_with(&role(state, "Done"), &[("time", &crate::dates::date_time(at))]),
             None => t("settings.sync.connected"),
         },
     }
@@ -78,21 +84,40 @@ fn running(progress: &Progress) -> String {
     }
 }
 
-fn provider(ctx: &Context, enabled: bool) -> Control {
-    let disconnect = || button("disconnect", Action::SyncDisconnect);
-    let indicator = match ctx.sync {
-        SyncStatus::Off(_) => return Control::Buttons(vec![button("connect", Action::SyncConnect)]),
-        SyncStatus::Login => return Control::Buttons(vec![button("cancel", Action::SyncDisconnect)]),
-        SyncStatus::Deletions { .. } => return Control::Buttons(vec![button("allowDeletions", Action::SyncAllowDeletions), disconnect()]),
-        SyncStatus::Running(_) => Some(Indicator::Syncing),
-        SyncStatus::Ready => ctx.sync_last.map(|_| Indicator::Synced),
-        SyncStatus::Offline => None,
-        SyncStatus::Unsynced { .. } | SyncStatus::Failed(_) => Some(Indicator::Failed),
-    };
-    match indicator.filter(|_| enabled) {
-        Some(indicator) => Control::Indicated(vec![disconnect()], indicator),
-        None => Control::Buttons(vec![disconnect()]),
+fn provider(state: &CloudState, backup: bool) -> Control {
+    let cloud = state.cloud;
+    let promote = state.backup.then(|| button("makeMain", Action::SyncMakeMain(cloud)));
+    let more = button("more", Action::Menu(promote.into_iter().chain([button("disconnect", Action::SyncDisconnect(cloud))]).collect())).icon(ButtonIcon::More);
+    match state.status {
+        SyncStatus::Off(_) => Control::Buttons(vec![button("connect", Action::SyncConnect(cloud, backup))]),
+        SyncStatus::Login => Control::Buttons(vec![button("cancel", Action::SyncDisconnect(cloud))]),
+        SyncStatus::Deletions { .. } => Control::Buttons(vec![button("allowDeletions", Action::SyncAllowDeletions(cloud)), more]),
+        SyncStatus::Running(_) => Control::Indicated(vec![more], Indicator::Syncing),
+        SyncStatus::Unsynced { .. } | SyncStatus::Failed(_) => Control::Indicated(vec![more], Indicator::Failed),
+        SyncStatus::Ready | SyncStatus::Offline => Control::Buttons(vec![more]),
     }
+}
+
+fn cloud_row(state: &CloudState, main: Option<Cloud>) -> Row {
+    let backup = main.is_some_and(|main| main != state.cloud);
+    let hint = if backup && state.status == SyncStatus::Off(None) {
+        t("settings.sync.backupHint")
+    } else if main.is_none() && state.backup && matches!(state.status, SyncStatus::Running(_) | SyncStatus::Ready) {
+        t("settings.sync.copyAlone")
+    } else {
+        status(state)
+    };
+    let mut row = info(t(&format!("settings.sync.{}", state.cloud.key())), Some(hint), provider(state, backup));
+    row.tag = state.status.connected().then(|| (t(&role(state, "")), if state.backup { Tone::Muted } else { Tone::Success }));
+    row.logo = Some(match state.cloud {
+        Cloud::Dropbox => &logos::DROPBOX,
+        Cloud::Yandex => &logos::YANDEX_DISK,
+    });
+    if state.status == SyncStatus::Offline && let Some(due) = state.due {
+        row.description = None;
+        row.countdown = Some((due, offline_retry as fn(u64) -> String));
+    }
+    row
 }
 
 fn files(ctx: &Context) -> Option<Block> {
@@ -111,30 +136,30 @@ fn files(ctx: &Context) -> Option<Block> {
 }
 
 pub(super) fn sync(_config: &AppConfig, ctx: &Context) -> Vec<Block> {
-    let enabled = ctx.vault_sync.is_some_and(|vault| vault.enabled);
-    let mut dropbox = info(t("settings.sync.dropbox"), Some(status(ctx)), provider(ctx, enabled));
-    if ctx.sync == SyncStatus::Offline && let Some(due) = ctx.sync_due {
-        dropbox.description = None;
-        dropbox.countdown = Some((due, offline_retry as fn(u64) -> String));
+    let main = ctx.clouds.iter().find(|state| !state.backup && !matches!(state.status, SyncStatus::Off(_))).map(|state| state.cloud);
+    let mut clouds: Vec<&CloudState> = ctx.clouds.iter().collect();
+    clouds.sort_by_key(|state| (main != Some(state.cloud), !state.status.connected()));
+    let mut blocks = vec![Block { title: t("settings.sync.providers"), rows: clouds.into_iter().map(|state| cloud_row(state, main)).collect() }];
+    let connected: Vec<&CloudState> = ctx.clouds.iter().filter(|state| state.status.connected()).collect();
+    let Some(vault) = ctx.vault_sync.filter(|_| !connected.is_empty()) else { return blocks };
+    let mut schedule = vault_row("enabled", intervals(vault), set_interval);
+    schedule.countdown = connected.iter().filter_map(|state| state.due).min().map(|at| (at, next_sync as fn(u64) -> String));
+    let progress = connected.iter().find_map(|state| match &state.status {
+        SyncStatus::Running(progress) => Some(progress),
+        _ => None,
+    });
+    if vault.enabled && let Some(progress) = progress {
+        schedule.description = Some(running(progress));
     }
-    let mut blocks = vec![Block { title: t("settings.sync.providers"), rows: vec![dropbox] }];
-    let connected = !matches!(ctx.sync, SyncStatus::Off(_) | SyncStatus::Login);
-    let Some(vault) = ctx.vault_sync.filter(|_| connected) else { return blocks };
-    let mut rows = Vec::new();
+    let mut rows = vec![schedule];
+    if vault.enabled {
+        rows.push(vault_row("trash", Control::Switch(vault.trash), |s, v| s.trash = flag(v)));
+        rows.push(vault_row("history", Control::Switch(vault.history), |s, v| s.history = flag(v)));
+    }
     if vault.enabled && ctx.sync_size.synced > 0 {
         let files = plural("settings.trash.files", ctx.sync_size.files);
         let text = t_with("settings.sync.sizeValue", &[("files", &files), ("size", &format_size(ctx.sync_size.synced))]);
         rows.push(info(t("settings.sync.size"), None, Control::Status { text, tone: Tone::Muted }));
-    }
-    let mut schedule = vault_row("enabled", intervals(vault), set_interval);
-    schedule.countdown = ctx.sync_due.map(|at| (at, next_sync as fn(u64) -> String));
-    if vault.enabled && let SyncStatus::Running(progress) = &ctx.sync {
-        schedule.description = Some(running(progress));
-    }
-    rows.push(schedule);
-    if vault.enabled {
-        rows.push(vault_row("trash", Control::Switch(vault.trash), |s, v| s.trash = flag(v)));
-        rows.push(vault_row("history", Control::Switch(vault.history), |s, v| s.history = flag(v)));
     }
     blocks.push(Block { title: t("settings.sync.settings"), rows });
     blocks.extend(files(ctx));

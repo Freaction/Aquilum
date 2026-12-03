@@ -1,10 +1,5 @@
 use super::*;
 
-impl Drop for ReaderView {
-    fn drop(&mut self) {
-        if let Some(id) = self.layer_id { crate::render::fade::forget(id); }
-    }
-}
 
 impl Widget for ReaderView {
     type Action = ReaderAction;
@@ -70,9 +65,7 @@ impl Widget for ReaderView {
     }
 
     fn paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
-        let id = ctx.widget_id().to_raw();
-        self.layer_id = Some(id);
-        crate::render::fade::publish_covers(id, self.intro.value() >= 1.0);
+        self.layer.covers(ctx.widget_id().to_raw(), self.intro.value() >= 1.0);
         self.draw(ctx, painter);
     }
 

@@ -11,6 +11,7 @@ impl TreeRow {
             PointerEvent::Down(e) if pointer::press(e.button) => {
                 self.pressed = true;
                 self.dragging = false;
+                self.held = e.state.count == 0;
                 self.down_at = Some(logical(e.state.position, e.state.scale_factor));
                 ctx.capture_pointer();
             }
@@ -32,11 +33,13 @@ impl TreeRow {
                 self.pressed = false;
                 self.dragging = false;
                 let at = logical(e.state.position, e.state.scale_factor);
-                ctx.submit_action::<RowAction>(RowAction::Drop(at));
+                ctx.submit_action::<RowAction>(RowAction::Drop(Some(at)));
             }
             PointerEvent::Up(e) if pointer::press(e.button) && self.pressed => {
                 self.pressed = false;
-                if ctx.is_hovered() {
+                if self.held {
+                    ctx.submit_action::<RowAction>(RowAction::ContextMenu(logical(e.state.position, e.state.scale_factor)));
+                } else if ctx.is_hovered() {
                     let m = e.state.modifiers;
                     ctx.submit_action::<RowAction>(RowAction::Press(Modifiers { action: pointer::toggle(m), shift: crate::ui::keymap::extend(m) }));
                 }
@@ -46,6 +49,9 @@ impl TreeRow {
                 ctx.submit_action::<RowAction>(RowAction::ContextMenu(at));
             }
             PointerEvent::Cancel(_) => {
+                if self.dragging {
+                    ctx.submit_action::<RowAction>(RowAction::Drop(None));
+                }
                 self.pressed = false;
                 self.dragging = false;
             }

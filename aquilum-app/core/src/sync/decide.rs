@@ -45,11 +45,20 @@ pub fn settle<'a>(vault: &Vault<'_>, mut facts: Facts<'a>) -> Result<Option<(Fac
     facts.hash = hash;
     let remote = remote_side(&facts);
     let equal = local == Side::Changed && remote == Side::Changed && equal(vault, &facts)?;
-    Ok(match decide(local, remote, equal) {
+    let action = decide(local, remote, equal).and_then(|action| if vault.backup { copied(action, &facts) } else { Some(action) });
+    Ok(match action {
         Some(action) => Some((facts, action)),
         None if drifted(&facts) => Some((facts, Action::Match)),
         None => None,
     })
+}
+
+fn copied(action: Action, facts: &Facts<'_>) -> Option<Action> {
+    match action {
+        Action::Pull if facts.local.is_none() => facts.record.map(|_| Action::DeleteRemote),
+        Action::Pull | Action::Conflict | Action::DeleteLocal => Some(Action::Push),
+        action => Some(action),
+    }
 }
 
 fn local_change(root: &Path, path: &str, local: Option<&LocalFile>, record: Option<&Record>) -> Result<(Side, Option<String>), SyncError> {

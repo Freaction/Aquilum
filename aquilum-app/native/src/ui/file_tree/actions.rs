@@ -36,7 +36,7 @@ impl FileTree {
             && action.downcast_ref::<Pressed>().is_some()
         {
             if id == toolbar.collapse {
-                if self.model.collapse_all() {
+                if self.model.toggle_all() {
                     self.save_expanded();
                     self.first = Self::first_near(self.offset);
                     self.refresh(root);
@@ -93,21 +93,23 @@ impl FileTree {
                 return self.commit_rename(root, &name);
             }
         }
+        match action {
+            RowAction::DragMove(at) => return self.drag_to(root, *at),
+            RowAction::Drop(at) => {
+                at.map(|at| self.drag_to(root, at));
+                return self.drop(root, at.is_some());
+            }
+            _ => {}
+        }
         let index = self.first + self.row_ids.iter().position(|&row| row == id)?;
         let modifiers = match action {
             RowAction::Press(modifiers) => *modifiers,
             RowAction::DragStart(at) => {
+                self.drop(root, false);
                 self.start_drag(root, index, *at);
                 return None;
             }
-            RowAction::DragMove(at) => {
-                self.drag_to(root, *at);
-                return None;
-            }
-            RowAction::Drop(at) => {
-                self.drag_to(root, *at);
-                return self.drop(root);
-            }
+            RowAction::DragMove(_) | RowAction::Drop(_) => return None,
             RowAction::ContextMenu(at) => return self.context_menu(root, index, *at),
         };
         match self.model.press(index, modifiers)? {
@@ -125,6 +127,13 @@ impl FileTree {
         let targets = self.model.focus(index);
         self.refresh(root);
         Some(TreeAction::ContextMenu { targets, clicked: row.path, folder: row.folder, at })
+    }
+
+    pub fn empty_menu(&self, root: &RenderRoot, at: Point) -> Option<TreeAction> {
+        let clicked = self.model.root()?.to_path_buf();
+        let area = root.get_widget(self.scroll?.id())?.ctx().bounding_box();
+        let rows = self.row_ids.last().and_then(|&row| root.get_widget(row)).map_or(f64::MIN, |row| row.ctx().bounding_box().y1);
+        (area.contains(at) && at.y > rows).then(|| TreeAction::ContextMenu { targets: Vec::new(), clicked, folder: true, at })
     }
 
     pub fn start_rename(&mut self, root: &mut RenderRoot, path: PathBuf) {
@@ -150,7 +159,7 @@ impl FileTree {
         };
         self.model.patch(&from, &to, &name);
         self.save_expanded();
-        self.save_colors();
+        self.save_decor();
         self.refresh(root);
         Some(TreeAction::Rename { from, to })
     }

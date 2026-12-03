@@ -1,11 +1,17 @@
 mod account;
 mod apply;
+mod cloud;
+mod clouds;
 mod conflict;
 mod cycle;
 mod decide;
 pub mod dropbox;
+pub mod yandex;
 mod halt;
+mod http;
 mod measure;
+#[cfg(test)]
+mod mock;
 mod oauth;
 mod progress;
 mod records;
@@ -16,6 +22,7 @@ mod shared;
 mod state;
 mod transfer;
 pub(crate) use transfer::TRANSFERS;
+mod role;
 mod view;
 mod worker;
 
@@ -23,6 +30,8 @@ mod worker;
 mod tests;
 
 pub use account::Account;
+pub use cloud::Cloud;
+pub use clouds::Clouds;
 pub use cycle::{run, Outcome, Vault, Watch, LARGE};
 pub use progress::{Count, Progress, Stage};
 pub use oauth::{Client, Login, Tokens};

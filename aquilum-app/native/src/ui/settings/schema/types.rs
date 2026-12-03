@@ -3,7 +3,8 @@ use std::time::Instant;
 
 use aquilum_core::mcp::McpStatus;
 use aquilum_core::settings::models::{AppConfig, SyncSettings};
-use aquilum_core::sync::{Large, Size, SyncStatus};
+use aquilum_core::sync::{Cloud, Large, Size, SyncStatus};
+use crate::ui::icons::logos::Logo;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -24,6 +25,15 @@ pub enum Setter {
     Playback,
 }
 
+#[derive(Clone)]
+pub struct CloudState {
+    pub cloud: Cloud,
+    pub status: SyncStatus,
+    pub due: Option<std::time::Instant>,
+    pub last: Option<u64>,
+    pub backup: bool,
+}
+
 pub struct Context {
     pub workspace: Option<PathBuf>,
     pub scale: f64,
@@ -33,19 +43,17 @@ pub struct Context {
     pub trash_page: usize,
     pub autostart: Option<bool>,
     pub update: Option<crate::updater::Status>,
-    pub sync: SyncStatus,
+    pub clouds: Vec<CloudState>,
     pub vault_sync: Option<SyncSettings>,
     pub sync_large: Vec<Large>,
     pub sync_size: Size,
-    pub sync_due: Option<Instant>,
-    pub sync_last: Option<u64>,
     pub dictation: Option<super::DictationState>,
 }
 
 impl Context {
     #[cfg(test)]
     pub fn new(scale: f64) -> Self {
-        Context { workspace: None, scale, home_page: String::new(), mcp: None, copied: None, trash_page: 0, autostart: None, update: None, sync: SyncStatus::Off(None), vault_sync: None, sync_large: Vec::new(), sync_size: Size::default(), sync_due: None, sync_last: None, dictation: None }
+        Context { workspace: None, scale, home_page: String::new(), mcp: None, copied: None, trash_page: 0, autostart: None, update: None, clouds: Cloud::ALL.iter().map(|&cloud| CloudState { cloud, status: SyncStatus::Off(None), due: None, last: None, backup: false }).collect(), vault_sync: None, sync_large: Vec::new(), sync_size: Size::default(), dictation: None }
     }
 }
 
@@ -53,9 +61,11 @@ impl Context {
 pub enum Action {
     OpenTrash,
     Wipe(Wipe),
-    SyncConnect,
-    SyncDisconnect,
-    SyncAllowDeletions,
+    SyncConnect(Cloud, bool),
+    SyncDisconnect(Cloud),
+    SyncAllowDeletions(Cloud),
+    SyncMakeMain(Cloud),
+    Menu(Vec<Button>),
     Reveal(String),
     SyncSend(Vec<String>),
     Trash(String),
@@ -100,12 +110,12 @@ pub enum ButtonIcon {
     Upload,
     Copy,
     Copied,
+    More,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Indicator {
     Syncing,
-    Synced,
     Failed,
 }
 
@@ -130,6 +140,7 @@ pub enum Tone {
     Muted,
     Secondary,
     Danger,
+    Success,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -196,6 +207,8 @@ pub struct Row {
     pub setter: Option<Setter>,
     pub code: Option<String>,
     pub countdown: Option<(Instant, fn(u64) -> String)>,
+    pub logo: Option<&'static Logo>,
+    pub tag: Option<(String, Tone)>,
 }
 
 pub struct Block {

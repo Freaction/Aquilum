@@ -140,6 +140,10 @@ impl Remote for FakeRemote {
         Ok(self.online()?.files.values().cloned().collect())
     }
 
+    fn find(&self, path: &str) -> RemoteResult<Option<RemoteFile>> {
+        Ok(self.online()?.files.get(&key(path)).cloned())
+    }
+
     fn delta(&self, cursor: &str) -> RemoteResult<Option<Delta>> {
         let mut state = self.online()?;
         if std::mem::take(&mut state.expired) {

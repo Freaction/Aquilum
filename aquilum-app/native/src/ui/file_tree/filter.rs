@@ -16,6 +16,7 @@ impl FileTree {
     }
 
     pub fn press_outside(&mut self, root: &mut RenderRoot, at: Point) {
+        self.drop(root, false);
         let Some(toolbar) = self.toolbar.filter(|toolbar| root.focused_widget() == Some(toolbar.filter.id())) else { return };
         let pressed = root.get_layer_root(0).find_widget_under_pointer(at).map(|widget| widget.id());
         let inside = pressed.zip(root.get_widget(toolbar.input)).is_some_and(|(id, input)| input.find_widget_by_id(id).is_some());

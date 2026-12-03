@@ -45,12 +45,13 @@ pub(super) fn across(core: &Core, vault: &Vault, destination: &Vault, notes: &[P
 }
 
 fn embedded(vault: &Vault, notes: &[PathBuf]) -> BTreeSet<String> {
-    let names: Vec<String> = notes.iter().filter_map(|note| std::fs::read_to_string(note).ok()).flat_map(|text| attachments(&text)).collect();
-    let found = resolve_attachments_impl(&vault.root, names.clone());
-    names
-        .into_iter()
-        .zip(found)
-        .filter_map(|(name, found)| found.or_else(|| vault.root.join(&name).is_file().then(|| name.replace('\\', "/"))))
+    notes
+        .iter()
+        .flat_map(|note| {
+            let names = std::fs::read_to_string(note).map(|text| attachments(&text)).unwrap_or_default();
+            let found = resolve_attachments_impl(&vault.root, note.parent().unwrap_or(&vault.root), names.clone());
+            names.into_iter().zip(found).filter_map(|(name, found)| found.or_else(|| vault.root.join(&name).is_file().then(|| name.replace('\\', "/"))))
+        })
         .collect()
 }
 

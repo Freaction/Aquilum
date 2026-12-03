@@ -15,9 +15,13 @@ pub fn content_hash(content: &dyn Content) -> io::Result<String> {
         })?;
         whole.update(block.finalize());
     }
-    let mut hex = String::with_capacity(64);
-    for byte in whole.finalize() {
+    Ok(hex(&whole.finalize()))
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    let mut hex = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
         let _ = write!(hex, "{byte:02x}");
     }
-    Ok(hex)
+    hex
 }

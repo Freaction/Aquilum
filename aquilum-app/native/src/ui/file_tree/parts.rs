@@ -86,10 +86,7 @@ pub(super) fn empty_state() -> (NewWidget<Flex>, WidgetId) {
 }
 
 pub(super) fn rename_field(row: &Row) -> (NewWidget<Flex>, Handle<TextEditor>) {
-    let indent = size::SIDEBAR_ITEM_PADDING
-        + row.depth as f64 * size::SIDEBAR_TREE_INDENT
-        + size::SIDEBAR_ICON_SIZE
-        + size::SIDEBAR_ITEM_GAP;
+    let indent = super::row::paint::text_x(row);
     let field = NewWidget::new(TextEditor::single_line(&row.name).renaming().styled(|| style::ui_text(size::SIDEBAR_ICON_SIZE as f32)))
         .with_class(style::SIDEBAR_FIELD);
     let handle = Handle::of(&field);

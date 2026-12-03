@@ -31,14 +31,14 @@ fn sync_settings_snapshot() {
 
     let mut h = h.restarted(1.0);
     let started = std::time::Instant::now();
-    while h.app.workspace.core.sync.large().len() < 2 {
+    while h.app.workspace.core.sync.get(aquilum_core::sync::Cloud::Dropbox).large().len() < 2 {
         assert!(started.elapsed().as_secs() < 10, "список больших файлов не появился");
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     h.app.open_settings(&mut h.root);
     h.open_section(Section::Sync);
     h.snapshot("sync-settings.png");
-    while h.app.workspace.core.sync.due().is_none() {
+    while h.app.workspace.core.sync.get(aquilum_core::sync::Cloud::Dropbox).due().is_none() {
         assert!(started.elapsed().as_secs() < 30, "проход не закончился");
         std::thread::sleep(std::time::Duration::from_millis(5));
     }

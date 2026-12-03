@@ -37,7 +37,7 @@ impl Host {
                 self.pointer_event(PointerEvent::Cancel(TOUCH));
             } else if self.touch.pressed() {
                 self.finish_word();
-                if !self.grab(at, pointer::thumb) {
+                if !self.grab(at, pointer::thumb, 1) {
                     self.pointer_event(PointerEvent::Leave(TOUCH));
                 }
             }
@@ -67,13 +67,13 @@ impl Host {
 
     pub(super) fn touch_due(&mut self, now: Instant) {
         if let Some(at) = self.touch.settle(now) {
-            self.grab(at, pointer::drags);
+            self.grab(at, pointer::drags, 1);
         }
         let Some(at) = self.touch.long_press(now) else { return };
         if self.root.as_ref().is_some_and(|root| pointer::selects(root.cursor_icon())) {
             self.touch.hold();
             self.touch_button_event(at, PointerButton::Primary, 2, true);
-        } else {
+        } else if !self.grab(at, pointer::holds, 0) {
             self.run_gesture(Gesture::LongPress, at);
         }
     }
@@ -108,12 +108,12 @@ impl Host {
         }
     }
 
-    fn grab(&mut self, at: Point, takes: fn(masonry::core::CursorIcon) -> bool) -> bool {
+    fn grab(&mut self, at: Point, takes: fn(masonry::core::CursorIcon) -> bool, count: u8) -> bool {
         self.touch_move(at, PointerButtons::new());
         let grabbed = self.root.as_ref().is_some_and(|root| takes(root.cursor_icon()));
         if grabbed {
             self.touch.hold();
-            self.touch_button_event(at, PointerButton::Primary, 1, true);
+            self.touch_button_event(at, PointerButton::Primary, count, true);
         }
         grabbed
     }

@@ -85,6 +85,7 @@ pub enum Command {
     WideMode,
     Dictate,
     DeleteFiles,
+    UndoFiles,
     ZoomIn,
     ZoomOut,
     ZoomReset,

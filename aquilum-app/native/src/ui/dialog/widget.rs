@@ -46,7 +46,7 @@ impl Widget for Modal {
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
         if matches!(event, Update::WidgetAdded) {
-            self.id = Some(ctx.widget_id().to_raw());
+            self.id.set(ctx.widget_id().to_raw());
             ctx.request_anim_frame();
         }
     }
@@ -101,7 +101,7 @@ impl Widget for Modal {
         let t = theme::current();
         let window = ctx.content_box();
         let fullscreen = self.card_rect.width() >= window.width() - 1.0 && self.card_rect.height() >= window.height() - 1.0;
-        match self.id.filter(|_| self.intro.running() || self.closing) {
+        match self.id.get().filter(|_| self.intro.running() || self.closing) {
             Some(id) => {
                 let v = if self.closing { self.intro.reversed() } else { self.intro.value() };
                 let center = self.card_rect.center().to_vec2();
@@ -111,7 +111,7 @@ impl Widget for Modal {
                 crate::render::fade::publish_fade(id, Fade { backdrop: t.dialog_overlay_bg.multiply_alpha(v as f32), bounds, transform, alpha: v as f32 });
             }
             None => {
-                if let Some(id) = self.id {
+                if let Some(id) = self.id.get() {
                     crate::render::fade::publish_covers(id, fullscreen);
                 }
                 if !fullscreen {

@@ -107,6 +107,7 @@ impl App {
         let folder = crate::vault_files::notes_dir(&self.workspace.core, workspace);
         match file_ops::create_note(&self.workspace.core, &folder, title, content) {
             Ok(path) => {
+                self.files_undo.record(vec![file_ops::Step::Made(path.clone())]);
                 self.tree.paths_changed(root, std::slice::from_ref(&path));
                 self.open(root, path)
             }
@@ -124,6 +125,7 @@ impl App {
         };
         match file_ops::create_note(&self.workspace.core, &folder, None, "") {
             Ok(path) => {
+                self.files_undo.record(vec![file_ops::Step::Made(path.clone())]);
                 self.tree.paths_changed(root, std::slice::from_ref(&path));
                 self.tree.reveal(root, &path);
                 let opened = self.open(root, path.clone());
@@ -138,11 +140,45 @@ impl App {
     }
 
     pub fn pointer_event(&mut self, root: &mut RenderRoot, event: masonry::core::PointerEvent) {
+        let mut menu = None;
         if let masonry::core::PointerEvent::Down(press) = &event {
             let at = press.state.position.to_logical::<f64>(press.state.scale_factor);
-            self.tree.press_outside(root, masonry::kurbo::Point::new(at.x, at.y));
+            let at = masonry::kurbo::Point::new(at.x, at.y);
+            self.tree.press_outside(root, at);
+            menu = self.tree.empty_menu(root, at).filter(|_| crate::ui::keymap::pointer::context(press.button));
         }
         root.handle_pointer_event(event);
+        if let Some(TreeAction::ContextMenu { targets, clicked, folder, at }) = menu {
+            self.open_file_menu(root, targets, clicked, folder, at, None);
+        }
+    }
+
+    pub(super) fn new_folder(&mut self, root: &mut RenderRoot, folder: &Path, inside: Vec<PathBuf>) {
+        match file_ops::create_folder(folder, file_ops::UNTITLED_NOTE, 0) {
+            Ok(path) if inside.is_empty() => {
+                self.files_undo.record(vec![file_ops::Step::Made(path.clone())]);
+                self.show_new_folder(root, path);
+            }
+            Ok(path) => {
+                self.commit_note();
+                file_ops::move_all(&self.workspace.core, &self.files_undo, inside, path.clone(), Some(path.clone()));
+                self.show_new_folder(root, path);
+            }
+            Err(error) => report!("папка не создана: {error}"),
+        }
+    }
+
+    fn show_new_folder(&mut self, root: &mut RenderRoot, path: PathBuf) {
+        self.tree.paths_changed(root, std::slice::from_ref(&path));
+        self.tree.reveal(root, &path);
+        self.tree.start_rename(root, path);
+    }
+
+    pub(super) fn undo_files(&mut self) -> bool {
+        let Some(workspace) = self.tree.root().map(Path::to_path_buf).filter(|_| self.files_undo.any()) else { return false };
+        self.commit_note();
+        self.files_undo.undo(&self.workspace.core, workspace);
+        true
     }
 
     /// Действие в основном окне; `true` — сменилась открытая заметка (и заголовок окна).
@@ -156,14 +192,7 @@ impl App {
             Some(TreeAction::CreateNote) => return self.create_note_titled(root, None, ""),
             Some(TreeAction::NewNote { folder }) => return self.create_note_in(root, &folder),
             Some(TreeAction::NewFolder { folder }) => {
-                match file_ops::create_folder(&folder, file_ops::UNTITLED_NOTE, 0) {
-                    Ok(path) => {
-                        self.tree.paths_changed(root, std::slice::from_ref(&path));
-                        self.tree.reveal(root, &path);
-                        self.tree.start_rename(root, path);
-                    }
-                    Err(error) => report!("папка не создана: {error}"),
-                }
+                self.new_folder(root, &folder, Vec::new());
                 return false;
             }
             Some(TreeAction::SortMenu { button }) => {
@@ -172,7 +201,7 @@ impl App {
             }
             Some(TreeAction::Move { sources, target }) => {
                 self.commit_note();
-                file_ops::move_all(&self.workspace.core, sources, target);
+                file_ops::move_all(&self.workspace.core, &self.files_undo, sources, target, None);
                 return false;
             }
             Some(TreeAction::ContextMenu { targets, clicked, folder, at }) => {

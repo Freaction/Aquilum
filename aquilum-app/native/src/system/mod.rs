@@ -36,7 +36,7 @@ pub fn microphone_allowed() -> bool {
 pub fn set_dark_theme(_: bool) {}
 
 #[cfg(not(target_os = "android"))]
-pub fn show_sync(_: &aquilum_core::sync::SyncService) {}
+pub fn show_sync(_: &aquilum_core::sync::Clouds) {}
 
 #[cfg(not(target_os = "android"))]
 pub fn vaults_home() -> Option<std::path::PathBuf> {

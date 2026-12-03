@@ -41,21 +41,25 @@ impl App {
                 dialog.confirm = Some((confirm, wipe));
                 Effect::None
             }
-            Action::SyncConnect => {
-                match core.sync.connect(core, system::login_links()) {
+            Action::SyncConnect(cloud, backup) => {
+                match core.sync.get(cloud).connect(core, system::login_links(), backup) {
                     Ok(url) => system::open_url(&url),
-                    Err(error) => report!("вход в Dropbox не начат: {error}"),
+                    Err(error) => report!("вход в {cloud:?} не начат: {error}"),
                 }
                 Effect::Content
             }
-            Action::SyncDisconnect => {
-                if let Err(error) = core.sync.disconnect() {
-                    report!("Dropbox не отключён до конца: {error}");
+            Action::SyncDisconnect(cloud) => {
+                if let Err(error) = core.sync.get(cloud).disconnect() {
+                    report!("{cloud:?} не отключён до конца: {error}");
                 }
                 Effect::Content
             }
-            Action::SyncAllowDeletions => {
-                core.sync.allow_deletions();
+            Action::SyncAllowDeletions(cloud) => {
+                core.sync.allow_deletions(cloud);
+                Effect::Content
+            }
+            Action::SyncMakeMain(cloud) => {
+                core.sync.make_main(core, cloud);
                 Effect::Content
             }
             Action::Trash(path) => {
@@ -110,6 +114,7 @@ impl App {
                 system::open_url(&url);
                 Effect::None
             }
+            Action::Menu(_) => Effect::None,
         }
     }
 

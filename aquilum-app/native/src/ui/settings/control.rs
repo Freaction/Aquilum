@@ -24,6 +24,7 @@ pub(super) fn status(text: &str, tone: Tone) -> NewWidget<Label> {
         Tone::Muted => |t| t.text_muted,
         Tone::Secondary => |t| t.text_secondary,
         Tone::Danger => |t| t.text_danger,
+        Tone::Success => |t| t.icon_success,
     };
     selectable(text, paint, None, LEADING)
 }
@@ -87,6 +88,14 @@ fn color_input(bindings: &mut HashMap<WidgetId, Binding>, setter: Option<schema:
 
 fn buttons_row(buttons: &[schema::Button], indicator: Option<Indicator>, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<dyn Widget> {
     let mut flex = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center);
+    if let Some(indicator) = indicator {
+        let (icon, color): (_, crate::ui::widgets::Paint) = match indicator {
+            Indicator::Syncing => (icons::REFRESH_CW, |t| t.icon_warning),
+            Indicator::Failed => (icons::TRIANGLE_ALERT, |t| t.icon_muted),
+        };
+        let view = IconView::new(icon, size::SIZE_32, size::SIZE_20, 1.2, color);
+        flex = flex.with_fixed(if indicator == Indicator::Syncing { IconView::spinning(view) } else { view });
+    }
     for button in buttons {
         let (widget, grow) = match button.icon {
             Some(icon) => {
@@ -96,6 +105,7 @@ fn buttons_row(buttons: &[schema::Button], indicator: Option<Indicator>, binding
                     ButtonIcon::Upload => icons::UPLOAD,
                     ButtonIcon::Copy => icons::COPY,
                     ButtonIcon::Copied => icons::CHECK,
+                    ButtonIcon::More => icons::MORE_HORIZONTAL,
                 };
                 (NewWidget::new(IconButton::new(icon, &button.label)).disabled(!button.enabled).erased(), 0.0)
             }
@@ -107,15 +117,6 @@ fn buttons_row(buttons: &[schema::Button], indicator: Option<Indicator>, binding
         };
         bindings.insert(widget.id(), Binding::Button(button.action.clone()));
         flex = flex.with(widget, FlexParams::new(grow, FlexBasis::Auto, None));
-    }
-    if let Some(indicator) = indicator {
-        let (icon, color): (_, crate::ui::widgets::Paint) = match indicator {
-            Indicator::Syncing => (icons::REFRESH_CW, |t| t.icon_warning),
-            Indicator::Synced => (icons::CHECK, |t| t.icon_success),
-            Indicator::Failed => (icons::TRIANGLE_ALERT, |t| t.icon_muted),
-        };
-        let view = IconView::new(icon, size::SIZE_32, size::SIZE_20, 1.2, color);
-        flex = flex.with_fixed(if indicator == Indicator::Syncing { IconView::spinning(view) } else { view });
     }
     NewWidget::new(flex).with_props(PropertySet::new().with(Gap::new(Length::px(size::GAP_MD)))).erased()
 }

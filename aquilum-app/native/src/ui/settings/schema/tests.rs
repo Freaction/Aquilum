@@ -82,14 +82,14 @@ fn sync_is_turned_on_per_vault_after_connecting() {
     let labels = |ctx: &Context| blocks(Section::Sync, &config, ctx).into_iter().flat_map(|b| b.rows).map(|r| r.label).collect::<Vec<_>>();
     assert!(!labels(&ctx).contains(&t("settings.sync.enabled")), "до входа настройки базы не показываются");
 
-    ctx.sync = SyncStatus::Ready;
+    ctx.clouds[0].status = SyncStatus::Ready;
     assert!(labels(&ctx).contains(&t("settings.sync.enabled")));
     assert!(!labels(&ctx).contains(&t("settings.sync.trash")), "новая база по умолчанию не синхронизируется");
 
     ctx.vault_sync = Some(SyncSettings { enabled: true, ..SyncSettings::default() });
     assert!(labels(&ctx).contains(&t("settings.sync.trash")) && labels(&ctx).contains(&t("settings.sync.history")));
 
-    ctx.sync_due = Some(std::time::Instant::now() + std::time::Duration::from_secs(90));
+    ctx.clouds[0].due = Some(std::time::Instant::now() + std::time::Duration::from_secs(90));
     let countdown = |ctx: &Context| {
         let rows = blocks(Section::Sync, &config, ctx).into_iter().flat_map(|b| b.rows);
         rows.filter(|r| r.label == t("settings.sync.enabled")).find_map(|r| r.countdown).map(|(_, text)| text(90))
@@ -100,14 +100,14 @@ fn sync_is_turned_on_per_vault_after_connecting() {
         let rows = blocks(Section::Sync, &config, ctx).into_iter().flat_map(|b| b.rows);
         rows.filter(|r| r.label == t("settings.sync.enabled")).find_map(|r| r.description)
     };
-    ctx.sync = SyncStatus::Running(aquilum_core::sync::Progress::default());
+    ctx.clouds[0].status = SyncStatus::Running(aquilum_core::sync::Progress::default());
     assert_eq!(description(&ctx), Some(t("settings.sync.running")), "во время прохода вместо отсчёта — «Синхронизация…»");
 
     let count = |done, total| aquilum_core::sync::Count { done, total };
     let stage = |key: &str, done: usize, total: usize| t_with("settings.sync.progress", &[("stage", &t(key)), ("done", &done.to_string()), ("total", &total.to_string())]);
-    ctx.sync = SyncStatus::Running(aquilum_core::sync::Progress { done: 1, total: 4, down: count(1, 2), up: count(0, 1) });
+    ctx.clouds[0].status = SyncStatus::Running(aquilum_core::sync::Progress { done: 1, total: 4, down: count(1, 2), up: count(0, 1) });
     assert_eq!(description(&ctx), Some(stage("settings.sync.downloading", 1, 2)));
-    ctx.sync = SyncStatus::Running(aquilum_core::sync::Progress { done: 2, total: 4, down: count(2, 2), up: count(0, 1) });
+    ctx.clouds[0].status = SyncStatus::Running(aquilum_core::sync::Progress { done: 2, total: 4, down: count(2, 2), up: count(0, 1) });
     assert_eq!(description(&ctx), Some(stage("settings.sync.uploading", 0, 1)));
 }
 
@@ -127,4 +127,57 @@ fn language_is_automatic_by_default_and_writes_language_codes() {
     assert_eq!(config.ui.language, "en");
     set(&mut config, &Value::Index(0));
     assert_eq!(config.ui.language, "");
+}
+
+#[test]
+fn one_list_shows_every_cloud_with_its_role_and_hides_rare_actions_in_a_menu() {
+    use aquilum_core::sync::Cloud::{Dropbox, Yandex};
+    let _lock = crate::i18n::locked("ru");
+    let config = AppConfig::default();
+    let mut ctx = Context::new(1.0);
+    ctx.workspace = Some(PathBuf::from("База"));
+    ctx.vault_sync = Some(SyncSettings::default());
+    let view = |ctx: &Context| -> (Vec<String>, Vec<(String, Option<String>, Vec<Action>)>) {
+        let mut blocks = blocks(Section::Sync, &config, ctx);
+        let rows = blocks.remove(0).rows.into_iter().map(|row| {
+            let actions = match row.control {
+                Control::Buttons(buttons) | Control::Indicated(buttons, _) => buttons.into_iter().map(|button| button.action).collect(),
+                _ => Vec::new(),
+            };
+            (row.label, row.tag.map(|(tag, _)| tag), actions)
+        });
+        let rows = rows.collect();
+        (blocks.into_iter().map(|block| block.title).collect(), rows)
+    };
+    let menu = |actions: &[Action]| match actions {
+        [Action::Menu(items)] => items.iter().map(|item| item.action.clone()).collect::<Vec<_>>(),
+        _ => panic!("у подключённого облака только меню действий"),
+    };
+    let (dropbox, yandex) = (t("settings.sync.dropbox"), t("settings.sync.yandex"));
+    let (main, copy) = (Some(t("settings.sync.main")), Some(t("settings.sync.copy")));
+
+    let (rest, clouds) = view(&ctx);
+    assert!(rest.is_empty(), "без входа настроек базы нет");
+    assert_eq!(clouds, [(dropbox.clone(), None, vec![Action::SyncConnect(Dropbox, false)]), (yandex.clone(), None, vec![Action::SyncConnect(Yandex, false)])]);
+
+    ctx.clouds[1].status = SyncStatus::Ready;
+    let (rest, clouds) = view(&ctx);
+    assert_eq!(rest, [t("settings.sync.settings")]);
+    assert_eq!((&clouds[0].0, &clouds[0].1), (&yandex, &main), "основное облако стоит первым");
+    assert_eq!(menu(&clouds[0].2), [Action::SyncDisconnect(Yandex)]);
+    assert_eq!(clouds[1], (dropbox.clone(), None, vec![Action::SyncConnect(Dropbox, true)]), "второе подключается только копией");
+
+    ctx.clouds[0].status = SyncStatus::Offline;
+    ctx.clouds[0].backup = true;
+    ctx.clouds[0].due = Some(std::time::Instant::now() + std::time::Duration::from_secs(30));
+    let (_, clouds) = view(&ctx);
+    assert_eq!((&clouds[1].0, &clouds[1].1), (&dropbox, &copy));
+    assert_eq!(menu(&clouds[1].2), [Action::SyncMakeMain(Dropbox), Action::SyncDisconnect(Dropbox)]);
+    let row = blocks(Section::Sync, &config, &ctx).remove(0).rows.remove(1);
+    assert_eq!(row.countdown.map(|(_, text)| text(30)), Some(t_with("settings.sync.offlineRetry", &[("time", "0:30")])));
+
+    ctx.clouds[1].status = SyncStatus::Off(None);
+    let (rest, clouds) = view(&ctx);
+    assert_eq!(clouds[1], (yandex, None, vec![Action::SyncConnect(Yandex, false)]), "без основного облака свободное подключается основным");
+    assert_eq!(rest, [t("settings.sync.settings")], "копия тоже открывает настройки базы");
 }

@@ -1,11 +1,10 @@
 use super::decide::edited;
-use super::dropbox::{self, CLIENT};
 use super::records::{Large, Size};
 use super::scan::relative;
-use super::shared::{Shared, ACCOUNT};
+use super::shared::{mark, Shared, FRESH};
 use super::state::{State, SyncStatus};
-use super::worker::{dropbox, work, Open};
-use super::{Account, SyncError, Tokens};
+use super::worker::{work, Open};
+use super::{Cloud, SyncError, Tokens};
 use crate::app_core::{Core, CoreEvent};
 use crate::files::{missing_ok, remove_matching};
 use crate::search::paths::canonical_path;
@@ -25,17 +24,21 @@ pub struct SyncService {
 }
 
 impl SyncService {
-    pub fn new(app_data: &Path) -> Self {
-        Self::with(app_data.join("sync"), Box::new(dropbox))
+    pub fn new(app_data: &Path, cloud: Cloud) -> Self {
+        Self::with(cloud, cloud.folder(app_data), Box::new(move |folder, name| cloud.open(folder, name)))
     }
 
-    pub(super) fn with(folder: PathBuf, open: Open) -> Self {
-        Self { shared: Arc::new(Shared::new(folder, open)) }
+    pub(super) fn with(cloud: Cloud, folder: PathBuf, open: Open) -> Self {
+        Self { shared: Arc::new(Shared::new(cloud, folder, open)) }
     }
 
-    pub fn start(&self, core: Weak<Core>) {
+    pub(super) fn start(&self, core: Weak<Core>, peers: Vec<Arc<Shared>>) {
         let shared = Arc::clone(&self.shared);
-        crate::threads::background("aquilum-sync", move || work(&shared, &core)).expect("поток синхронизации");
+        crate::threads::background("aquilum-sync", move || work(&shared, &core, &peers)).expect("поток синхронизации");
+    }
+
+    pub fn backup(&self) -> bool {
+        self.shared.backup() && self.status().connected()
     }
 
     pub fn status(&self) -> SyncStatus {
@@ -97,8 +100,7 @@ impl SyncService {
     }
 
     pub fn request(&self, delay: Duration) {
-        self.shared.lock().due = Some(Instant::now() + delay);
-        self.shared.signal.notify_all();
+        self.shared.request(delay);
     }
 
     pub fn allow_deletions(&self) {
@@ -116,16 +118,17 @@ impl SyncService {
         });
     }
 
-    pub fn connect(&self, core: &Arc<Core>, links: Option<Receiver<String>>) -> io::Result<String> {
+    pub fn connect(&self, core: &Arc<Core>, links: Option<Receiver<String>>, backup: bool) -> io::Result<String> {
         self.stop_login();
-        let login = CLIENT.login(links)?;
+        mark(&self.shared.folder, backup.then_some(FRESH))?;
+        let login = self.shared.cloud.client().login(links)?;
         let url = login.url.clone();
         let cancel = Arc::new(AtomicBool::new(false));
         let (shared, core, stop) = (Arc::clone(&self.shared), Arc::downgrade(core), Arc::clone(&cancel));
         let mut state = self.shared.lock();
         let waiting = crate::threads::background("вход в облако", move || {
             let tokens = login.finish(&web_agent("sync"), &stop).map_err(|error| error.to_string());
-            let connected = tokens.and_then(|tokens| start_over(&shared.folder, tokens).map_err(|error| error.to_string()));
+            let connected = tokens.and_then(|tokens| start_over(shared.cloud, &shared.folder, tokens, backup).map_err(|error| error.to_string()));
             shared.change(|state| {
                 state.login = None;
                 match connected {
@@ -145,7 +148,7 @@ impl SyncService {
 
     pub fn disconnect(&self) -> io::Result<()> {
         self.stop_login();
-        let removed = missing_ok(fs::remove_file(self.shared.folder.join(ACCOUNT)));
+        let removed = missing_ok(fs::remove_file(self.shared.folder.join(self.shared.cloud.account_file()))).and(mark(&self.shared.folder, None));
         self.shared.change(State::restart);
         removed
     }
@@ -169,7 +172,7 @@ impl SyncService {
     }
 
     pub fn vaults(&self) -> Result<Vec<String>, SyncError> {
-        Ok(dropbox::vaults(super::worker::account(&self.shared.folder)?, web_agent("sync"))?)
+        self.shared.cloud.vaults(&self.shared.folder)
     }
 }
 
@@ -179,8 +182,9 @@ impl Drop for SyncService {
     }
 }
 
-fn start_over(folder: &Path, tokens: Tokens) -> io::Result<()> {
+fn start_over(cloud: Cloud, folder: &Path, tokens: Tokens, backup: bool) -> io::Result<()> {
     missing_ok(fs::remove_dir_all(folder))?;
     fs::create_dir_all(folder)?;
-    Account::new(CLIENT, web_agent("sync"), folder.join(ACCOUNT), tokens).map(drop)
+    mark(folder, backup.then_some(FRESH))?;
+    cloud.save(folder, tokens)
 }

@@ -27,7 +27,7 @@ use crate::ui::tokens::size;
 
 use drag::Drag;
 use model::{Counts, Lists, TreeModel};
-pub use model::{Press, Sort};
+pub use model::{Decor, Press, Sort};
 use parts::Toolbar;
 use pinned::Pinned;
 use store::ExpandedStore;
@@ -72,10 +72,12 @@ impl FileTree {
         let store = ExpandedStore::load(data_dir);
         let expanded = root.as_deref().map(|r| store.get(r)).unwrap_or_default();
         let sort = root.as_deref().map(|r| store.sort(r)).unwrap_or_default();
-        let colors = root.as_deref().map(|r| store.colors(r)).unwrap_or_default();
         let mut model = TreeModel::new(root, expanded);
         model.set_sort(sort);
-        model.set_colors(colors);
+        for decor in Decor::ALL {
+            let entries = model.root().map(|r| store.decor(r, decor)).unwrap_or_default();
+            model.load_decor(decor, entries);
+        }
         let mut tree = FileTree {
             model,
             drag: None,
@@ -145,19 +147,21 @@ impl FileTree {
         self.refresh(root);
     }
 
-    pub fn color(&self, path: &Path) -> Option<&'static str> {
-        self.model.color(path)
+    pub fn decor(&self, decor: Decor, path: &Path) -> Option<&'static str> {
+        self.model.decor(decor, path)
     }
 
-    pub fn set_color(&mut self, root: &mut RenderRoot, folders: &[PathBuf], color: Option<&'static str>) {
-        self.model.set_color(folders, color);
-        self.save_colors();
+    pub fn decorate(&mut self, root: &mut RenderRoot, decor: Decor, paths: &[PathBuf], name: Option<&'static str>) {
+        self.model.decorate(decor, paths, name);
+        self.save_decor();
         self.refresh(root);
     }
 
-    fn save_colors(&mut self) {
+    fn save_decor(&mut self) {
         if let Some(root) = self.model.root().map(Path::to_path_buf) {
-            self.store.set_colors(&root, &self.model.color_entries());
+            for decor in Decor::ALL {
+                self.store.set_decor(&root, decor, &self.model.decor_entries(decor));
+            }
         }
     }
 

@@ -26,8 +26,8 @@ impl FileTree {
         self.drag = Some(Drag { source, sources, ghost: id, over: None });
     }
 
-    pub(super) fn drag_to(&mut self, root: &mut RenderRoot, at: Point) {
-        let Some(drag) = &mut self.drag else { return };
+    pub(super) fn drag_to(&mut self, root: &mut RenderRoot, at: Point) -> Option<TreeAction> {
+        let drag = self.drag.as_mut()?;
         root.reposition_layer(drag.ghost, at + Vec2::new(ghost::OFFSET, ghost::OFFSET));
         let under = root.get_layer_root(0).find_widget_under_pointer(at).map(|w| w.id());
         let target = under
@@ -43,16 +43,20 @@ impl FileTree {
             }
         }
         drag.over = target;
+        None
     }
 
-    pub(super) fn drop(&mut self, root: &mut RenderRoot) -> Option<TreeAction> {
+    pub(super) fn drop(&mut self, root: &mut RenderRoot, commit: bool) -> Option<TreeAction> {
         let drag = self.drag.take()?;
         root.remove_layer(drag.ghost);
         let (row, target) = drag.over?;
         root.edit_widget(row, |mut w| TreeRow::set_drop_over(&mut w.downcast::<TreeRow>(), false));
+        if !commit {
+            return None;
+        }
         self.model.moved(&drag.sources, &target);
         self.save_expanded();
-        self.save_colors();
+        self.save_decor();
         Some(TreeAction::Move { sources: drag.sources, target })
     }
 }

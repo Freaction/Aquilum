@@ -85,7 +85,7 @@ fn deleting_a_text_file_from_the_tree_closes_its_tab() {
     let path = h.write_note("черновик.txt", "текст");
     h.app.tree.paths_changed(&mut h.root, std::slice::from_ref(&path));
     assert!(h.open(path.clone()));
-    crate::file_ops::trash_all(&h.app.workspace.core, h.vault.path().to_path_buf(), vec![path.clone()]);
+    crate::file_ops::trash_all(&h.app.workspace.core, None, h.vault.path().to_path_buf(), vec![path.clone()]);
     assert!(
         wait_until(250, 20, || {
             h.app.on_core_events(&mut h.root);

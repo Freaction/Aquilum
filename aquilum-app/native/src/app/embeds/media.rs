@@ -63,6 +63,10 @@ pub(super) fn locate(inner: &Inner, source: &str) -> Option<PathBuf> {
     bases.find_map(|base| Some(crate::paths::join(base, &decoded)).filter(|p| p.is_file()))
 }
 
+fn indexed(inner: &Inner, name: &str) -> Option<PathBuf> {
+    aquilum_core::files::attachments::resolve_attachments_impl(&inner.root, inner.document.parent().unwrap_or(&inner.root), vec![name.to_owned()]).into_iter().next().flatten().map(|p| inner.root.join(p)).filter(|p| p.is_file())
+}
+
 fn download(inner: &Inner, url: &str) -> Option<PathBuf> {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::hash::DefaultHasher::new();
@@ -117,14 +121,9 @@ pub(super) fn load(inner: &Inner, source: &str, wiki: bool) -> Fetch<Media> {
         }
         download(inner, source)
     } else if wiki {
-        aquilum_core::files::attachments::resolve_attachments_impl(&inner.root, vec![source.to_owned()])
-            .into_iter()
-            .next()
-            .flatten()
-            .map(|p| inner.root.join(p))
-            .filter(|p| p.is_file())
+        indexed(inner, source)
     } else {
-        locate(inner, source)
+        locate(inner, source).or_else(|| indexed(inner, &crate::paths::percent_decode(source.trim())))
     };
     let Some(path) = path else { return Fetch::Missing(source.to_owned()) };
     let picture = if video { poster(&path) } else { crate::images::picture(&path) };

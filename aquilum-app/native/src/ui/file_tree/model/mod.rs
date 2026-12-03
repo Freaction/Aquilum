@@ -28,11 +28,33 @@ pub struct Row {
     pub depth: usize,
     pub expanded: bool,
     pub color: Option<&'static str>,
+    pub icon: Option<&'static str>,
     pub items: Option<u32>,
     pub guides: Vec<usize>,
     pub marks: Vec<(usize, usize)>,
     pub active: bool,
     pub selected: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Decor {
+    Color,
+    Icon,
+}
+
+impl Decor {
+    pub const ALL: [Decor; 2] = [Decor::Color, Decor::Icon];
+
+    pub fn names(self) -> Vec<&'static str> {
+        match self {
+            Decor::Color => crate::ui::palette::NAMES.to_vec(),
+            Decor::Icon => crate::ui::icons::marks::MARKS.iter().map(|(name, _)| *name).collect(),
+        }
+    }
+
+    fn known(self, name: &str) -> Option<&'static str> {
+        self.names().into_iter().find(|known| *known == name)
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -54,6 +76,7 @@ pub struct TreeModel {
     filter: Option<Filter>,
     index: Option<Lists>,
     expanded: BTreeMap<String, PathBuf>,
+    collapsed: BTreeMap<String, PathBuf>,
     selected: HashSet<String>,
     anchor: Option<PathBuf>,
     active: Option<PathBuf>,
@@ -62,8 +85,10 @@ pub struct TreeModel {
     sort: Sort,
     times: HashMap<String, (i128, i128)>,
     counts: Counts,
-    colors: BTreeMap<String, (PathBuf, &'static str)>,
+    decor: BTreeMap<String, (PathBuf, Names)>,
 }
+
+type Names = [Option<&'static str>; 2];
 
 impl TreeModel {
     pub fn new(root: Option<PathBuf>, expanded: impl IntoIterator<Item = PathBuf>) -> Self {
@@ -86,32 +111,32 @@ impl TreeModel {
         self.rebuild();
     }
 
-    pub fn set_colors(&mut self, colors: impl IntoIterator<Item = (PathBuf, String)>) {
-        self.colors = colors.into_iter().filter_map(|(path, name)| Some((identity(&path), (path, crate::ui::palette::name(&name)?)))).collect();
-        self.rebuild();
-    }
-
-    pub fn set_color(&mut self, folders: &[PathBuf], color: Option<&'static str>) {
-        for folder in folders {
-            let key = identity(folder);
-            match color {
-                Some(color) => {
-                    self.colors.insert(key, (folder.clone(), color));
-                }
-                None => {
-                    self.colors.remove(&key);
-                }
+    pub fn load_decor(&mut self, decor: Decor, entries: impl IntoIterator<Item = (PathBuf, String)>) {
+        for (path, name) in entries {
+            if let Some(name) = decor.known(&name) {
+                self.decor.entry(identity(&path)).or_insert((path, [None; 2])).1[decor as usize] = Some(name);
             }
         }
         self.rebuild();
     }
 
-    pub fn color(&self, path: &Path) -> Option<&'static str> {
-        self.colors.get(&identity(path)).map(|(_, color)| *color)
+    pub fn decorate(&mut self, decor: Decor, paths: &[PathBuf], name: Option<&'static str>) {
+        for path in paths {
+            let key = identity(path);
+            self.decor.entry(key.clone()).or_insert((path.clone(), [None; 2])).1[decor as usize] = name;
+            if self.decor[&key].1 == [None; 2] {
+                self.decor.remove(&key);
+            }
+        }
+        self.rebuild();
     }
 
-    pub fn color_entries(&self) -> Vec<(PathBuf, &'static str)> {
-        self.colors.values().cloned().collect()
+    pub fn decor(&self, decor: Decor, path: &Path) -> Option<&'static str> {
+        self.decor.get(&identity(path)).and_then(|(_, names)| names[decor as usize])
+    }
+
+    pub fn decor_entries(&self, decor: Decor) -> Vec<(PathBuf, &'static str)> {
+        self.decor.values().filter_map(|(path, names)| Some((path.clone(), names[decor as usize]?))).collect()
     }
 
     pub fn expanded_paths(&self) -> Vec<PathBuf> {
@@ -122,11 +147,15 @@ impl TreeModel {
         self.sort
     }
 
-    pub fn collapse_all(&mut self) -> bool {
-        if self.expanded.is_empty() {
+    pub fn toggle_all(&mut self) -> bool {
+        if self.expanded.is_empty() && self.collapsed.is_empty() {
             return false;
         }
-        self.expanded.clear();
+        if self.expanded.is_empty() {
+            std::mem::swap(&mut self.expanded, &mut self.collapsed);
+        } else {
+            self.collapsed = std::mem::take(&mut self.expanded);
+        }
         self.rebuild();
         true
     }

@@ -75,7 +75,18 @@ impl Host {
             #[cfg(target_os = "android")]
             crate::android::set_immersive(self.viewing);
             #[cfg(not(target_os = "android"))]
-            window.set_fullscreen(self.viewing.then_some(winit::monitor::Fullscreen::Borderless(None)));
+            {
+                if self.viewing {
+                    self.maximized_before_view = cfg!(windows) && window.is_maximized();
+                    if self.maximized_before_view {
+                        window.set_maximized(false);
+                    }
+                }
+                window.set_fullscreen(self.viewing.then_some(winit::monitor::Fullscreen::Borderless(None)));
+                if !self.viewing && std::mem::take(&mut self.maximized_before_view) {
+                    window.set_maximized(true);
+                }
+            }
         }
         self.sync_ime_text(&*window);
         // Обработка действий могла породить новые сигналы (перерисовка, фокус).

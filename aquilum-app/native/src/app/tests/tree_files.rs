@@ -15,7 +15,8 @@ fn a_picture_in_the_tree_has_a_menu_and_goes_to_the_trash_as_a_file() {
     h.press(pointer_at(at.x, at.y, 1.0), PointerButton::Secondary, MOUSE);
     let Some(Popup::FileMenu { layer, .. }) = &h.app.popup else { panic!("у картинки нет меню") };
     let layer = *layer;
-    h.act(layer, MenuChoice::Item(crate::app::MENU_DELETE));
+    let delete = h.app.menu_item(crate::app::file_menu::FileCommand::Delete);
+    h.act(layer, MenuChoice::Item(delete));
     let Some(Popup::Confirm(dialog, _)) = &h.app.popup else { panic!("удаление не спросило подтверждения") };
     let dialog = dialog.layer;
     let shown = texts(h.root.get_widget(dialog).unwrap());
@@ -44,4 +45,31 @@ fn the_delete_key_asks_about_the_files_selected_in_the_tree() {
     assert!(matches!(h.app.popup, Some(Popup::Confirm(..))), "Delete не спросил подтверждения");
     h.escape();
     assert!(picture.exists(), "отмена удалила файл");
+}
+
+#[test]
+fn a_cancelled_or_abandoned_tree_drag_leaves_no_ghost() {
+    let mut h = Harness::new();
+    let at = h.root.get_widget(h.app.tree.row_id("a").unwrap()).unwrap().ctx().bounding_box().center();
+    let pressed = |x: f64, y: f64| {
+        let mut state = pointer_at(x, y, 1.0);
+        state.buttons.insert(PointerButton::Primary);
+        state
+    };
+    for end in [PointerEvent::Cancel(MOUSE), PointerEvent::Down(PointerButtonEvent { pointer: MOUSE, ..primary(pressed(at.x, at.y)) })] {
+        h.root.handle_pointer_event(moved(MOUSE, pointer_at(at.x, at.y, 1.0)));
+        h.root.handle_pointer_event(PointerEvent::Down(PointerButtonEvent { pointer: MOUSE, ..primary(pressed(at.x, at.y)) }));
+        h.root.handle_pointer_event(moved(MOUSE, pressed(at.x, at.y + 40.0)));
+        h.deliver();
+        assert!(h.app.tree.dragging());
+        if matches!(end, PointerEvent::Cancel(_)) {
+            h.root.handle_pointer_event(end);
+        } else {
+            h.app.pointer_event(&mut h.root, end);
+        }
+        h.deliver();
+        assert!(!h.app.tree.dragging(), "плашка перетаскивания осталась");
+        h.root.handle_pointer_event(PointerEvent::Cancel(MOUSE));
+        h.deliver();
+    }
 }

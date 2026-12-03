@@ -37,7 +37,7 @@ pub struct Modal {
     card_rect: Rect,
     intro: Intro,
     closing: bool,
-    id: Option<u64>,
+    id: crate::render::fade::LayerId,
 }
 
 pub fn header(title: &str, close: Option<NewWidget<impl Widget>>) -> NewWidget<Flex> {

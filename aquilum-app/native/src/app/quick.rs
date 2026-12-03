@@ -113,7 +113,7 @@ impl App {
             return;
         }
         crate::disk::wait();
-        file_ops::trash_all(&self.workspace.core, workspace, notes);
+        file_ops::trash_all(&self.workspace.core, None, workspace, notes);
     }
 }
 

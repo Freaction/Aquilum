@@ -20,6 +20,8 @@ pub struct Device {
     pub records: Records,
     pub scope: Cell<SyncSettings>,
     pub allow_deletions: Cell<bool>,
+    pub backup: Cell<bool>,
+    pub alone: Cell<bool>,
     pub allowed: RefCell<Vec<String>>,
     pub probe: Probe,
     pub announced: Arc<Mutex<Vec<String>>>,
@@ -67,7 +69,7 @@ impl Device {
             }
         });
         let core = Core::open(&data, events);
-        Self { records: Records::memory().unwrap(), core, root, directory, scope: Cell::new(scope), allow_deletions: Cell::new(false), allowed: RefCell::new(Vec::new()), probe: Probe::default(), announced }
+        Self { records: Records::memory().unwrap(), core, root, directory, scope: Cell::new(scope), allow_deletions: Cell::new(false), backup: Cell::new(false), alone: Cell::new(false), allowed: RefCell::new(Vec::new()), probe: Probe::default(), announced }
     }
 
     pub fn sync(&self, remote: &dyn Remote) -> Outcome {
@@ -82,19 +84,29 @@ impl Device {
     }
 
     pub fn try_sync(&self, remote: &dyn Remote) -> Result<Outcome, SyncError> {
+        self.try_sync_on(remote, &self.records)
+    }
+
+    pub fn sync_on(&self, remote: &dyn Remote, records: &Records) -> Outcome {
+        self.try_sync_on(remote, records).unwrap()
+    }
+
+    pub fn try_sync_on(&self, remote: &dyn Remote, records: &Records) -> Result<Outcome, SyncError> {
         self.probe.moves.lock().unwrap().clear();
         let staging = self.staging();
         let vault = Vault {
             core: &self.core,
             root: &self.root,
             remote,
-            records: &self.records,
+            records,
             staging: &staging,
             offset_seconds: 0,
             scope: self.scope.get(),
             watch: &self.probe,
             allow_deletions: self.allow_deletions.get(),
             allowed: &self.allowed.borrow(),
+            backup: self.backup.get(),
+            alone: self.alone.get(),
         };
         run(&vault)
     }

@@ -104,6 +104,8 @@ struct Host {
     occluded: bool,
     minimized: bool,
     viewing: bool,
+    #[cfg(not(target_os = "android"))]
+    maximized_before_view: bool,
     layers: Option<masonry::app::VisualLayerPlan>,
     live_at: Option<Instant>,
     drop_at: winit::dpi::LogicalPosition<f64>,

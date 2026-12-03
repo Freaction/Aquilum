@@ -85,10 +85,11 @@ pub fn set_immersive(on: bool) {
     java::send_bool(jni::jni_str!("setImmersive"), on);
 }
 
-pub fn show_sync(sync: &aquilum_core::sync::SyncService) {
+pub fn show_sync(sync: &aquilum_core::sync::Clouds) {
     let count = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
-    match sync.status() {
-        aquilum_core::sync::SyncStatus::Running(progress) => {
+    let running = sync.all().map(|cloud| cloud.status()).find(|status| matches!(status, aquilum_core::sync::SyncStatus::Running(_)));
+    match running {
+        Some(aquilum_core::sync::SyncStatus::Running(progress)) => {
             let (stage, done, total) = crate::ui::settings::schema::sync::stage(&progress);
             java::send_progress(jni::jni_str!("syncProgress"), &stage, count(done), count(total))
         }

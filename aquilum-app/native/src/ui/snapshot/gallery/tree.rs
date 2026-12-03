@@ -2,6 +2,7 @@ use masonry::kurbo::Point;
 
 use super::Scene;
 use crate::ui::dialog::ConfirmDialog;
+use crate::ui::file_tree::Decor;
 use crate::ui::menu::Menu;
 use crate::ui::snapshot::shell;
 
@@ -40,4 +41,14 @@ pub(super) fn snapshots(scene: &Scene) {
     );
     root.add_layer(dialog, Point::ORIGIN);
     scene.save(&mut root, "dialog");
+
+    let (mut root, mut tree) = scene.shell();
+    let painted = [scene.vault.join("Проекты"), scene.vault.join("Aquilum.md"), scene.vault.join("Уход от Tauri.md")];
+    tree.decorate(&mut root, Decor::Color, &painted[..2], Some("blue"));
+    tree.decorate(&mut root, Decor::Icon, &painted[..1], Some("rocket"));
+    tree.decorate(&mut root, Decor::Icon, &painted[2..], Some("star"));
+    scene.save(&mut root, "decor");
+    for decor in Decor::ALL {
+        tree.decorate(&mut root, decor, &painted, None);
+    }
 }

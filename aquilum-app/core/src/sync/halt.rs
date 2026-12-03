@@ -46,6 +46,10 @@ impl Remote for Halt<'_, &dyn Remote> {
         self.inner.list()
     }
 
+    fn find(&self, path: &str) -> RemoteResult<Option<RemoteFile>> {
+        self.inner.find(path)
+    }
+
     fn delta(&self, cursor: &str) -> RemoteResult<Option<Delta>> {
         self.inner.delta(cursor)
     }

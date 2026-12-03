@@ -41,6 +41,7 @@ impl App {
             session.save(&self.workspace.core, &mut self.tabs);
         }
         self.workspace.root = path.clone();
+        self.files_undo = crate::file_ops::Journal::default();
         self.tree = FileTree::new(path.clone(), &self.workspace.data_dir, std::sync::Arc::clone(&self.workspace.wake));
         self.navigation = crate::navigation::Navigation::load(&self.workspace.data_dir, path.as_deref());
         (self.session, self.tabs) = match path.as_deref().and_then(|path| Session::open(&self.workspace.core, path)) {

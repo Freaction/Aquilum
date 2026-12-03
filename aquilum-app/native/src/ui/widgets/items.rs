@@ -11,6 +11,7 @@ use masonry::kurbo::{Affine, Axis, Point, RoundedRect, Size};
 use masonry::layout::{LenReq, Length};
 
 use crate::ui::icons::Icon;
+use crate::ui::icons::logos::Logo;
 use crate::ui::tokens::size;
 use crate::ui::{text, theme};
 
@@ -91,6 +92,40 @@ impl Widget for IconView {
         ChildrenIds::new()
     }
 }
+pub struct LogoView(&'static Logo);
+
+impl LogoView {
+    pub fn new(logo: &'static Logo) -> NewWidget<Self> {
+        NewWidget::new(LogoView(logo))
+    }
+}
+
+impl Widget for LogoView {
+    type Action = masonry::core::NoAction;
+
+    fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}
+
+    fn measure(&mut self, _ctx: &mut MeasureCtx<'_>, _props: &PropertiesRef<'_>, _axis: Axis, _len_req: LenReq, _cross: Option<Length>) -> Length {
+        Length::px(size::SIZE_24)
+    }
+
+    fn layout(&mut self, _ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, _size: Size) {}
+
+    fn paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
+        self.0.draw(painter, ctx.content_box().origin(), size::SIZE_24, theme::current().text_primary);
+    }
+
+    fn accessibility_role(&self) -> Role {
+        Role::Image
+    }
+
+    fn accessibility(&mut self, _ctx: &mut AccessCtx<'_>, _props: &PropertiesRef<'_>, _node: &mut Node) {}
+
+    fn children_ids(&self) -> ChildrenIds {
+        ChildrenIds::new()
+    }
+}
+
 pub struct Chip {
     label: String,
     selected: bool,

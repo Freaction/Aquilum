@@ -15,10 +15,6 @@ pub fn tag(name: &str) -> usize {
     hash as usize % TAG_COLORS
 }
 
-pub fn name(name: &str) -> Option<&'static str> {
-    NAMES.iter().copied().find(|known| *known == name)
-}
-
 pub fn color(name: &str, theme: &Theme) -> Option<Color> {
     Some(match name {
         "red" => theme.red_500,

@@ -3,6 +3,8 @@ mod arrows;
 mod editor;
 mod files;
 mod links;
+pub mod logos;
+pub mod marks;
 
 use std::cell::RefCell;
 use std::collections::HashMap;

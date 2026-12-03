@@ -24,7 +24,7 @@ pub(super) fn bound(label: String, description: Option<String>, control: Control
 }
 
 pub(super) fn info(label: String, description: Option<String>, control: Control) -> Row {
-    Row { label, description, control, setter: None, code: None, countdown: None }
+    Row { label, description, control, setter: None, code: None, countdown: None, logo: None, tag: None }
 }
 
 pub(super) fn index(value: &Value) -> usize {

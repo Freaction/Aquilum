@@ -31,6 +31,16 @@ pub const FILE_X: Icon = Icon::lucide(&[
 ]);
 pub const FOLDER: Icon = Icon::lucide(&[Shape::Path(FOLDER_OUTLINE)]);
 pub const FOLDER_PLUS: Icon = Icon::lucide(&[Shape::Path("M12 10v6"), Shape::Path("M9 13h6"), Shape::Path(FOLDER_OUTLINE)]);
+pub const FOLDER_INPUT: Icon = Icon::lucide(&[
+    Shape::Path("M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"),
+    Shape::Path("M2 13h10"),
+    Shape::Path("m9 16 3-3-3-3"),
+]);
+pub const FOLDER_OUTPUT: Icon = Icon::lucide(&[
+    Shape::Path("M2 7.5V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-1.5"),
+    Shape::Path("M2 13h10"),
+    Shape::Path("m5 10-3 3 3 3"),
+]);
 pub const FOLDER_SEARCH: Icon = Icon::lucide(&[
     Shape::Path("M10.7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v4.1"),
     Shape::Path("m21 21-1.9-1.9"),

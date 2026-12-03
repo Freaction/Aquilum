@@ -19,10 +19,12 @@ pub(super) enum Kind {
     Watched,
     Parent,
     Sub,
+    Cell,
 }
 
 pub(super) struct MenuItem {
     index: usize,
+    parent: usize,
     label: String,
     icon: Option<icons::Icon>,
     disabled: bool,
@@ -36,17 +38,18 @@ pub(super) struct MenuItem {
 
 impl MenuItem {
     pub(super) fn new(index: usize, label: &str, icon: Option<icons::Icon>, disabled: bool, checked: bool, checkable: bool, kind: Kind) -> Self {
-        MenuItem { index, label: label.to_owned(), icon, disabled, checked, checkable, kind, swatch: None, line: text::Line::default(), press: Press::default() }
+        MenuItem { index, parent: 0, label: label.to_owned(), icon, disabled, checked, checkable, kind, swatch: None, line: text::Line::default(), press: Press::default() }
     }
 
-    pub(super) fn swatch(index: usize, label: &str, color: Option<Color>, checked: bool) -> Self {
-        MenuItem { swatch: Some(color), ..Self::new(index, label, None, false, checked, true, Kind::Sub) }
+    pub(super) fn swatch(parent: usize, index: usize, swatch: &super::Swatch<'_>, checked: bool) -> Self {
+        let (kind, color) = if swatch.icon.is_some() { (Kind::Cell, None) } else { (Kind::Sub, Some(swatch.color)) };
+        MenuItem { parent, swatch: color, ..Self::new(index, swatch.label, swatch.icon, false, checked, kind == Kind::Sub, kind) }
     }
 
     fn choice(&self) -> Option<MenuChoice> {
         match self.kind {
             Kind::Parent => None,
-            Kind::Sub => Some(MenuChoice::Sub(self.index)),
+            Kind::Sub | Kind::Cell => Some(MenuChoice::Sub(self.parent, self.index)),
             Kind::Plain | Kind::Watched => Some(MenuChoice::Item(self.index)),
         }
     }
@@ -98,6 +101,9 @@ impl Widget for MenuItem {
     fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}
 
     fn measure(&mut self, ctx: &mut MeasureCtx<'_>, _props: &PropertiesRef<'_>, axis: Axis, len_req: LenReq, _cross: Option<Length>) -> Length {
+        if self.kind == Kind::Cell {
+            return Length::px(Self::height());
+        }
         fixed_height(axis, len_req, Self::height(), || {
             let (fcx, lcx) = ctx.text_contexts();
             let width = self.line.width(fcx, lcx, &self.label, text::Style::ui(size::SIZE_20));
@@ -113,8 +119,13 @@ impl Widget for MenuItem {
         let t = theme::current();
         let bounds = ctx.content_box();
         let hovered = ctx.is_hovered() && !self.disabled;
-        if hovered {
-            painter.fill(RoundedRect::from_rect(bounds, size::RADIUS_LG), t.bg_accent).draw();
+        if hovered || self.checked && self.kind == Kind::Cell {
+            painter.fill(RoundedRect::from_rect(bounds, size::RADIUS_LG), if hovered { t.bg_accent } else { t.bg_accent.multiply_alpha(0.15) }).draw();
+        }
+        if let (Kind::Cell, Some(icon)) = (self.kind, self.icon) {
+            let at = bounds.center() - (size::SIZE_20 / 2.0, size::SIZE_20 / 2.0);
+            icon.draw(painter, at, size::SIZE_20, 1.4, if hovered { t.icon_on_accent } else { t.icon_muted });
+            return;
         }
         let lead = if self.leads() { size::SIZE_20 + size::GAP_MD } else { 0.0 };
         if let Some(color) = self.swatch {

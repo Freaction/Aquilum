@@ -104,7 +104,8 @@ impl TreeModel {
             let folder = item.item_type == FileItemType::Folder;
             let expanded = folder && if self.filter.is_some() { lists.contains_key(&key) } else { self.expanded.contains_key(&key) };
             let count = if folder && self.filter.is_none() { self.counts.total(&path) } else { None };
-            let color = if folder { self.colors.get(&key).map(|(_, color)| *color) } else { None };
+            let [color, icon] = self.decor.get(&key).map_or([None; 2], |(_, names)| *names);
+
             rows.push(Row {
                 path,
                 name: item.name.clone(),
@@ -112,6 +113,7 @@ impl TreeModel {
                 depth,
                 expanded,
                 color,
+                icon,
                 items: count,
                 guides: continuing.to_vec(),
                 marks: self.filter.as_ref().map_or_else(Vec::new, |filter| filter.marks(&item.name)),

@@ -88,7 +88,7 @@ impl App {
             (NoteCommand::CopyPath, Some(path)) => {
                 crate::clipboard::copy(path.to_string_lossy());
             }
-            (NoteCommand::Duplicate, Some(path)) => crate::file_ops::duplicate_all(&self.workspace.core, vec![path]),
+            (NoteCommand::Duplicate, Some(path)) => crate::file_ops::duplicate_all(&self.workspace.core, &self.files_undo, vec![path]),
             (NoteCommand::Delete, Some(path)) => self.confirm_delete(root, vec![path]),
             (NoteCommand::Close, _) => return self.close_active_tab(root),
             _ => {}

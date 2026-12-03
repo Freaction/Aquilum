@@ -1,19 +1,20 @@
 use super::cycle::Watch;
-use super::dropbox::{Dropbox, CLIENT};
 use super::records::{Large, Size};
-use super::shared::{Shared, ACCOUNT};
-use super::{run, Account, Outcome, Progress, Remote, RemoteError, SyncError, Vault};
+use super::role;
+use super::shared::Shared;
+use super::{run, Outcome, Progress, Remote, RemoteError, SyncError, Vault};
 use crate::app_core::{Core, CoreEvent};
 use crate::settings::models::SyncSettings;
-use crate::web_agent::{agent, web_agent, TRANSFER_TIMEOUT};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 pub type Open = Box<dyn Fn(&Path, &str) -> Result<Arc<dyn Remote>, SyncError> + Send + Sync>;
 
 const SHOW_EVERY: Duration = Duration::from_millis(100);
 const RECHECK: Duration = Duration::from_secs(5);
+
+static TURN: Mutex<()> = Mutex::new(());
 
 struct Job {
     root: PathBuf,
@@ -60,18 +61,30 @@ impl Watch for Pass<'_> {
     }
 }
 
-pub fn work(shared: &Shared, core: &Weak<Core>) {
+pub fn work(shared: &Shared, core: &Weak<Core>, peers: &[Arc<Shared>]) {
     while let Some(job) = wait(shared) {
         let Some(core) = core.upgrade() else { return };
         core.emit(CoreEvent::SyncChanged);
         let watch = Pass { shared, core: &core, epoch: job.epoch, shown: Mutex::new(Instant::now()) };
-        let passed = pass(shared, &core, &job, &watch);
+        let backup = shared.backup();
+        let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+        let turn = (!backup).then_some(turn);
+        let alone = !peers.iter().any(|peer| !std::ptr::eq(&**peer, shared) && peer.syncing());
+        let passed = pass(shared, &core, &job, &watch, backup, alone);
+        let role = passed.as_ref().ok().map(|(_, role)| *role);
+        let passed = passed.map(|(outcome, _)| outcome);
+        let done = turn.is_some() && passed.as_ref().is_ok_and(|outcome| outcome.progress.total > 0);
+        drop(turn);
         shared.change(|state| {
             if state.epoch == job.epoch {
                 state.settle(passed);
+                let _ = role.map(|role| shared.remember(role));
             }
         });
         core.emit(CoreEvent::SyncChanged);
+        if done {
+            peers.iter().filter(|peer| peer.backup()).for_each(|peer| peer.request(Duration::ZERO));
+        }
     }
 }
 
@@ -95,9 +108,14 @@ fn wait(shared: &Shared) -> Option<Job> {
     }
 }
 
-fn pass(shared: &Shared, core: &Core, job: &Job, watch: &dyn Watch) -> Result<Outcome, SyncError> {
+fn pass(shared: &Shared, core: &Core, job: &Job, watch: &dyn Watch, cached: bool, alone: bool) -> Result<(Outcome, bool), SyncError> {
     let records = shared.records(&job.root).ok_or(RemoteError::Auth)?;
     let name = job.root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let top = (shared.open)(&shared.folder, "")?;
+    let backup = match role::settle(&*top, cached, shared.fresh(), || Ok(!shared.cloud.vaults(&shared.folder)?.is_empty())) {
+        Err(SyncError::Remote(RemoteError::Offline(_))) => cached,
+        role => role?,
+    };
     let remote = (shared.open)(&shared.folder, &name)?;
     let staging = shared.folder.join("staging");
     let vault = Vault {
@@ -111,14 +129,9 @@ fn pass(shared: &Shared, core: &Core, job: &Job, watch: &dyn Watch) -> Result<Ou
         watch,
         allow_deletions: job.allow_deletions,
         allowed: &job.allowed,
+        backup,
+        alone,
     };
-    run(&vault)
+    Ok((run(&vault)?, backup))
 }
 
-pub fn account(folder: &Path) -> Result<Account, SyncError> {
-    Ok(Account::open(CLIENT, web_agent("sync"), folder.join(ACCOUNT))?.ok_or(RemoteError::Auth)?)
-}
-
-pub fn dropbox(folder: &Path, name: &str) -> Result<Arc<dyn Remote>, SyncError> {
-    Ok(Arc::new(Dropbox::new(account(folder)?, agent("sync", TRANSFER_TIMEOUT), name)))
-}

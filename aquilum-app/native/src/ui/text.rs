@@ -55,6 +55,10 @@ impl Line {
         f64::from(self.full.as_ref().expect("раскладка построена выше").0.width())
     }
 
+    pub fn truncated(&self, width: f64) -> bool {
+        self.full.as_ref().is_some_and(|(layout, ..)| f64::from(layout.width()) > width)
+    }
+
     pub fn layout(&mut self, ctx: &mut PaintCtx<'_>, text: &str, width: f64, style: Style) -> &Layout<BrushIndex> {
         let (font_cx, layout_cx) = ctx.text_contexts();
         let fits = self.width(font_cx, layout_cx, text, style) <= width;

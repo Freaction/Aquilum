@@ -99,6 +99,8 @@ fn collapse_all_closes_folders_and_remembers_it() {
     assert_eq!(h.app.tree.names(), ["Проекты", "a"]);
     let reopened = FileTree::new(Some(h.vault.path().to_path_buf()), h._data.path(), std::sync::Arc::new(|| {}));
     assert_eq!(reopened.names(), ["Проекты", "a"], "свёрнутое дерево не запомнилось");
+    press(&mut h, collapse);
+    assert!(h.app.tree.names().contains(&"план".to_owned()), "повторное нажатие не раскрыло папки обратно");
 }
 
 #[test]

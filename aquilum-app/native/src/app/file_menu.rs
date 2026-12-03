@@ -1,19 +1,91 @@
 use super::*;
 use crate::ui::menu::{Submenu, Swatch};
 use crate::ui::settings::controls::{Changed, DropdownButton};
+use crate::ui::file_tree::Decor;
 use crate::ui::palette;
+use crate::ui::icons::{self, Icon};
+use aquilum_core::search::paths::is_markdown;
 use masonry::kurbo::Rect;
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(in crate::app) enum FileCommand {
+    NewNote,
+    NewFolder,
+    OpenTab,
+    CopyLink,
+    Wrap,
+    Dissolve,
+    Rename,
+    Duplicate,
+    Delete,
+    Close,
+    Color,
+    Symbol,
+    Undo,
+}
+
+impl FileCommand {
+    fn menu(folder: bool, vault: bool, tab: bool, undo: bool) -> Vec<Self> {
+        let files = !tab;
+        let mut commands = Vec::new();
+        if folder && files {
+            commands.extend([Self::NewNote, Self::NewFolder]);
+        }
+        if !vault {
+            commands.extend((!folder && files).then_some([Self::OpenTab, Self::CopyLink]).into_iter().flatten());
+            commands.extend(files.then_some(Self::Wrap));
+            commands.extend((folder && files).then_some(Self::Dissolve));
+            commands.extend([Self::Rename, Self::Duplicate]);
+            commands.extend(files.then_some([Self::Color, Self::Symbol]).into_iter().flatten());
+            commands.push(Self::Delete);
+            commands.extend(tab.then_some(Self::Close));
+        }
+        commands.extend((undo && files).then_some(Self::Undo));
+        commands
+    }
+
+    fn group(self) -> u8 {
+        match self {
+            Self::NewNote | Self::NewFolder => 0,
+            Self::OpenTab | Self::CopyLink => 1,
+            Self::Wrap | Self::Dissolve => 2,
+            Self::Rename | Self::Duplicate => 3,
+            Self::Color | Self::Symbol => 4,
+            Self::Delete => 5,
+            Self::Close => 6,
+            Self::Undo => 7,
+        }
+    }
+
+    fn decor(self) -> Option<Decor> {
+        match self {
+            Self::Color => Some(Decor::Color),
+            Self::Symbol => Some(Decor::Icon),
+            _ => None,
+        }
+    }
+
+    fn label(self, note: bool) -> (String, Icon) {
+        match self {
+            Self::NewNote => (t("fileTree.newNote"), icons::SQUARE_PEN),
+            Self::NewFolder => (t("fileTree.newFolder"), icons::FOLDER_PLUS),
+            Self::OpenTab => (t("fileTree.openTab"), icons::ARROW_UP_RIGHT),
+            Self::CopyLink => (t(if note { "fileTree.copyNoteLink" } else { "fileTree.copyFileLink" }), icons::OUTGOING_LINKS),
+            Self::Wrap => (t("fileTree.wrap"), icons::FOLDER_INPUT),
+            Self::Dissolve => (t("fileTree.dissolve"), icons::FOLDER_OUTPUT),
+            Self::Rename => (t("common.rename"), icons::PENCIL),
+            Self::Duplicate => (t("common.duplicate"), icons::COPY),
+            Self::Delete => (t("common.delete"), icons::TRASH),
+            Self::Close => (t("tabs.close"), icons::X),
+            Self::Color => (t("palette.color"), icons::PALETTE),
+            Self::Symbol => (t("fileTree.icon"), icons::marks::MARKS[0].1),
+            Self::Undo => (t("fileTree.undo"), icons::UNDO),
+        }
+    }
+}
+
 impl App {
-    pub(super) fn open_file_menu(
-        &mut self,
-        root: &mut RenderRoot,
-        targets: Vec<PathBuf>,
-        clicked: PathBuf,
-        folder: bool,
-        at: Point,
-        tab: Option<Uuid>,
-    ) {
+    pub(super) fn open_file_menu(&mut self, root: &mut RenderRoot, targets: Vec<PathBuf>, clicked: PathBuf, folder: bool, at: Point, tab: Option<Uuid>) {
         let label = if tab.is_some() {
             t("tabs.actions")
         } else if folder {
@@ -21,21 +93,77 @@ impl App {
         } else {
             t("fileTree.fileActions")
         };
-        let mut labels = vec![(t("common.rename"), crate::ui::icons::PENCIL), (t("common.duplicate"), crate::ui::icons::COPY), (t("common.delete"), crate::ui::icons::TRASH)];
-        if tab.is_some() {
-            labels.push((t("tabs.close"), crate::ui::icons::X));
-        }
-        let colored = folder && tab.is_none();
-        if colored {
-            labels.push((t("palette.color"), crate::ui::icons::PALETTE));
-        }
-        let items: Vec<crate::ui::menu::Entry<'_>> = labels.iter().map(|(label, icon)| crate::ui::menu::Entry { label, icon: Some(*icon), disabled: false, divided: false }).collect();
+        let vault = tab.is_none() && self.tree.root() == Some(clicked.as_path());
+        let commands = FileCommand::menu(folder, vault, tab.is_some(), self.files_undo.any());
+        let note = is_markdown(&clicked);
+        let labels: Vec<(String, Icon)> = commands.iter().map(|command| command.label(note)).collect();
+        let items: Vec<crate::ui::menu::Entry<'_>> = labels
+            .iter()
+            .enumerate()
+            .map(|(index, (label, icon))| crate::ui::menu::Entry { label, icon: Some(*icon), disabled: false, divided: index > 0 && commands[index].group() != commands[index - 1].group() })
+            .collect();
         let names: Vec<String> = std::iter::once(t("palette.none")).chain(palette::NAMES.iter().map(|name| palette::label(name))).collect();
         let theme = crate::ui::theme::current();
-        let swatches: Vec<Swatch<'_>> = names.iter().zip(std::iter::once(None).chain(palette::NAMES.iter().map(|name| palette::color(name, &theme)))).map(|(label, color)| Swatch { label, color }).collect();
-        let current = self.tree.color(&clicked).and_then(|name| palette::NAMES.iter().position(|known| *known == name)).map_or(0, |at| at + 1);
-        let menu = if colored { Menu::with_submenu(&label, &items, &Submenu { at: MENU_COLOR, items: &swatches, checked: current }) } else { Menu::entries(&label, &items) };
-        self.show_menu(root, menu, Rect::from_points(at, at), |layer| Popup::FileMenu { layer, targets, clicked, tab });
+        let colors = std::iter::once(None).chain(palette::NAMES.iter().map(|name| palette::color(name, &theme)));
+        let swatches: Vec<Swatch<'_>> = names.iter().zip(colors).map(|(label, color)| Swatch { label, color, icon: None }).collect();
+        let none = t("fileTree.noIcon");
+        let marks = std::iter::once((none.as_str(), icons::marks::BAN)).chain(icons::marks::MARKS);
+        let symbols: Vec<Swatch<'_>> = marks.map(|(label, icon)| Swatch { label, color: None, icon: Some(icon) }).collect();
+        let subs: Vec<Submenu<'_>> = commands
+            .iter()
+            .enumerate()
+            .filter_map(|(at, command)| {
+                let decor = command.decor()?;
+                let current = self.tree.decor(decor, &clicked).and_then(|name| decor.names().iter().position(|known| *known == name)).map_or(0, |at| at + 1);
+                let (items, columns) = if decor == Decor::Color { (&swatches, 1) } else { (&symbols, 6) };
+                Some(Submenu { at, items, checked: current, columns })
+            })
+            .collect();
+        let menu = Menu::with_submenus(&label, &items, &subs);
+        self.show_menu(root, menu, Rect::from_points(at, at), |layer| Popup::FileMenu { layer, targets, clicked, tab, commands });
+    }
+
+    #[cfg(test)]
+    pub(in crate::app) fn menu_item(&self, command: FileCommand) -> usize {
+        let Some(Popup::FileMenu { commands, .. }) = &self.popup else { panic!("меню файла не открыто") };
+        commands.iter().position(|each| *each == command).unwrap_or(usize::MAX)
+    }
+
+    fn file_command(&mut self, root: &mut RenderRoot, command: FileCommand, targets: Vec<PathBuf>, clicked: PathBuf, tab: Option<Uuid>) -> Outcome {
+        match command {
+            FileCommand::NewNote => return Outcome { title: self.create_note_in(root, &clicked), ..Outcome::default() },
+            FileCommand::NewFolder => self.new_folder(root, &clicked, Vec::new()),
+            FileCommand::OpenTab => return Outcome { title: self.open_in(root, clicked, true), ..Outcome::default() },
+            FileCommand::CopyLink => {
+                let name = if is_markdown(&clicked) { clicked.file_stem() } else { clicked.file_name() };
+                crate::clipboard::copy(format!("[[{}]]", name.unwrap_or_default().to_string_lossy()));
+            }
+            FileCommand::Wrap => {
+                if let Some(parent) = clicked.parent() {
+                    self.new_folder(root, parent, targets);
+                }
+            }
+            FileCommand::Dissolve => {
+                self.commit_note();
+                file_ops::dissolve(&self.workspace.core, &self.files_undo, targets.into_iter().filter(|path| path.is_dir()).collect());
+            }
+            FileCommand::Rename if tab.is_some() => self.start_tab_rename(root, &clicked),
+            FileCommand::Rename => self.tree.start_rename(root, clicked),
+            FileCommand::Duplicate => file_ops::duplicate_all(&self.workspace.core, &self.files_undo, targets),
+            FileCommand::Delete => self.confirm_delete(root, targets),
+            FileCommand::Close => {
+                if let Some(tab) = tab {
+                    self.tabs.close(tab);
+                    self.show_active(root);
+                    return Outcome { title: true, ..Outcome::default() };
+                }
+            }
+            FileCommand::Undo => {
+                self.undo_files();
+            }
+            FileCommand::Color | FileCommand::Symbol => {}
+        }
+        Outcome::default()
     }
 
     pub(super) fn open_sort_menu(&mut self, root: &mut RenderRoot, button: WidgetId) {
@@ -73,7 +201,7 @@ impl App {
         mark_trigger(root, button, false);
         Some(match choice {
             MenuChoice::Item(index) => Some(*index),
-            MenuChoice::Dismissed | MenuChoice::Hover(_) | MenuChoice::Sub(_) => None,
+            MenuChoice::Dismissed | MenuChoice::Hover(_) | MenuChoice::Sub(..) => None,
         })
     }
 
@@ -84,34 +212,33 @@ impl App {
 
     pub(super) fn on_popup_action(&mut self, root: &mut RenderRoot, id: WidgetId, action: &ErasedAction) -> Outcome {
         match self.popup.take() {
-            Some(Popup::FileMenu { layer, targets, clicked, tab }) => {
+            Some(Popup::FileMenu { layer, targets, clicked, tab, commands }) => {
                 let Some(choice) = action.downcast_ref::<MenuChoice>() else {
-                    self.popup = Some(Popup::FileMenu { layer, targets, clicked, tab });
+                    self.popup = Some(Popup::FileMenu { layer, targets, clicked, tab, commands });
                     return Outcome::default();
                 };
                 if let MenuChoice::Hover(index) = choice {
-                    root.edit_widget(layer, |mut menu| Menu::show_sub(&mut menu.downcast(), *index == MENU_COLOR));
-                    self.popup = Some(Popup::FileMenu { layer, targets, clicked, tab });
+                    if root.get_widget(layer).is_some() {
+                        root.edit_widget(layer, |mut menu| Menu::show_sub(&mut menu.downcast(), *index));
+                        self.popup = Some(Popup::FileMenu { layer, targets, clicked, tab, commands });
+                    }
                     return Outcome::default();
                 }
-                if let MenuChoice::Item(_) | MenuChoice::Sub(_) = choice {
+                if let MenuChoice::Item(_) | MenuChoice::Sub(..) = choice {
                     root.remove_layer(layer);
                 }
                 match choice {
-                    MenuChoice::Sub(index) => {
-                        let folders: Vec<PathBuf> = targets.into_iter().filter(|path| path.is_dir()).collect();
-                        self.tree.set_color(root, &folders, index.checked_sub(1).and_then(|at| palette::NAMES.get(at).copied()));
+                    MenuChoice::Sub(at, index) => {
+                        if let Some(decor) = commands.get(*at).and_then(|command| command.decor()) {
+                            self.tree.decorate(root, decor, &targets, index.checked_sub(1).and_then(|at| decor.names().get(at).copied()));
+                        }
                     }
-                    MenuChoice::Item(MENU_DUPLICATE) => file_ops::duplicate_all(&self.workspace.core, targets),
-                    MenuChoice::Item(MENU_DELETE) => self.confirm_delete(root, targets),
-                    MenuChoice::Item(MENU_CLOSE) if let Some(tab) = tab => {
-                        self.tabs.close(tab);
-                        self.show_active(root);
-                        return Outcome { title: true, ..Outcome::default() };
+                    MenuChoice::Item(index) => {
+                        if let Some(&command) = commands.get(*index) {
+                            return self.file_command(root, command, targets, clicked, tab);
+                        }
                     }
-                    MenuChoice::Item(MENU_RENAME) if tab.is_some() => self.start_tab_rename(root, &clicked),
-                    MenuChoice::Item(MENU_RENAME) => self.tree.start_rename(root, clicked),
-                    MenuChoice::Item(_) | MenuChoice::Dismissed | MenuChoice::Hover(_) => {}
+                    MenuChoice::Dismissed | MenuChoice::Hover(_) => {}
                 }
             }
             Some(Popup::Confirm(dialog, then)) => self.on_confirm(root, dialog, then, id, action),

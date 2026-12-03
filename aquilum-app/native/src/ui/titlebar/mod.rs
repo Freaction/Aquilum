@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::handle::Handle;
 use super::icons;
 use super::keymap::pointer;
+use super::widgets::Tip;
 use super::widgets::{Press, frame_line, paint_glyph};
 use super::tokens::{number, size};
 use super::{text, theme};

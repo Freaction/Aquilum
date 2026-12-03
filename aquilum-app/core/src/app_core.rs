@@ -7,7 +7,7 @@ use crate::mcp::{McpServer, McpStatus};
 use crate::search::paths::{cache_key, canonical_path};
 use crate::search::{IndexNotifier, SearchService};
 use crate::settings::SettingsManager;
-use crate::sync::SyncService;
+use crate::sync::Clouds;
 use crate::ui_state::UiStateService;
 use crate::wikixiv::WikixivService;
 use std::path::{Path, PathBuf};
@@ -64,7 +64,7 @@ pub struct Core {
     /// The note open in the UI, reported by the host; MCP tools use it for «эта заметка».
     pub active_note: ActiveNote,
     pub mcp: McpServer,
-    pub sync: SyncService,
+    pub sync: Clouds,
     events: Arc<dyn EventSink>,
 }
 
@@ -89,11 +89,11 @@ impl Core {
                 watcher: WorkspaceWatcher::new(watch_sink),
                 active_note: ActiveNote::default(),
                 mcp: McpServer::new(),
-                sync: SyncService::new(app_data_dir),
+                sync: Clouds::new(app_data_dir),
                 events,
             }
         });
-        core.sync.start(Arc::downgrade(&core));
+        core.sync.start(&Arc::downgrade(&core));
         core
     }
 
@@ -140,8 +140,7 @@ impl Core {
 
     fn ingest_watch(&self, batch: WatchBatch) {
         let rescan = batch.scope == WatchScope::Rescan;
-        if self.sync.touched(&batch.paths, rescan) {
-            self.sync.request(SYNC_AFTER_EDIT);
+        if self.sync.touched(&batch.paths, rescan, SYNC_AFTER_EDIT) {
             self.emit(CoreEvent::SyncChanged);
         }
         match batch.scope {

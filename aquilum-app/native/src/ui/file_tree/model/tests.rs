@@ -102,7 +102,7 @@ fn sorts_like_obsidian() {
 }
 
 #[test]
-fn folder_click_is_target_and_collapse_all_closes_everything() {
+fn folder_click_is_target_and_toggle_all_closes_and_restores() {
     let (dir, mut model) = tree();
     assert_eq!(model.target_folder().as_deref(), Some(dir.path()));
     model.press(1, Modifiers::default());
@@ -111,10 +111,13 @@ fn folder_click_is_target_and_collapse_all_closes_everything() {
     model.press(0, Modifiers::default());
     assert_eq!(model.target_folder(), Some(dir.path().join("Архив")));
     assert!(model.rows().len() > 4);
-    assert!(model.collapse_all());
+    let open = model.rows().len();
+    assert!(model.toggle_all());
     assert_eq!(model.rows().len(), 4);
     assert!(model.expanded_paths().is_empty());
-    assert!(!model.collapse_all());
+    assert!(model.toggle_all());
+    assert_eq!(model.rows().len(), open, "повторное нажатие не вернуло раскрытые папки");
+    assert!(model.toggle_all());
     let readme = model.rows().iter().position(|r| r.name == "README").unwrap();
     model.press(readme, Modifiers::default());
     assert_eq!(model.target_folder().as_deref(), Some(dir.path()));
@@ -143,18 +146,20 @@ fn ctrl_and_shift_select() {
 }
 
 #[test]
-fn folder_colors_follow_renames_and_moves() {
+fn colors_and_icons_follow_renames_and_moves() {
     let (_dir, mut model) = tree();
     let projects = model.rows()[1].path.clone();
-    model.set_color(std::slice::from_ref(&projects), Some("blue"));
-    assert_eq!(model.rows()[1].color, Some("blue"));
+    model.decorate(Decor::Color, std::slice::from_ref(&projects), Some("blue"));
+    model.decorate(Decor::Icon, std::slice::from_ref(&projects), Some("star"));
+    assert_eq!((model.rows()[1].color, model.rows()[1].icon), (Some("blue"), Some("star")));
     let renamed = projects.with_file_name("Дела");
     model.patch(&projects, &renamed, "Дела");
-    assert_eq!(model.color(&renamed), Some("blue"));
-    assert_eq!(model.color(&projects), None);
+    assert_eq!(model.decor(Decor::Color, &renamed), Some("blue"));
+    assert_eq!(model.decor(Decor::Color, &projects), None);
     let archive = model.rows()[0].path.clone();
     model.moved(std::slice::from_ref(&renamed), &archive);
-    assert_eq!(model.color(&archive.join("Дела")), Some("blue"));
-    model.set_color(&[archive.join("Дела")], None);
-    assert!(model.color_entries().is_empty());
+    assert_eq!(model.decor(Decor::Icon, &archive.join("Дела")), Some("star"));
+    model.decorate(Decor::Color, &[archive.join("Дела")], None);
+    assert!(model.decor_entries(Decor::Color).is_empty());
+    assert_eq!(model.decor_entries(Decor::Icon).len(), 1);
 }

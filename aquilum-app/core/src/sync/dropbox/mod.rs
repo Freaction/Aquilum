@@ -1,5 +1,5 @@
 mod api;
-mod hash;
+pub(super) mod hash;
 mod types;
 
 use self::api::{copy, json, Api, Body, CONTENT};
@@ -8,11 +8,9 @@ use self::types::{Cursor, Entry, Metadata, Session};
 use super::scan::key;
 use super::{Account, Client, Delta, Remote, RemoteError, RemoteFile, RemoteResult};
 use crate::search::note_date::{parse_at, to_civil_at};
-use crate::search::paths::is_hidden_name;
 use crate::text::content::Content;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::ffi::OsStr;
 use std::io::{self, Write};
 use ureq::Agent;
 
@@ -35,7 +33,7 @@ pub struct Dropbox {
 
 impl Dropbox {
     pub fn new(account: Account, agent: Agent, folder: &str) -> Self {
-        Self { api: Api::new(account, agent), root: format!("/{folder}") }
+        Self { api: Api::new(account, agent), root: if folder.is_empty() { String::new() } else { format!("/{folder}") } }
     }
 
     #[cfg(test)]
@@ -165,6 +163,14 @@ impl Remote for Dropbox {
         }
     }
 
+    fn find(&self, path: &str) -> RemoteResult<Option<RemoteFile>> {
+        match self.api.rpc::<Metadata>("files/get_metadata", &json!({ "path": format!("{}/{path}", self.root) })) {
+            Ok(metadata) => Ok(self.file(metadata)),
+            Err(RemoteError::Missing) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     fn checksum(&self, content: &dyn Content) -> io::Result<String> {
         content_hash(content)
     }
@@ -179,12 +185,11 @@ fn folders(api: &Api) -> RemoteResult<Vec<String>> {
     let first = api.rpc("files/list_folder", &json!({ "path": "", "recursive": false }))?;
     api.pages(first, |entry| {
         match entry {
-            Entry::Folder { name } if !is_hidden_name(OsStr::new(&name)) => names.push(name),
+            Entry::Folder { name } => names.push(name),
             _ => {}
         }
         Ok(())
     })?;
-    names.sort_by(|left, right| crate::text::collate::compare(left, right));
     Ok(names)
 }
 

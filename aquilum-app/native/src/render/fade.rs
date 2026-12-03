@@ -46,6 +46,32 @@ pub fn publish_covers(id: u64, covers: bool) {
     });
 }
 
+#[derive(Default)]
+pub struct LayerId(Option<u64>);
+
+impl LayerId {
+    pub fn set(&mut self, id: u64) {
+        self.0 = Some(id);
+    }
+
+    pub fn get(&self) -> Option<u64> {
+        self.0
+    }
+
+    pub fn covers(&mut self, id: u64, covers: bool) {
+        self.set(id);
+        publish_covers(id, covers);
+    }
+}
+
+impl Drop for LayerId {
+    fn drop(&mut self) {
+        if let Some(id) = self.0 {
+            forget(id);
+        }
+    }
+}
+
 pub fn forget(id: u64) {
     LAYERS.with_borrow_mut(|m| m.remove(&id));
 }

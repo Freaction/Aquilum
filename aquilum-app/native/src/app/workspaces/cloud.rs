@@ -2,7 +2,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use aquilum_core::sync::SyncStatus;
 use aquilum_core::ui_state::models::KnownWorkspace;
 use masonry::app::RenderRoot;
 use masonry::core::WidgetId;
@@ -40,7 +39,7 @@ impl Cloud {
 
 impl App {
     pub(super) fn signed_in(&self) -> bool {
-        !matches!(self.workspace.core.sync.status(), SyncStatus::Off(_) | SyncStatus::Login)
+        self.workspace.core.sync.signed_in()
     }
 
     pub(super) fn list_cloud(&self, slot: Handle<Slot>) -> Cloud {

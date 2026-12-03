@@ -23,6 +23,7 @@ pub enum RemoteError {
     Auth,
     Stale,
     Missing,
+    Taken,
     Offline(String),
     Failed(String),
 }
@@ -42,6 +43,7 @@ impl fmt::Display for RemoteError {
             Self::Auth => formatter.write_str("облако отклонило вход, нужно подключиться заново"),
             Self::Stale => formatter.write_str("файл в облаке изменился во время синхронизации"),
             Self::Missing => formatter.write_str("файла или версии в облаке уже нет"),
+            Self::Taken => formatter.write_str("в этом облаке база уже синхронизируется, резервной копией его взять нельзя"),
             Self::Offline(message) | Self::Failed(message) => formatter.write_str(message),
         }
     }
@@ -62,5 +64,6 @@ pub trait Remote: Sync {
     fn download(&self, file: &RemoteFile, out: &mut dyn Write) -> RemoteResult<()>;
     fn upload(&self, path: &str, content: &dyn Content, modified: u64, replaces: Option<&RemoteFile>) -> RemoteResult<RemoteFile>;
     fn delete(&self, file: &RemoteFile) -> RemoteResult<()>;
+    fn find(&self, path: &str) -> RemoteResult<Option<RemoteFile>>;
     fn checksum(&self, content: &dyn Content) -> io::Result<String>;
 }

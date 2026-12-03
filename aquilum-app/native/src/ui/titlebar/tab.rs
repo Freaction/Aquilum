@@ -19,7 +19,8 @@ pub struct TabButton {
     icon: Option<icons::Icon>,
     line: text::Line,
     close_hovered: bool,
-    down: Option<(Option<PointerButton>, f64)>,
+    down: Option<(Option<PointerButton>, f64, bool)>,
+    tip: Tip,
 }
 
 impl TabButton {
@@ -33,6 +34,7 @@ impl TabButton {
             line: text::Line::default(),
             close_hovered: false,
             down: None,
+            tip: Tip::new(false),
         })
     }
 
@@ -54,6 +56,7 @@ impl Widget for TabButton {
 
     fn on_pointer_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &PointerEvent) {
         let bounds = ctx.content_box();
+        self.tip.pointer(ctx, event);
         match event {
             PointerEvent::Move(update) => {
                 let over = self.close_rect(bounds).contains(ctx.local_position(update.current.position));
@@ -69,7 +72,7 @@ impl Widget for TabButton {
             PointerEvent::Down(e) => {
                 let at = ctx.local_position(e.state.position);
                 if pointer::press(e.button) || pointer::close(e.button) {
-                    self.down = Some((e.button, at.x));
+                    self.down = Some((e.button, at.x, e.state.count == 0));
                     ctx.capture_pointer();
                     ctx.request_paint_only();
                 } else if pointer::context(e.button) && self.document {
@@ -77,11 +80,15 @@ impl Widget for TabButton {
                     ctx.submit_action::<TitlebarAction>(TitlebarAction::Menu(self.id, ctx.to_window(at)));
                 }
             }
-            PointerEvent::Up(e) if self.down.is_some_and(|(button, _)| e.button == button) => {
-                let Some((button, start)) = self.down.take() else { return };
+            PointerEvent::Up(e) if self.down.is_some_and(|(button, ..)| e.button == button) => {
+                let Some((button, start, held)) = self.down.take() else { return };
                 ctx.request_paint_only();
                 let at = ctx.local_position(e.state.position);
                 if !ctx.is_hovered() || (at.x - start).abs() >= pointer::drag_slop(e.pointer.pointer_type) {
+                    return;
+                }
+                if held && self.document {
+                    ctx.submit_action::<TitlebarAction>(TitlebarAction::Menu(self.id, ctx.to_window(at)));
                     return;
                 }
                 let close = pointer::close(button) || (self.close_visible(true) && self.close_rect(bounds).contains(at));
@@ -99,7 +106,12 @@ impl Widget for TabButton {
         }
     }
 
+    fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, _interval: u64) {
+        self.tip.anim_frame(ctx, &self.title);
+    }
+
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
+        self.tip.update(ctx, event);
         match event {
             Update::HoveredChanged(_) => ctx.request_paint_only(),
             Update::FontsChanged => {
@@ -140,11 +152,16 @@ impl Widget for TabButton {
         let layout = self.line.layout(ctx, &self.title, width, style);
         let origin = Point::new(left, content_y(bounds) - style.line_height / 2.0);
         render_text(painter, Affine::translate(origin.to_vec2()), layout, &[color.into()], true);
+        self.tip.label = self.line.truncated(width);
 
         if self.close_visible(hovered) {
             let (background, color) = if self.close_hovered { (Some(t.icon_button_bg_hover), t.icon_button_icon_hover) } else { (None, t.icon_muted) };
             paint_glyph(painter, self.close_rect(bounds), icons::X, background, color, size::BUTTON_ICON_SIZE, number::BUTTON_ICON_STROKE);
         }
+    }
+
+    fn get_cursor(&self, _ctx: &masonry::core::QueryCtx<'_>, _pos: Point) -> masonry::core::CursorIcon {
+        masonry::core::CursorIcon::ContextMenu
     }
 
     fn accessibility_role(&self) -> Role {

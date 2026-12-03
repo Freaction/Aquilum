@@ -5,17 +5,9 @@ use masonry::kurbo::{Point, Rect, Size};
 use super::{CardSize, Modal};
 use crate::ui::widgets::{Intro, NORMAL};
 
-impl Drop for Modal {
-    fn drop(&mut self) {
-        if let Some(id) = self.id {
-            crate::render::fade::forget(id);
-        }
-    }
-}
-
 impl Modal {
     pub fn new(card: NewWidget<masonry::widgets::Flex>, title: &str, size: CardSize, role: Role, enter_confirms: bool) -> NewWidget<Self> {
-        NewWidget::new(Modal { card: card.to_pod(), title: title.to_owned(), size, role, enter_confirms, card_rect: Rect::ZERO, intro: Intro::new(NORMAL), closing: false, id: None })
+        NewWidget::new(Modal { card: card.to_pod(), title: title.to_owned(), size, role, enter_confirms, card_rect: Rect::ZERO, intro: Intro::new(NORMAL), closing: false, id: Default::default() })
     }
 
     pub fn close(this: &mut WidgetMut<'_, Self>) {

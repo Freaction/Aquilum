@@ -19,6 +19,12 @@ pub fn notes_dir(core: &Core, workspace: &Path) -> PathBuf {
     crate::paths::absolute(workspace, &normalize_folder(&core.settings.get_config().files.notes, ""))
 }
 
+fn attachments_dir(folder: &str, workspace: &Path, beside: Option<&Path>) -> PathBuf {
+    let local = folder.trim().split(['/', '\\']).next() == Some(".");
+    let base = beside.filter(|beside| local && beside.starts_with(workspace)).unwrap_or(workspace);
+    crate::paths::absolute(base, &normalize_folder(folder, if local { "" } else { "Files" }))
+}
+
 fn split_name(name: &str, fallback_ext: &str) -> (String, String) {
     match name.rfind('.') {
         Some(dot) if dot > 0 => {
@@ -35,9 +41,9 @@ pub enum Source<'a> {
     Bytes(&'a [u8], &'a str),
 }
 
-pub fn import(core: &Core, workspace: &Path, source: Source<'_>, fallback_name: &str, fallback_ext: &str) -> Result<String, FileCommandError> {
-    let folder = normalize_folder(&core.settings.get_config().files.folder, "Files");
-    std::fs::create_dir_all(workspace.join(&folder))?;
+pub fn import(core: &Core, workspace: &Path, beside: Option<&Path>, source: Source<'_>, fallback_name: &str, fallback_ext: &str) -> Result<String, FileCommandError> {
+    let folder = attachments_dir(&core.settings.get_config().files.folder, workspace, beside);
+    std::fs::create_dir_all(&folder)?;
     let original = match &source {
         Source::Path(path) => path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
         Source::Bytes(_, name) => (*name).to_owned(),
@@ -48,7 +54,7 @@ pub fn import(core: &Core, workspace: &Path, source: Source<'_>, fallback_name: 
         name => name,
     };
     let name = |i: usize| if i == 0 { format!("{base}.{ext}") } else { format!("{base} {i}.{ext}") };
-    let target = first_free(|i| crate::paths::absolute(workspace, &folder).join(name(i)), |target| match &source {
+    let target = first_free(|i| folder.join(name(i)), |target| match &source {
         Source::Path(path) => gate::copy(core, path, target),
         Source::Bytes(bytes, _) => gate::create_binary(core, target, bytes).map(drop),
     })?;
@@ -82,5 +88,17 @@ mod tests {
         assert_eq!(resolve(Some(root), "Files/a b.png").unwrap(), root.join("Files").join("a b.png"));
         assert_eq!(resolve(Some(root), "pattern:x").unwrap(), root.join("pattern:x"));
         assert!(resolve(Some(root), "https://x").is_none());
+    }
+
+    #[test]
+    fn a_folder_starting_with_a_dot_lives_next_to_the_note() {
+        let (root, note) = (Path::new("C:/vault"), Path::new("C:/vault/Flet"));
+        assert_eq!(attachments_dir("./attachments", root, Some(note)), note.join("attachments"));
+        assert_eq!(attachments_dir("./", root, Some(note)), note.join(""));
+        assert_eq!(attachments_dir("./attachments", root, None), root.join("attachments"));
+        assert_eq!(attachments_dir("./attachments", root, Some(Path::new("D:/elsewhere"))), root.join("attachments"));
+        assert_eq!(attachments_dir("attachments", root, Some(note)), root.join("attachments"));
+        assert_eq!(attachments_dir(".attachments", root, Some(note)), root.join(".attachments"));
+        assert_eq!(attachments_dir("", root, Some(note)), root.join("Files"));
     }
 }

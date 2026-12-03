@@ -29,8 +29,18 @@ pub fn icon_x(depth: usize) -> f64 {
     size::SIDEBAR_ITEM_PADDING + depth as f64 * size::SIDEBAR_TREE_INDENT
 }
 
-pub fn text_x(depth: usize) -> f64 {
-    icon_x(depth) + size::SIDEBAR_ICON_SIZE + size::SIDEBAR_ITEM_GAP
+fn slot() -> f64 {
+    size::SIDEBAR_ICON_SIZE + size::SIDEBAR_ITEM_GAP
+}
+
+pub fn text_x(row: &Row) -> f64 {
+    icon_x(row.depth) + slot() * if row.icon.is_some() { 2.0 } else { 1.0 }
+}
+
+fn glyph(painter: &mut Painter<'_>, icon: icons::Icon, x: f64, top: f64, color: masonry::peniko::Color) {
+    let glyph = 16.0;
+    let inset = (size::SIDEBAR_ICON_SIZE - glyph) / 2.0;
+    icon.draw(painter, Point::new(x + inset, top + inset), glyph, 1.6, color);
 }
 
 pub fn paint(ctx: &mut PaintCtx<'_>, painter: &mut Painter<'_>, bounds: Rect, row: &Row, look: Look, texts: &mut Texts) {
@@ -69,18 +79,17 @@ pub fn paint(ctx: &mut PaintCtx<'_>, painter: &mut Painter<'_>, bounds: Rect, ro
     } else {
         t.sidebar_icon
     };
-    let icon_color = tint.unwrap_or(icon_color);
+    let top = bounds.y0 + size::SIDEBAR_ITEM_PADDING;
+    let x = bounds.x0 + icon_x(row.depth);
     if row.folder {
-        let icon = if row.expanded { icons::CHEVRON_DOWN } else { icons::CHEVRON_RIGHT };
-        let glyph = 16.0;
-        let inset = (size::SIDEBAR_ICON_SIZE - glyph) / 2.0;
-        let origin = Point::new(bounds.x0 + icon_x(row.depth) + inset, bounds.y0 + size::SIDEBAR_ITEM_PADDING + inset);
-        icon.draw(painter, origin, glyph, 1.6, icon_color);
+        glyph(painter, if row.expanded { icons::CHEVRON_DOWN } else { icons::CHEVRON_RIGHT }, x, top, icon_color);
+    }
+    if let Some(icon) = row.icon.and_then(icons::marks::find) {
+        glyph(painter, icon, x + slot(), top, tint.unwrap_or(icon_color));
     }
 
     let style = text::Style::ui(size::SIDEBAR_ICON_SIZE);
-    let top = bounds.y0 + size::SIDEBAR_ITEM_PADDING;
-    let mut available = (bounds.width() - text_x(row.depth) - size::SIDEBAR_ITEM_PADDING).max(0.0);
+    let mut available = (bounds.width() - text_x(row) - size::SIDEBAR_ITEM_PADDING).max(0.0);
     if let Some(items) = row.items {
         let layout = texts.count.layout(ctx, &items.to_string(), available, style);
         let width = f64::from(layout.width());
@@ -90,7 +99,7 @@ pub fn paint(ctx: &mut PaintCtx<'_>, painter: &mut Painter<'_>, bounds: Rect, ro
     }
     let text_color = tint.unwrap_or(if row.selected { t.text_primary } else { t.sidebar_text });
     let layout = texts.name.layout(ctx, &row.name, available, style);
-    let origin = Point::new(bounds.x0 + text_x(row.depth), top);
+    let origin = Point::new(bounds.x0 + text_x(row), top);
     text::paint_marks(painter, layout, &row.marks, origin);
     render_text(painter, Affine::translate(origin.to_vec2()), layout, &[text_color.into()], true);
 }

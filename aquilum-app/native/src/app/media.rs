@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use masonry::app::RenderRoot;
 use masonry::kurbo::Point;
@@ -76,7 +76,7 @@ impl App {
     pub(in crate::app) fn save_shared(&mut self, root: &mut RenderRoot, title: Option<&str>, text: &str, files: &[PathBuf]) -> bool {
         self.sharing(root, false);
         let sources: Vec<Source<'_>> = files.iter().map(|file| Source::Path(file)).collect();
-        let parts: Vec<String> = Some(text.trim().to_owned()).filter(|text| !text.is_empty()).into_iter().chain(self.attachments(&sources, None)).collect();
+        let parts: Vec<String> = Some(text.trim().to_owned()).filter(|text| !text.is_empty()).into_iter().chain(self.attachments(&sources, None, self.tree.root().map(|root| vault_files::notes_dir(&self.workspace.core, root)).as_deref())).collect();
         for file in files {
             let _ = std::fs::remove_file(file);
         }
@@ -91,12 +91,16 @@ impl App {
     pub(in crate::app) fn insert_media(&mut self, root: &mut RenderRoot, sources: &[Source<'_>], at: Option<Point>) -> bool {
         let Some(ids) = &self.note_ids else { return false };
         let Some(body) = root.get_widget(ids.body.id()) else { return false };
-        let lines = self.attachments(sources, Some(body.ctx().bounding_box().width()));
+        let lines = self.attachments(sources, Some(body.ctx().bounding_box().width()), self.note_folder());
         !lines.is_empty() && ids.body.edit(root, |mut editor| TextEditor::insert_media(&mut editor, &lines, at)).unwrap_or(false)
     }
 
     /// Файлы — в папку вложений базы, в заметку — строки: картинки и видео встраиваются (не шире колонки, если она известна), остальное — ссылкой.
-    fn attachments(&self, sources: &[Source<'_>], column: Option<f64>) -> Vec<String> {
+    pub(in crate::app) fn note_folder(&self) -> Option<&Path> {
+        self.tabs.active().path.as_deref().and_then(Path::parent)
+    }
+
+    fn attachments(&self, sources: &[Source<'_>], column: Option<f64>, beside: Option<&Path>) -> Vec<String> {
         let Some(workspace) = self.tree.root() else { return Vec::new() };
         sources
             .iter()
@@ -110,7 +114,7 @@ impl App {
                     Some(_) => ("image", "png"),
                     None => ("file", "bin"),
                 };
-                let relative = vault_files::import(&self.workspace.core, workspace, *source, name, ext).ok()?;
+                let relative = vault_files::import(&self.workspace.core, workspace, beside, *source, name, ext).ok()?;
                 let width = match media {
                     Some(MediaKind::Video) => column,
                     Some(_) => column.and_then(|column| natural_width(source).map(|w| w.min(column))),

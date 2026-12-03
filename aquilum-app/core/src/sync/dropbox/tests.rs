@@ -1,79 +1,30 @@
 use super::api::{ascii_json, Api, Body};
 use super::hash::content_hash;
 use super::{folders, timestamp, Dropbox, CLIENT};
-use crate::http::{Connection, Response};
 use crate::search::note_date::parse_at;
-use crate::sync::{Account, RemoteError, Tokens};
+use crate::sync::mock::{self, untouched, Reply, Request, BROKEN, BUSY};
+use crate::sync::{Account, RemoteError};
 use crate::web_agent::web_agent;
 use serde_json::{json, Value};
-use std::io::{ErrorKind, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::path::Path;
-use std::thread::{self, JoinHandle};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+type Served = (Vec<Request>, TcpListener);
+
 const PAGE: &str = r#"{"entries":[],"cursor":"страница","has_more":false}"#;
-const BUSY: &str = "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-const BROKEN: &str = "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-
-enum Reply {
-    Json(&'static str),
-    Raw(&'static str),
-    HangUp,
-}
-
-type Served = (Vec<(String, Vec<u8>)>, TcpListener);
-
-fn account(directory: &Path) -> Account {
-    let tokens = Tokens { access: "token".into(), refresh: String::new(), expires: u64::MAX };
-    Account::new(CLIENT, web_agent("test"), directory.join("dropbox.json"), tokens).unwrap()
-}
 
 fn cloud(replies: Vec<Reply>) -> (&'static str, JoinHandle<Served>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url: &'static str = Box::leak(format!("http://{}/2/", listener.local_addr().unwrap()).into_boxed_str());
-    let server = thread::spawn(move || {
-        let requests = replies.into_iter().map_while(|reply| answer(&listener, reply)).collect();
-        (requests, listener)
-    });
-    (url, server)
+    mock::cloud("/2/", "Bearer token", replies)
 }
 
-fn accept(listener: &TcpListener) -> Option<TcpStream> {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    listener.set_nonblocking(true).unwrap();
-    loop {
-        match listener.accept() {
-            Ok((stream, _)) => break stream.set_nonblocking(false).ok().map(|()| stream),
-            Err(error) if error.kind() == ErrorKind::WouldBlock && Instant::now() < deadline => thread::sleep(Duration::from_millis(1)),
-            Err(_) => break None,
-        }
-    }
-}
-
-fn answer(listener: &TcpListener, reply: Reply) -> Option<(String, Vec<u8>)> {
-    let stream = accept(listener)?;
-    let mut connection = Connection::new(&stream).unwrap();
-    let Ok(head) = connection.read_head() else { panic!("запрос не разобран") };
-    let Ok(body) = connection.read_body(&head, 1 << 16) else { panic!("тело запроса не прочитано") };
-    assert_eq!(head.header("Authorization"), Some("Bearer token"));
-    match reply {
-        Reply::Json(json) => connection.send(&Response::json(json.to_owned()), false).unwrap(),
-        Reply::Raw(raw) => (&stream).write_all(raw.as_bytes()).unwrap(),
-        Reply::HangUp => {}
-    }
-    Some((head.target, body))
+fn account(directory: &Path) -> Account {
+    mock::account(CLIENT, directory)
 }
 
 fn api(url: &'static str, directory: &Path) -> Api {
     Api::at(url, account(directory), web_agent("test"), Duration::from_millis(1))
-}
-
-fn untouched(served: JoinHandle<Served>) -> usize {
-    let (requests, listener) = served.join().unwrap();
-    listener.set_nonblocking(true).unwrap();
-    assert!(listener.accept().is_err(), "лишний повтор");
-    requests.len()
 }
 
 #[test]
@@ -166,8 +117,8 @@ fn vaults_are_the_visible_top_folders_on_every_page() {
 
     let vaults = folders(&api(url, directory.path())).unwrap();
 
-    assert_eq!(vaults, ["aquilum", "NeuroNet"]);
-    let requests: Vec<(String, Value)> = server.join().unwrap().0.into_iter().map(|(target, body)| (target, serde_json::from_slice(&body).unwrap())).collect();
+    assert_eq!(vaults, ["NeuroNet", ".obsidian", "aquilum", "._Мусор"]);
+    let requests: Vec<(String, Value)> = server.join().unwrap().0.into_iter().map(|(_, target, body)| (target, serde_json::from_slice(&body).unwrap())).collect();
     assert_eq!(requests[0], ("/2/files/list_folder".to_owned(), json!({ "path": "", "recursive": false })));
     assert_eq!(requests[1], ("/2/files/list_folder/continue".to_owned(), json!({ "cursor": "страница-1" })));
 }

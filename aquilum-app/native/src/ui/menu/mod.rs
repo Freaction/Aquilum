@@ -17,7 +17,7 @@ pub use sub::{Submenu, Swatch};
 pub enum MenuChoice {
     Item(usize),
     Hover(usize),
-    Sub(usize),
+    Sub(usize, usize),
     Dismissed,
 }
 

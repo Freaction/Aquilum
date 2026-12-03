@@ -71,7 +71,7 @@ impl App {
 
     fn import_book(&mut self, root: &mut RenderRoot, file: &Path) {
         let Some(workspace) = self.tree.root().map(Path::to_path_buf) else { return };
-        match vault_files::import(&self.workspace.core, &workspace, Source::Path(file), "book", "epub") {
+        match vault_files::import(&self.workspace.core, &workspace, self.note_folder(), Source::Path(file), "book", "epub") {
             Ok(relative) => {
                 let bytes = std::fs::metadata(file).map_or(0, |m| m.len());
                 self.reset_book_position();
@@ -127,7 +127,7 @@ impl App {
             Source::Path(_) => "jpg",
             Source::Bytes(..) => "png",
         };
-        vault_files::import(&self.workspace.core, &workspace, source, "cover", fallback)
+        vault_files::import(&self.workspace.core, &workspace, self.note_folder(), source, "cover", fallback)
             .map_err(|error| report!("обложка не сохранена: {error:?}"))
             .ok()
     }

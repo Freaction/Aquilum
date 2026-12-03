@@ -32,6 +32,7 @@ pub struct Viewer {
     intro: Intro,
     session: Session,
     seen: u64,
+    layer: crate::render::fade::LayerId,
 }
 
 impl Viewer {
@@ -44,7 +45,7 @@ impl Viewer {
     }
 
     fn open(shown: Shown) -> NewWidget<Self> {
-        NewWidget::new(Viewer { shown, size: Size::ZERO, intro: Intro::new(NORMAL), session: Session::default(), seen: 0 })
+        NewWidget::new(Viewer { shown, size: Size::ZERO, intro: Intro::new(NORMAL), session: Session::default(), seen: 0, layer: Default::default() })
     }
 }
 
@@ -94,6 +95,7 @@ impl Widget for Viewer {
     fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, interval: u64) {
         let mut more = self.intro.advance(interval);
         ctx.set_opacity(self.intro.value() as f32);
+        self.layer.covers(ctx.widget_id().to_raw(), !more);
         if let Shown::Video { path, .. } = &self.shown {
             let busy = crate::video::tick(std::slice::from_ref(path)).1;
             let serial = crate::video::state(path).map_or(0, |state| state.serial);

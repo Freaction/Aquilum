@@ -35,7 +35,7 @@ impl App {
             Confirmed::Delete(targets) => {
                 let Some(workspace) = self.tree.root().map(Path::to_path_buf) else { return };
                 self.commit_note();
-                file_ops::trash_all(&self.workspace.core, workspace, targets);
+                file_ops::trash_all(&self.workspace.core, Some(&self.files_undo), workspace, targets);
                 self.tree.clear_selection(root);
             }
             Confirmed::ResetGraph => self.reset_graph_settings(root),

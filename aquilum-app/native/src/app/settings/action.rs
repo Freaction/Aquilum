@@ -1,13 +1,14 @@
 use masonry::app::RenderRoot;
 use masonry::core::{ErasedAction, WidgetId};
+use masonry::kurbo::Point;
 
 use super::bindings::same_setter;
-use super::{App, Effect, Outcome, Popup};
+use super::{App, Effect, OpenMenu, Outcome, Popup};
 use crate::ui::dialog::DialogAnswer;
-use crate::ui::menu::MenuChoice;
+use crate::ui::menu::{Menu, MenuChoice};
 use crate::ui::settings::Binding;
 use crate::ui::settings::controls::{Changed, DropdownButton, Picked};
-use crate::ui::settings::schema::Value;
+use crate::ui::settings::schema::{Action, Value};
 use crate::ui::widgets::Pressed;
 
 impl App {
@@ -79,13 +80,16 @@ impl App {
                 self.popup = Some(Popup::Settings { dialog, menu: None });
                 return Outcome::default();
             }
-            if action.downcast_ref::<MenuChoice>().is_some() {
+            if action.downcast_ref::<MenuChoice>().is_some() && matches!(dialog.bindings.get(&menu.button), Some(Binding::Dropdown { .. })) {
                 root.edit_widget(menu.button, |mut w| DropdownButton::set_open(&mut w.downcast(), false));
             }
             match action.downcast_ref::<MenuChoice>() {
                 Some(MenuChoice::Item(index)) => {
                     root.remove_layer(menu.layer);
-                    if let Some(Binding::Dropdown { setter, options, selected }) = dialog.bindings.get_mut(&menu.button) {
+                    if let Some(Binding::Button(Action::Menu(items))) = dialog.bindings.get(&menu.button) {
+                        let chosen = items[*index].action.clone();
+                        effect = self.press(root, &mut dialog, chosen);
+                    } else if let Some(Binding::Dropdown { setter, options, selected }) = dialog.bindings.get_mut(&menu.button) {
                         *selected = *index;
                         let label = options.get(*index).cloned().unwrap_or_default();
                         let setter = *setter;
@@ -103,7 +107,7 @@ impl App {
                     root.focus_on(Some(dialog.layer));
                     self.popup = Some(Popup::Settings { dialog, menu: None });
                 }
-                None | Some(MenuChoice::Hover(_) | MenuChoice::Sub(_)) => self.popup = Some(Popup::Settings { dialog, menu: Some(menu) }),
+                None | Some(MenuChoice::Hover(_) | MenuChoice::Sub(..)) => self.popup = Some(Popup::Settings { dialog, menu: Some(menu) }),
             }
             let outcome = self.finish(root, effect);
             if matches!(&self.popup, Some(Popup::Settings { menu: None, .. })) {
@@ -132,12 +136,22 @@ impl App {
             }
         }
 
-        let (mut effect, menu) = self.on_binding(root, &mut dialog.bindings, id, action);
+        let (mut effect, mut menu) = self.on_binding(root, &mut dialog.bindings, id, action);
         if action.downcast_ref::<Pressed>().is_some()
             && let Some(Binding::Button(button)) = dialog.bindings.get(&id)
         {
-            let button = button.clone();
-            effect = self.press(root, &mut dialog, button);
+            match button.clone() {
+                Action::Menu(items) => {
+                    let labels: Vec<&str> = items.iter().map(|item| item.label.as_str()).collect();
+                    let list = Menu::new("", &labels);
+                    let (layer, trigger) = (list.id(), root.get_widget(id).map(|button| button.ctx().bounding_box()));
+                    root.add_layer(list, Point::ZERO);
+                    self.place_layer(root, layer, trigger.unwrap_or_default());
+                    root.focus_on(Some(layer));
+                    menu = Some(OpenMenu { layer, button: id, devices: None });
+                }
+                button => effect = self.press(root, &mut dialog, button),
+            }
         }
         self.keep(dialog, menu, effect, root)
     }

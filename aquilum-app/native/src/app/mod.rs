@@ -72,7 +72,7 @@ use crate::workspace::Workspace;
 use uuid::Uuid;
 
 pub(in crate::app) enum Popup {
-    FileMenu { layer: WidgetId, targets: Vec<PathBuf>, clicked: PathBuf, tab: Option<Uuid> },
+    FileMenu { layer: WidgetId, targets: Vec<PathBuf>, clicked: PathBuf, tab: Option<Uuid>, commands: Vec<file_menu::FileCommand> },
     Settings { dialog: SettingsDialog, menu: Option<settings::OpenMenu> },
     Menu { layer: WidgetId, commands: Vec<MenuCommand> },
     SortMenu { layer: WidgetId, button: WidgetId },
@@ -110,11 +110,6 @@ pub enum WindowCommand {
     Close,
 }
 
-const MENU_RENAME: usize = 0;
-const MENU_DUPLICATE: usize = 1;
-const MENU_DELETE: usize = 2;
-const MENU_CLOSE: usize = 3;
-const MENU_COLOR: usize = 3;
 const HOLD: std::time::Duration = std::time::Duration::from_millis(500);
 
 pub struct App {
@@ -168,6 +163,7 @@ pub struct App {
     hero_shown: Option<Vec<String>>,
     picked_tx: Sender<book::Picked>,
     failed_renames: (Sender<(PathBuf, PathBuf)>, Receiver<(PathBuf, PathBuf)>),
+    files_undo: file_ops::Journal,
     picked_rx: Receiver<book::Picked>,
     home: Option<PathBuf>,
     home_tx: Sender<(u64, Option<PathBuf>)>,

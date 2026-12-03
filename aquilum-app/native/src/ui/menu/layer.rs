@@ -21,19 +21,24 @@ pub struct Menu {
     pub(super) max_width: f64,
     pub(super) max_height: f64,
     pub(super) exclude: Option<Rect>,
-    pub(super) sub: Option<Sub>,
+    pub(super) subs: Vec<Sub>,
     pub(super) main: Size,
     pub(super) holds: Option<WidgetId>,
 }
 
 impl Menu {
-    pub fn show_sub(this: &mut WidgetMut<'_, Self>, shown: bool) {
-        let Some(sub) = &mut this.widget.sub else { return };
-        if sub.shown != shown {
-            sub.shown = shown;
-            this.ctx.set_stashed(&mut sub.panel, !shown);
-            this.ctx.request_layout();
+    pub fn show_sub(this: &mut WidgetMut<'_, Self>, at: usize) {
+        for sub in &mut this.widget.subs {
+            if sub.shown != (sub.at == at) {
+                sub.shown = sub.at == at;
+                this.ctx.set_stashed(&mut sub.panel, !sub.shown);
+                this.ctx.request_layout();
+            }
         }
+    }
+
+    fn shown(&mut self) -> Option<&mut Sub> {
+        self.subs.iter_mut().find(|sub| sub.shown)
     }
 }
 
@@ -66,10 +71,10 @@ impl Widget for Menu {
     }
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
-        if matches!(event, Update::WidgetAdded)
-            && let Some(sub) = &mut self.sub
-        {
-            ctx.set_stashed(&mut sub.panel, true);
+        if matches!(event, Update::WidgetAdded) {
+            for sub in &mut self.subs {
+                ctx.set_stashed(&mut sub.panel, true);
+            }
         }
     }
 
@@ -79,7 +84,7 @@ impl Widget for Menu {
 
     fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
         ctx.register_child(&mut self.child);
-        if let Some(sub) = &mut self.sub {
+        for sub in &mut self.subs {
             ctx.register_child(&mut sub.panel);
         }
     }
@@ -96,7 +101,7 @@ impl Widget for Menu {
             Axis::Horizontal => self.main.width = main,
             Axis::Vertical => self.main.height = main,
         }
-        let Some(sub) = self.sub.as_mut().filter(|sub| sub.shown) else { return Length::px(main) };
+        let Some(sub) = self.shown() else { return Length::px(main) };
         let panel = sub.measure(ctx);
         match axis {
             Axis::Horizontal => Length::px(main + size::GAP_XS + panel.width),
@@ -105,12 +110,11 @@ impl Widget for Menu {
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
-        let shown = self.sub.as_ref().is_some_and(|sub| sub.shown);
-        let main = if shown { Size::new(self.main.width, size.height.min(self.main.height)) } else { size };
+        let main = if self.shown().is_some() { Size::new(self.main.width, size.height.min(self.main.height)) } else { size };
         self.main = main;
         ctx.run_layout(&mut self.child, main);
         ctx.place_child(&mut self.child, Point::ORIGIN);
-        if let Some(sub) = self.sub.as_mut().filter(|sub| sub.shown) {
+        if let Some(sub) = self.shown() {
             let origin = Point::new(main.width + size::GAP_XS, sub.top);
             sub.place(ctx, origin);
         }
@@ -118,7 +122,7 @@ impl Widget for Menu {
 
     fn paint(&mut self, _ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
         paint_panel(painter, Rect::from_origin_size(Point::ORIGIN, self.main));
-        if let Some(sub) = self.sub.as_ref().filter(|sub| sub.shown) {
+        if let Some(sub) = self.shown() {
             paint_panel(painter, sub.rect);
         }
     }
@@ -132,10 +136,8 @@ impl Widget for Menu {
     }
 
     fn children_ids(&self) -> ChildrenIds {
-        match &self.sub {
-            Some(sub) => ChildrenIds::from_slice(&[self.child.id(), sub.panel.id()]),
-            None => ChildrenIds::from_slice(&[self.child.id()]),
-        }
+        let ids: Vec<_> = std::iter::once(self.child.id()).chain(self.subs.iter().map(|sub| sub.panel.id())).collect();
+        ChildrenIds::from_slice(&ids)
     }
 
     fn as_layer(&mut self) -> Option<&mut dyn Layer> {

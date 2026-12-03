@@ -68,6 +68,7 @@ impl App {
             hero_shown: None,
             picked_tx,
             failed_renames: channel(),
+            files_undo: file_ops::Journal::default(),
             picked_rx,
             home: None,
             home_tx,
