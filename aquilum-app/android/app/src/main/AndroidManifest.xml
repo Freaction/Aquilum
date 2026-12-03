@@ -15,7 +15,7 @@
 
     <permission
         android:name="com.dmitriy.aquilum.permission.ACCESS_API"
-        android:protectionLevel="normal"
+        android:protectionLevel="dangerous"
         android:label="@string/api_permission_label"
         android:description="@string/api_permission_description" />
 

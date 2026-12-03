@@ -42,12 +42,10 @@ impl SyncService {
         self.shared.lock().status(self.shared.connected())
     }
 
-    /// Корень базы, для которой сейчас настроена синхронизация.
     pub fn vault_root(&self) -> Option<PathBuf> {
         self.shared.lock().vault.as_ref().map(|(root, _, _)| root.clone())
     }
 
-    /// Включена ли синхронизация у текущей привязанной базы.
     pub fn vault_enabled(&self) -> bool {
         self.shared.lock().vault.is_some()
     }

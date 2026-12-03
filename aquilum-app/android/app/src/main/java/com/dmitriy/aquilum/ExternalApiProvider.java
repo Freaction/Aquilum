@@ -8,26 +8,6 @@ import android.os.Bundle;
 
 import org.json.JSONObject;
 
-/**
- * Публичная точка входа для внешних приложений.
- *
- * <p>Обнаружение: intent-filter с action {@link ExternalApi#ACTION}
- * и meta-data {@link ExternalApi#META_API_VERSION}.
- *
- * <p>Вызов:
- * <pre>
- * Bundle extras = new Bundle();
- * extras.putString("arguments", "{\"query\":\"Aquilum\"}");
- * Bundle result = context.getContentResolver().call(
- *     Uri.parse("content://com.dmitriy.aquilum.api/v1"),
- *     "search_notes",
- *     null,
- *     extras);
- * </pre>
- *
- * <p>Ответ: Bundle с полями {@code ok} (boolean), {@code json} (строка ответа ядра),
- * при ошибке также {@code error}.
- */
 public class ExternalApiProvider extends ContentProvider {
     @Override
     public boolean onCreate() {
@@ -36,6 +16,7 @@ public class ExternalApiProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
+        getContext().enforceCallingPermission("com.dmitriy.aquilum.permission.ACCESS_API", "Нет разрешения на доступ к Aquilum");
         if (method == null || method.isEmpty()) {
             return failure("Не указан метод");
         }

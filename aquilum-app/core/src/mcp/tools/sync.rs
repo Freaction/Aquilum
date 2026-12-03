@@ -5,8 +5,7 @@ use crate::sync::{Progress, SyncStatus};
 use serde_json::{json, Value};
 use std::time::Duration;
 
-const WAIT_DEFAULT_SECS: u64 = 120;
-const WAIT_MAX_SECS: u64 = 600;
+const WAIT_SECS: u64 = 120;
 
 pub fn definitions() -> Vec<Value> {
     vec![
@@ -21,8 +20,7 @@ pub fn definitions() -> Vec<Value> {
             "Запустить облачную синхронизацию сейчас. Вызывайте перед важной работой с базой (чтобы подтянуть чужие правки) и после серии изменений, если нужно сразу отправить их в облако. По умолчанию ждёт окончания прохода. Работает только если для открытой базы включена синхронизация и выполнен вход в облако.",
             json!({
                 "wait": { "type": "boolean", "description": "Ждать окончания прохода; по умолчанию да" },
-                "timeoutSec": { "type": "integer", "description": "Сколько секунд ждать при wait=true; по умолчанию 120, максимум 600" },
-                "allowDeletions": { "type": "boolean", "description": "Разрешить массовые удаления на этом проходе, если синхронизация их заблокировала; по умолчанию нет" },
+                "timeoutSec": { "type": "integer", "description": "Сколько секунд ждать при wait=true; по умолчанию и максимум 120" },
             }),
             &[],
         ),
@@ -53,11 +51,7 @@ fn sync_now(core: &Core, arguments: &Value) -> Result<Value, String> {
         }
         _ => {}
     }
-    if flag(arguments, "allowDeletions", false) {
-        core.sync.allow_deletions();
-    } else {
-        core.sync.request(Duration::ZERO);
-    }
+    core.sync.request(Duration::ZERO);
     core.emit(crate::app_core::CoreEvent::SyncChanged);
 
     let wait = flag(arguments, "wait", true);
@@ -70,12 +64,10 @@ fn sync_now(core: &Core, arguments: &Value) -> Result<Value, String> {
     }
 
     let timeout = Duration::from_secs(timeout_secs(arguments));
-    // Дать потоку синхронизации подхватить due и выставить Running.
     let started = wait_until(Duration::from_secs(2), || {
         matches!(core.sync.status(), SyncStatus::Running(_)) || settled(&core.sync.status())
     });
     if !started && matches!(core.sync.status(), SyncStatus::Ready) {
-        // Пустой проход мог завершиться мгновенно — это успех.
         return Ok(json!({
             "started": true,
             "waiting": true,
@@ -98,7 +90,7 @@ fn sync_now(core: &Core, arguments: &Value) -> Result<Value, String> {
             "Синхронизация завершилась частично: не удалось обработать файлов — {files}. Пример: {first}"
         )),
         SyncStatus::Deletions { planned, synced } => Err(format!(
-            "Синхронизация остановилась: запланировано удалений {planned} при {synced} уже синхронизированных файлах. Повторите sync_now с allowDeletions=true только если удаления ожидаемы"
+            "Синхронизация остановилась: запланировано удалений {planned} при {synced} уже синхронизированных файлах. Подтвердить удаления может только пользователь в Aquilum"
         )),
         _ => Ok(json!({
             "started": true,
@@ -113,8 +105,8 @@ fn timeout_secs(arguments: &Value) -> u64 {
     arguments
         .get("timeoutSec")
         .and_then(Value::as_u64)
-        .unwrap_or(WAIT_DEFAULT_SECS)
-        .clamp(1, WAIT_MAX_SECS)
+        .unwrap_or(WAIT_SECS)
+        .clamp(1, WAIT_SECS)
 }
 
 fn settled(status: &SyncStatus) -> bool {

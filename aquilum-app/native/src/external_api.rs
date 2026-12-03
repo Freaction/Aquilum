@@ -1,15 +1,7 @@
-//! Локальный API базы знаний для внешних приложений (Android ContentProvider / JNI).
-//!
-//! Поверх тех же MCP-инструментов: поиск, чтение, создание и правка заметок.
-//! Пока открыт UI, используется его [`Core`]; иначе поднимается отдельное headless-ядро.
-//!
-//! На Android доступ ограничивает permission `ACCESS_API` в манифесте — отдельный токен не нужен
-//! (в отличие от MCP по HTTP на localhost).
-
 use aquilum_core::{Core, EventSink};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 const API_VERSION: u32 = 1;
 
@@ -18,102 +10,72 @@ struct State {
     headless: Option<Arc<Core>>,
 }
 
-impl Default for State {
-    fn default() -> Self {
-        Self {
-            live: Weak::new(),
-            headless: None,
-        }
+static STATE: Mutex<State> = Mutex::new(State { live: Weak::new(), headless: None });
+
+fn state() -> MutexGuard<'static, State> {
+    STATE.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+pub fn prepare_for_ui() {
+    if let Some(headless) = state().headless.take() {
+        headless.shutdown();
     }
 }
 
-fn state() -> &'static Mutex<State> {
-    static STATE: OnceLock<Mutex<State>> = OnceLock::new();
-    STATE.get_or_init(|| Mutex::new(State::default()))
-}
-
-/// UI открыл ядро — внешний API переключается на него, headless гасится.
 pub fn register(core: &Arc<Core>) {
-    let mut state = state().lock().unwrap_or_else(|error| error.into_inner());
-    if let Some(previous) = state.headless.take() {
-        previous.shutdown();
-    }
-    state.live = Arc::downgrade(core);
+    state().live = Arc::downgrade(core);
 }
 
-/// UI закрывается — дальше API снова может поднять headless.
 pub fn unregister(core: &Arc<Core>) {
-    let mut state = state().lock().unwrap_or_else(|error| error.into_inner());
+    let mut state = state();
     if state.live.ptr_eq(&Arc::downgrade(core)) {
         state.live = Weak::new();
     }
-}
-
-/// Перед открытием UI-ядра освободить headless, чтобы не держать два ядра на одних файлах.
-pub fn prepare_for_ui() {
-    let mut state = state().lock().unwrap_or_else(|error| error.into_inner());
-    if let Some(previous) = state.headless.take() {
-        previous.shutdown();
-    }
-}
-
-fn resolve(data_dir: &Path) -> Result<Arc<Core>, String> {
-    let mut state = state().lock().unwrap_or_else(|error| error.into_inner());
-    if let Some(live) = state.live.upgrade() {
-        return Ok(live);
-    }
-    if let Some(headless) = &state.headless {
-        return Ok(Arc::clone(headless));
-    }
-    let core = open_headless(data_dir)?;
-    state.headless = Some(Arc::clone(&core));
-    Ok(core)
 }
 
 fn open_headless(data_dir: &Path) -> Result<Arc<Core>, String> {
     std::fs::create_dir_all(data_dir).map_err(|error| format!("{}: {error}", data_dir.display()))?;
     let sink: Arc<dyn EventSink> = Arc::new(|_: aquilum_core::CoreEvent| {});
     let core = Core::open(data_dir, sink);
-    if let Ok(workspaces) = core.ui_state.list_workspaces() {
-        if let Some(workspace) = workspaces.into_iter().map(|item| PathBuf::from(item.path)).find(|path| path.is_dir()) {
-            let _ = core.search.prepare(&workspace.to_string_lossy());
-        }
+    if let Some(workspace) = core.ui_state.list_workspaces().ok().into_iter().flatten().map(|item| PathBuf::from(item.path)).find(|path| path.is_dir()) {
+        let _ = core.search.prepare(&workspace.to_string_lossy());
     }
     Ok(core)
 }
 
-/// JSON-ответ `{ "ok": true, "apiVersion": 1, "result": ... }` или `{ "ok": false, "error": "..." }`.
 pub fn call(data_dir: &Path, method: &str, arguments: &str) -> String {
-    match invoke(data_dir, method, arguments) {
+    match invoke(data_dir, method.trim(), arguments) {
         Ok(result) => json!({ "ok": true, "apiVersion": API_VERSION, "result": result }).to_string(),
         Err(error) => json!({ "ok": false, "apiVersion": API_VERSION, "error": error }).to_string(),
     }
 }
 
 fn invoke(data_dir: &Path, method: &str, arguments: &str) -> Result<Value, String> {
-    let method = method.trim();
-    if method.is_empty() {
-        return Err("Не указан метод".into());
+    match method {
+        "" => return Err("Не указан метод".into()),
+        "api_info" => return Ok(json!({ "apiVersion": API_VERSION, "action": "com.dmitriy.aquilum.action.EXTERNAL_API", "authority": "com.dmitriy.aquilum.api", "package": "com.dmitriy.aquilum" })),
+        "list_tools" => return Ok(json!({ "tools": aquilum_core::mcp::tool_definitions(), "apiVersion": API_VERSION })),
+        _ => {}
     }
-    let core = resolve(data_dir)?;
-    if method == "list_tools" {
-        return Ok(json!({ "tools": aquilum_core::mcp::tool_definitions(), "apiVersion": API_VERSION }));
+    let arguments: Value = if arguments.trim().is_empty() { json!({}) } else { serde_json::from_str(arguments).map_err(|error| format!("Некорректный JSON аргументов: {error}"))? };
+    let mut state = state();
+    if let Some(live) = state.live.upgrade() {
+        drop(state);
+        return run(&live, method, &arguments);
     }
-    if method == "api_info" {
-        return Ok(json!({
-            "apiVersion": API_VERSION,
-            "action": "com.dmitriy.aquilum.action.EXTERNAL_API",
-            "authority": "com.dmitriy.aquilum.api",
-            "package": "com.dmitriy.aquilum",
-        }));
+    if state.headless.is_none() {
+        state.headless = Some(open_headless(data_dir)?);
     }
-    let arguments = if arguments.trim().is_empty() {
-        Value::Object(Default::default())
-    } else {
-        serde_json::from_str(arguments).map_err(|error| format!("Некорректный JSON аргументов: {error}"))?
-    };
+    let headless = state.headless.as_ref().map(Arc::clone).ok_or("Ядро не открылось")?;
+    run(&headless, method, &arguments)
+}
+
+fn run(core: &Core, method: &str, arguments: &Value) -> Result<Value, String> {
+    if !core.settings.get_config().mcp.enabled {
+        return Err("Доступ для внешних приложений выключен: включите его в Aquilum, раздел MCP".into());
+    }
     core.settle();
-    aquilum_core::mcp::invoke(&core, method, &arguments)
+    aquilum_core::mcp::invoke(core, method, arguments)
 }
 
 #[cfg(test)]
@@ -121,16 +83,23 @@ mod tests {
     use super::*;
     use tempfile::tempdir;
 
+    fn open(data: &Path) -> Arc<Core> {
+        let sink: Arc<dyn EventSink> = Arc::new(|_: aquilum_core::CoreEvent| {});
+        Core::open(data, sink)
+    }
+
     #[test]
-    fn lists_tools_without_token() {
+    fn tools_are_listed_but_calls_wait_for_the_access_switch() {
         let dir = tempdir().unwrap();
         let data = dir.path().join("data");
-        let sink: Arc<dyn EventSink> = Arc::new(|_: aquilum_core::CoreEvent| {});
-        let core = Core::open(&data, sink);
+        prepare_for_ui();
+        let core = open(&data);
         register(&core);
-        let response: Value = serde_json::from_str(&call(&data, "list_tools", "{}")).unwrap();
-        assert_eq!(response["ok"], true);
-        assert!(response["result"]["tools"].as_array().unwrap().len() > 5);
+        let listed: Value = serde_json::from_str(&call(&data, "list_tools", "{}")).unwrap();
+        assert_eq!(listed["ok"], true);
+        assert!(listed["result"]["tools"].as_array().unwrap().len() > 5);
+        let refused: Value = serde_json::from_str(&call(&data, "sync_status", "{}")).unwrap();
+        assert_eq!(refused["ok"], false, "без включённого доступа API ответил");
         unregister(&core);
         core.shutdown();
     }

@@ -2,7 +2,12 @@
 
 Aquilum на Android отдаёт базу знаний внешним приложениям (в том числе ИИ-клиентам) через тот же набор операций, что и MCP на десктопе.
 
-Отдельный токен не нужен: доступ ограничивает permission `com.dmitriy.aquilum.permission.ACCESS_API`. Токен MCP остаётся только для HTTP/stdio на десктопе.
+Отдельный токен не нужен. Доступ открыт, только если выполнены оба условия:
+
+1. В Aquilum включён переключатель «Доступ» в разделе MCP настроек. Запрет записи там же действует и на внешние приложения.
+2. Пользователь выдал клиенту разрешение `com.dmitriy.aquilum.permission.ACCESS_API`. Оно опасного уровня (`dangerous`), поэтому клиент запрашивает его во время работы через `requestPermissions`, и Android показывает пользователю диалог.
+
+Токен MCP остаётся только для HTTP/stdio на десктопе.
 
 ## Обнаружение без package name
 
@@ -61,10 +66,10 @@ String json = reply.getString("json"); // полный ответ ядра
 
 | method | Назначение |
 | --- | --- |
-| `api_info` | Версия API, action, authority |
-| `list_tools` | Список MCP-инструментов и схем аргументов |
+| `api_info` | Версия API, action, authority; работает и при выключенном доступе |
+| `list_tools` | Список MCP-инструментов и схем аргументов; работает и при выключенном доступе |
 | `sync_status` | Состояние облачной синхронизации |
-| `sync_now` | Запустить синхронизацию (по умолчанию дождаться окончания) |
+| `sync_now` | Запустить синхронизацию и дождаться окончания, не дольше 120 с; `wait=false` — не ждать. Массовые удаления подтверждает только пользователь в Aquilum |
 | `search_notes`, `find_notes`, `read_note`, `create_note`, `update_note`, … | Те же имена и аргументы, что у MCP |
 
 Аргументы — JSON-объект как у MCP. Для работы с неактивной базой передавайте `workspace` (address из `list_workspaces`).
@@ -73,4 +78,4 @@ String json = reply.getString("json"); // полный ответ ядра
 
 ## Служба
 
-`com.dmitriy.aquilum.ExternalApiService` объявлена с тем же action для discovery. Основной канал вызовов — ContentProvider `call`.
+`com.dmitriy.aquilum.ExternalApiService` нужна только для поиска Aquilum по action, к ней не подключаются. Все вызовы идут через ContentProvider `call`.

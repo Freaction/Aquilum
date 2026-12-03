@@ -15,12 +15,10 @@ use serde_json::Value;
 use server::RunningServer;
 use std::sync::{Arc, Mutex};
 
-/// Вызов MCP-инструмента вне HTTP/stdio: Android External API и другие хосты.
 pub fn invoke(core: &Core, name: &str, arguments: &Value) -> Result<Value, String> {
     tools::call(core, name, arguments)
 }
 
-/// Описание доступных инструментов (как в MCP `tools/list`).
 pub fn tool_definitions() -> Vec<Value> {
     tools::definitions()
 }
