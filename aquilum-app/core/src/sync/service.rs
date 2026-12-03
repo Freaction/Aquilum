@@ -58,6 +58,10 @@ impl SyncService {
         self.shared.lock().memory.size
     }
 
+    pub fn passes(&self) -> u64 {
+        self.shared.lock().passes
+    }
+
     pub fn last(&self) -> Option<u64> {
         self.shared.lock().memory.done
     }

@@ -82,8 +82,8 @@ fn failure(error: &str) -> String {
 fn invoke(data_dir: &Path, method: &str, arguments: &str) -> Result<Value, String> {
     match method {
         "" => return Err("Не указан метод".into()),
-        "api_info" => return Ok(json!({ "apiVersion": API_VERSION, "action": "com.dmitriy.aquilum.action.EXTERNAL_API", "authority": "com.dmitriy.aquilum.api", "package": "com.dmitriy.aquilum" })),
-        "list_tools" => return Ok(json!({ "tools": aquilum_core::mcp::tool_definitions(), "apiVersion": API_VERSION })),
+        "api_info" => return Ok(json!({ "authority": "com.dmitriy.aquilum.api", "package": "com.dmitriy.aquilum" })),
+        "list_tools" => return Ok(json!({ "tools": aquilum_core::mcp::tool_definitions() })),
         _ => {}
     }
     let arguments: Value = if arguments.trim().is_empty() { json!({}) } else { serde_json::from_str(arguments).map_err(|error| format!("Некорректный JSON аргументов: {error}"))? };

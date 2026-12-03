@@ -90,7 +90,7 @@ pub extern "system" fn Java_com_dmitriy_aquilum_MainActivity_onLink<'local>(mut 
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_dmitriy_aquilum_ExternalApi_nativeCall<'local>(
+pub extern "system" fn Java_com_dmitriy_aquilum_ExternalApiProvider_call<'local>(
     mut env: EnvUnowned<'local>,
     _: JClass<'local>,
     data_dir: JString<'local>,
@@ -100,11 +100,7 @@ pub extern "system" fn Java_com_dmitriy_aquilum_ExternalApi_nativeCall<'local>(
     env.with_env(|env| -> jni::errors::Result<jni::sys::jstring> {
         let data_dir = data_dir.try_to_string(env)?;
         let method = method.try_to_string(env)?;
-        let arguments = if arguments.is_null() {
-            String::new()
-        } else {
-            arguments.try_to_string(env)?
-        };
+        let arguments = arguments.try_to_string(env)?;
         let response = aquilum_native::external_api_call(std::path::Path::new(&data_dir), &method, &arguments);
         Ok(jni::objects::JString::from_str(env, &response)?.into_raw())
     })

@@ -7,21 +7,13 @@ mod tools;
 mod vault;
 
 pub use stdio::run_stdio_bridge;
+pub use tools::{call as invoke, definitions as tool_definitions};
 
-use crate::app_core::Core;
 use crate::settings::models::McpSettings;
 use serde::Serialize;
-use serde_json::Value;
 use server::RunningServer;
 use std::sync::{Arc, Mutex};
-
-pub fn invoke(core: &Core, name: &str, arguments: &Value) -> Result<Value, String> {
-    tools::call(core, name, arguments)
-}
-
-pub fn tool_definitions() -> Vec<Value> {
-    tools::definitions()
-}
+use crate::app_core::Core;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

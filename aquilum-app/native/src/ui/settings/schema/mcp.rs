@@ -29,6 +29,17 @@ pub(super) fn snippets(config: &AppConfig, executable: &str) -> Vec<(&'static st
     ]
 }
 
+fn clients() -> Vec<Row> {
+    #[cfg(target_os = "android")]
+    let clients = crate::android::api_clients();
+    #[cfg(not(target_os = "android"))]
+    let clients: Vec<(String, String)> = Vec::new();
+    if clients.is_empty() {
+        return vec![info(t("settings.mcp.clients"), None, Control::Status { text: t("settings.mcp.noClients"), tone: Tone::Muted })];
+    }
+    clients.into_iter().map(|(package, label)| info(label, Some(package.clone()), Control::Buttons(vec![Button::new(t("settings.mcp.revoke"), Action::AppSettings(package))]))).collect()
+}
+
 pub(super) fn mcp(config: &AppConfig, ctx: &Context) -> Vec<Block> {
     let m = &config.mcp;
     let status = match &ctx.mcp {
@@ -43,7 +54,7 @@ pub(super) fn mcp(config: &AppConfig, ctx: &Context) -> Vec<Block> {
     port.commit = true;
     let apps = (!crate::system::DESKTOP).then(|| Block {
         title: t("settings.mcp.appsSection"),
-        rows: vec![row(t("settings.mcp.apps"), Some(t("settings.mcp.appsHint")), Control::Switch(m.apps), |c, v| c.mcp.apps = flag(v))],
+        rows: std::iter::once(row(t("settings.mcp.apps"), Some(t("settings.mcp.appsHint")), Control::Switch(m.apps), |c, v| c.mcp.apps = flag(v))).chain(m.apps.then(clients).into_iter().flatten()).collect(),
     });
     let mut blocks: Vec<Block> = apps.into_iter().collect();
     blocks.push(Block {

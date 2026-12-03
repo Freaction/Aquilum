@@ -6,9 +6,17 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 
-import org.json.JSONObject;
+import java.io.File;
 
 public class ExternalApiProvider extends ContentProvider {
+    static final String PERMISSION = "com.dmitriy.aquilum.permission.ACCESS_API";
+
+    static {
+        System.loadLibrary("aquilum");
+    }
+
+    private static native String call(String dataDir, String method, String arguments);
+
     @Override
     public boolean onCreate() {
         return true;
@@ -16,39 +24,12 @@ public class ExternalApiProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
-        getContext().enforceCallingPermission("com.dmitriy.aquilum.permission.ACCESS_API", "Нет разрешения на доступ к Aquilum");
-        if (method == null || method.isEmpty()) {
-            return failure("Не указан метод");
-        }
-        String arguments = extras == null ? "{}" : extras.getString("arguments", "{}");
-        if ((arguments == null || arguments.isEmpty() || "{}".equals(arguments)) && arg != null && !arg.isEmpty()) {
-            arguments = arg;
-        }
-        String json = ExternalApi.call(getContext(), method, arguments);
-        Bundle result = new Bundle();
-        result.putString("json", json);
-        try {
-            JSONObject parsed = new JSONObject(json);
-            boolean ok = parsed.optBoolean("ok", false);
-            result.putBoolean("ok", ok);
-            if (!ok) {
-                result.putString("error", parsed.optString("error", json));
-            } else if (parsed.has("result")) {
-                result.putString("result", parsed.get("result").toString());
-            }
-        } catch (Exception parseError) {
-            result.putBoolean("ok", false);
-            result.putString("error", json);
-        }
-        return result;
-    }
-
-    private static Bundle failure(String message) {
-        Bundle result = new Bundle();
-        result.putBoolean("ok", false);
-        result.putString("error", message);
-        result.putString("json", "{\"ok\":false,\"error\":\"" + message.replace("\"", "\\\"") + "\"}");
-        return result;
+        getContext().enforceCallingPermission(PERMISSION, "Нет разрешения на доступ к Aquilum");
+        String arguments = extras == null ? arg : extras.getString("arguments", arg);
+        String dataDir = new File(getContext().getFilesDir(), "aquilum").getAbsolutePath();
+        Bundle reply = new Bundle();
+        reply.putString("json", call(dataDir, method == null ? "" : method, arguments == null ? "" : arguments));
+        return reply;
     }
 
     @Override

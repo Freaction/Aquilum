@@ -296,9 +296,18 @@ public class MainActivity extends DocumentActivity {
     /** Ссылка — в браузере, файл из базы (видео, PDF) — в приложении, которое умеет его показать. */
     public void openUri(String uri) {
         try {
-            startActivity(uri.startsWith("/") ? viewFile(uri) : new Intent(Intent.ACTION_VIEW, Uri.parse(uri)));
+            startActivity(uri.startsWith("/") ? viewFile(uri) : new Intent(uri.startsWith("package:") ? android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS : Intent.ACTION_VIEW, Uri.parse(uri)));
         } catch (ActivityNotFoundException | IllegalArgumentException ignored) {
         }
+    }
+
+    public String apiClients() {
+        PackageManager manager = getPackageManager();
+        StringBuilder clients = new StringBuilder();
+        for (android.content.pm.PackageInfo info : manager.getPackagesHoldingPermissions(new String[] {ExternalApiProvider.PERMISSION}, 0)) {
+            clients.append(info.packageName).append('\t').append(info.applicationInfo.loadLabel(manager)).append('\n');
+        }
+        return clients.toString();
     }
 
     private Intent viewFile(String path) {

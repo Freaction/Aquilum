@@ -27,10 +27,6 @@
         android:resizeableActivity="true"
         android:requestLegacyExternalStorage="true">
 
-        <meta-data
-            android:name="com.dmitriy.aquilum.api_version"
-            android:value="1" />
-
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -80,18 +76,6 @@
             android:name=".SyncService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
-
-        <service
-            android:name=".ExternalApiService"
-            android:exported="true"
-            android:permission="com.dmitriy.aquilum.permission.ACCESS_API">
-            <intent-filter>
-                <action android:name="com.dmitriy.aquilum.action.EXTERNAL_API" />
-            </intent-filter>
-            <meta-data
-                android:name="com.dmitriy.aquilum.api_version"
-                android:value="1" />
-        </service>
 
         <provider
             android:name=".ExternalApiProvider"

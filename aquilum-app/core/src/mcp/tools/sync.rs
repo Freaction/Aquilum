@@ -51,53 +51,24 @@ fn sync_now(core: &Core, arguments: &Value) -> Result<Value, String> {
         }
         _ => {}
     }
+    let before = core.sync.passes();
     core.sync.request(Duration::ZERO);
     core.emit(crate::app_core::CoreEvent::SyncChanged);
-
-    let wait = flag(arguments, "wait", true);
-    if !wait {
-        return Ok(json!({
-            "started": true,
-            "waiting": false,
-            "status": snapshot(core),
-        }));
+    if !flag(arguments, "wait", true) {
+        return Ok(json!({ "finished": false, "status": snapshot(core) }));
     }
-
     let timeout = Duration::from_secs(timeout_secs(arguments));
-    let started = wait_until(Duration::from_secs(2), || {
-        matches!(core.sync.status(), SyncStatus::Running(_)) || settled(&core.sync.status())
-    });
-    if !started && matches!(core.sync.status(), SyncStatus::Ready) {
-        return Ok(json!({
-            "started": true,
-            "waiting": true,
-            "finished": true,
-            "status": snapshot(core),
-        }));
-    }
-    let finished = wait_until(timeout, || !matches!(core.sync.status(), SyncStatus::Running(_)));
-    let status = snapshot(core);
-    if !finished {
-        return Err(format!(
-            "Синхронизация не завершилась за {} с — смотрите sync_status и повторите позже",
-            timeout.as_secs()
-        ));
+    if !wait_until(timeout, || core.sync.passes() != before) {
+        return Err(format!("Синхронизация не завершилась за {} с — смотрите sync_status и повторите позже", timeout.as_secs()));
     }
     match core.sync.status() {
         SyncStatus::Failed(error) => Err(format!("Синхронизация завершилась ошибкой: {error}")),
         SyncStatus::Offline => Err("Синхронизация не завершилась: нет сети или облако недоступно".into()),
-        SyncStatus::Unsynced { files, first } => Err(format!(
-            "Синхронизация завершилась частично: не удалось обработать файлов — {files}. Пример: {first}"
-        )),
+        SyncStatus::Unsynced { files, first } => Err(format!("Синхронизация завершилась частично: не удалось обработать файлов — {files}. Пример: {first}")),
         SyncStatus::Deletions { planned, synced } => Err(format!(
             "Синхронизация остановилась: запланировано удалений {planned} при {synced} уже синхронизированных файлах. Подтвердить удаления может только пользователь в Aquilum"
         )),
-        _ => Ok(json!({
-            "started": true,
-            "waiting": true,
-            "finished": true,
-            "status": status,
-        })),
+        _ => Ok(json!({ "finished": true, "status": snapshot(core) })),
     }
 }
 
@@ -107,18 +78,6 @@ fn timeout_secs(arguments: &Value) -> u64 {
         .and_then(Value::as_u64)
         .unwrap_or(WAIT_SECS)
         .clamp(1, WAIT_SECS)
-}
-
-fn settled(status: &SyncStatus) -> bool {
-    matches!(
-        status,
-        SyncStatus::Ready
-            | SyncStatus::Failed(_)
-            | SyncStatus::Offline
-            | SyncStatus::Unsynced { .. }
-            | SyncStatus::Deletions { .. }
-            | SyncStatus::Off(_)
-    )
 }
 
 fn snapshot(core: &Core) -> Value {

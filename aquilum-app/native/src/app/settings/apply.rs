@@ -110,6 +110,10 @@ impl App {
                 system::open_url(&url);
                 Effect::None
             }
+            Action::AppSettings(package) => {
+                system::open(&format!("package:{package}"));
+                Effect::None
+            }
         }
     }
 

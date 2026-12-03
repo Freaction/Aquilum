@@ -29,6 +29,7 @@ pub struct State {
     pub allow_deletions: bool,
     pub due: Option<Instant>,
     pub epoch: u64,
+    pub passes: u64,
     pub closed: bool,
     pub login: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
 }
@@ -57,6 +58,7 @@ impl State {
 
     pub fn settle(&mut self, passed: Result<Outcome, SyncError>) {
         self.running = None;
+        self.passes = self.passes.wrapping_add(1);
         self.problem = match passed {
             Ok(outcome) if outcome.stopped => return,
             Ok(outcome) if outcome.failed.is_empty() => {
