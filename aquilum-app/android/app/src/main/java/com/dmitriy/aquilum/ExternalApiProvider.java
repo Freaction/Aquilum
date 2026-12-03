@@ -17,8 +17,7 @@ import org.json.JSONObject;
  * <p>Вызов:
  * <pre>
  * Bundle extras = new Bundle();
- * extras.putString("token", mcpToken);
- * extras.putString("arguments", "{\"query\":\" Aquilum \"}");
+ * extras.putString("arguments", "{\"query\":\"Aquilum\"}");
  * Bundle result = context.getContentResolver().call(
  *     Uri.parse("content://com.dmitriy.aquilum.api/v1"),
  *     "search_notes",
@@ -40,12 +39,11 @@ public class ExternalApiProvider extends ContentProvider {
         if (method == null || method.isEmpty()) {
             return failure("Не указан метод");
         }
-        String token = extras == null ? null : extras.getString("token");
-        if (token == null && arg != null && !arg.isEmpty()) {
-            token = arg;
-        }
         String arguments = extras == null ? "{}" : extras.getString("arguments", "{}");
-        String json = ExternalApi.call(getContext(), token, method, arguments);
+        if ((arguments == null || arguments.isEmpty() || "{}".equals(arguments)) && arg != null && !arg.isEmpty()) {
+            arguments = arg;
+        }
+        String json = ExternalApi.call(getContext(), method, arguments);
         Bundle result = new Bundle();
         result.putString("json", json);
         try {

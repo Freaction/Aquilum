@@ -2,6 +2,8 @@
 
 Aquilum на Android отдаёт базу знаний внешним приложениям (в том числе ИИ-клиентам) через тот же набор операций, что и MCP на десктопе.
 
+Отдельный токен не нужен: доступ ограничивает permission `com.dmitriy.aquilum.permission.ACCESS_API`. Токен MCP остаётся только для HTTP/stdio на десктопе.
+
 ## Обнаружение без package name
 
 В манифесте клиента:
@@ -26,17 +28,10 @@ List<ResolveInfo> found = packageManager.queryIntentServices(intent, 0);
 
 У найденного сервиса / провайдера meta-data `com.dmitriy.aquilum.api_version` = `1`.
 
-## Доступ
-
-1. В Aquilum: **Настройки → MCP** — включите сервер и задайте токен.
-2. Тот же токен передаётся во внешний API.
-3. Запись заметок подчиняется флагу «разрешить изменение» в MCP (`allow_write`).
-
 ## Вызов через ContentProvider
 
 ```java
 Bundle extras = new Bundle();
-extras.putString("token", "ваш-токен");
 extras.putString("arguments", "{\"query\":\"проект\"}");
 
 Bundle reply = getContentResolver().call(

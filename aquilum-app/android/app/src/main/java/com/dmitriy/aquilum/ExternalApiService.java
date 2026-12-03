@@ -20,18 +20,17 @@ public class ExternalApiService extends Service {
     }
 
     public final class ApiBinder extends Binder {
-        public String call(String token, String method, String arguments) {
-            return ExternalApi.call(ExternalApiService.this, token, method, arguments);
+        public String call(String method, String arguments) {
+            return ExternalApi.call(ExternalApiService.this, method, arguments);
         }
 
         @Override
         protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
             if (code == 1) {
                 data.enforceInterface(ExternalApi.ACTION);
-                String token = data.readString();
                 String method = data.readString();
                 String arguments = data.readString();
-                String json = call(token, method, arguments);
+                String json = call(method, arguments);
                 reply.writeNoException();
                 reply.writeString(json);
                 return true;

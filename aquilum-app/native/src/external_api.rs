@@ -2,6 +2,9 @@
 //!
 //! Поверх тех же MCP-инструментов: поиск, чтение, создание и правка заметок.
 //! Пока открыт UI, используется его [`Core`]; иначе поднимается отдельное headless-ядро.
+//!
+//! На Android доступ ограничивает permission `ACCESS_API` в манифесте — отдельный токен не нужен
+//! (в отличие от MCP по HTTP на localhost).
 
 use aquilum_core::{Core, EventSink};
 use serde_json::{json, Value};
@@ -79,36 +82,20 @@ fn open_headless(data_dir: &Path) -> Result<Arc<Core>, String> {
     Ok(core)
 }
 
-fn authorize(core: &Core, token: Option<&str>) -> Result<(), String> {
-    let settings = core.settings.get_config().mcp;
-    if !settings.enabled {
-        return Err("Включите MCP в настройках Aquilum — тот же переключатель открывает API для внешних приложений".into());
-    }
-    let expected = settings.token.trim();
-    if expected.is_empty() {
-        return Err("Задайте токен доступа в настройках MCP".into());
-    }
-    match token.map(str::trim).filter(|value| !value.is_empty()) {
-        Some(provided) if provided == expected => Ok(()),
-        _ => Err("Неверный или отсутствующий токен доступа".into()),
-    }
-}
-
 /// JSON-ответ `{ "ok": true, "apiVersion": 1, "result": ... }` или `{ "ok": false, "error": "..." }`.
-pub fn call(data_dir: &Path, token: Option<&str>, method: &str, arguments: &str) -> String {
-    match invoke(data_dir, token, method, arguments) {
+pub fn call(data_dir: &Path, method: &str, arguments: &str) -> String {
+    match invoke(data_dir, method, arguments) {
         Ok(result) => json!({ "ok": true, "apiVersion": API_VERSION, "result": result }).to_string(),
         Err(error) => json!({ "ok": false, "apiVersion": API_VERSION, "error": error }).to_string(),
     }
 }
 
-fn invoke(data_dir: &Path, token: Option<&str>, method: &str, arguments: &str) -> Result<Value, String> {
+fn invoke(data_dir: &Path, method: &str, arguments: &str) -> Result<Value, String> {
     let method = method.trim();
     if method.is_empty() {
         return Err("Не указан метод".into());
     }
     let core = resolve(data_dir)?;
-    authorize(&core, token)?;
     if method == "list_tools" {
         return Ok(json!({ "tools": aquilum_core::mcp::tool_definitions(), "apiVersion": API_VERSION }));
     }
@@ -132,39 +119,16 @@ fn invoke(data_dir: &Path, token: Option<&str>, method: &str, arguments: &str) -
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aquilum_core::settings::models::McpSettings;
     use tempfile::tempdir;
 
-    fn core_with_token(dir: &Path, token: &str) -> Arc<Core> {
+    #[test]
+    fn lists_tools_without_token() {
+        let dir = tempdir().unwrap();
+        let data = dir.path().join("data");
         let sink: Arc<dyn EventSink> = Arc::new(|_: aquilum_core::CoreEvent| {});
-        let core = Core::open(dir, sink);
-        let mut config = core.settings.get_config();
-        config.mcp = McpSettings {
-            enabled: true,
-            port: 8787,
-            token: token.into(),
-            allow_write: true,
-        };
-        core.settings.update_config(config).unwrap();
-        core
-    }
-
-    #[test]
-    fn rejects_calls_without_mcp_token() {
-        let dir = tempdir().unwrap();
-        let data = dir.path().join("data");
-        let response: Value = serde_json::from_str(&call(&data, None, "list_tools", "{}")).unwrap();
-        assert_eq!(response["ok"], false);
-        assert!(response["error"].as_str().unwrap().contains("MCP"));
-    }
-
-    #[test]
-    fn lists_tools_with_registered_core() {
-        let dir = tempdir().unwrap();
-        let data = dir.path().join("data");
-        let core = core_with_token(&data, "secret");
+        let core = Core::open(&data, sink);
         register(&core);
-        let response: Value = serde_json::from_str(&call(&data, Some("secret"), "list_tools", "{}")).unwrap();
+        let response: Value = serde_json::from_str(&call(&data, "list_tools", "{}")).unwrap();
         assert_eq!(response["ok"], true);
         assert!(response["result"]["tools"].as_array().unwrap().len() > 5);
         unregister(&core);

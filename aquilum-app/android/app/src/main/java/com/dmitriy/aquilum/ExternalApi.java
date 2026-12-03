@@ -7,6 +7,7 @@ import java.io.File;
 /**
  * JNI-мост к локальному API базы знаний Aquilum.
  * Внешние приложения ходят через {@link ExternalApiProvider}, не вызывая этот класс напрямую.
+ * Доступ на Android ограничивается permission {@code ACCESS_API}, отдельный токен не нужен.
  */
 final class ExternalApi {
     static final String ACTION = "com.dmitriy.aquilum.action.EXTERNAL_API";
@@ -20,13 +21,13 @@ final class ExternalApi {
 
     private ExternalApi() {}
 
-    static native String nativeCall(String dataDir, String token, String method, String arguments);
+    static native String nativeCall(String dataDir, String method, String arguments);
 
     static String dataDir(Context context) {
         return new File(context.getFilesDir(), "aquilum").getAbsolutePath();
     }
 
-    static String call(Context context, String token, String method, String arguments) {
-        return nativeCall(dataDir(context), token, method, arguments == null ? "{}" : arguments);
+    static String call(Context context, String method, String arguments) {
+        return nativeCall(dataDir(context), method, arguments == null ? "{}" : arguments);
     }
 }

@@ -94,24 +94,18 @@ pub extern "system" fn Java_com_dmitriy_aquilum_ExternalApi_nativeCall<'local>(
     mut env: EnvUnowned<'local>,
     _: JClass<'local>,
     data_dir: JString<'local>,
-    token: JString<'local>,
     method: JString<'local>,
     arguments: JString<'local>,
 ) -> jni::sys::jstring {
     env.with_env(|env| -> jni::errors::Result<jni::sys::jstring> {
         let data_dir = data_dir.try_to_string(env)?;
-        let token = if token.is_null() {
-            None
-        } else {
-            Some(token.try_to_string(env)?)
-        };
         let method = method.try_to_string(env)?;
         let arguments = if arguments.is_null() {
             String::new()
         } else {
             arguments.try_to_string(env)?
         };
-        let response = aquilum_native::external_api_call(std::path::Path::new(&data_dir), token.as_deref(), &method, &arguments);
+        let response = aquilum_native::external_api_call(std::path::Path::new(&data_dir), &method, &arguments);
         Ok(jni::objects::JString::from_str(env, &response)?.into_raw())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
