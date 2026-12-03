@@ -38,7 +38,9 @@ impl Workspace {
                 waker();
             }
         });
+        crate::external_api::prepare_for_ui();
         let core = Core::open(data_dir, sink);
+        crate::external_api::register(&core);
 
         let root = match vault {
             Some(vault) => Some(aquilum_core::search::paths::canonical_path(vault)),

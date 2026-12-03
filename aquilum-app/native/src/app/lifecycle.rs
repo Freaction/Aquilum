@@ -58,6 +58,7 @@ impl App {
         for chore in self.chores.drain(..) {
             let _ = chore.join();
         }
+        crate::external_api::unregister(&self.workspace.core);
         self.workspace.core.shutdown();
     }
 

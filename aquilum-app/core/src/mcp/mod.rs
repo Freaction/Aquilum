@@ -8,11 +8,22 @@ mod vault;
 
 pub use stdio::run_stdio_bridge;
 
+use crate::app_core::Core;
 use crate::settings::models::McpSettings;
 use serde::Serialize;
+use serde_json::Value;
 use server::RunningServer;
 use std::sync::{Arc, Mutex};
-use crate::app_core::Core;
+
+/// Вызов MCP-инструмента вне HTTP/stdio: Android External API и другие хосты.
+pub fn invoke(core: &Core, name: &str, arguments: &Value) -> Result<Value, String> {
+    tools::call(core, name, arguments)
+}
+
+/// Описание доступных инструментов (как в MCP `tools/list`).
+pub fn tool_definitions() -> Vec<Value> {
+    tools::definitions()
+}
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

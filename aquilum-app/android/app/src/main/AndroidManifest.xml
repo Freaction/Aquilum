@@ -13,6 +13,12 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
 
+    <permission
+        android:name="com.dmitriy.aquilum.permission.ACCESS_API"
+        android:protectionLevel="normal"
+        android:label="@string/api_permission_label"
+        android:description="@string/api_permission_description" />
+
     <application
         android:label="Aquilum"
         android:icon="@mipmap/ic_launcher"
@@ -20,6 +26,10 @@
         android:enableOnBackInvokedCallback="true"
         android:resizeableActivity="true"
         android:requestLegacyExternalStorage="true">
+
+        <meta-data
+            android:name="com.dmitriy.aquilum.api_version"
+            android:value="1" />
 
         <activity
             android:name=".MainActivity"
@@ -70,6 +80,28 @@
             android:name=".SyncService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".ExternalApiService"
+            android:exported="true"
+            android:permission="com.dmitriy.aquilum.permission.ACCESS_API">
+            <intent-filter>
+                <action android:name="com.dmitriy.aquilum.action.EXTERNAL_API" />
+            </intent-filter>
+            <meta-data
+                android:name="com.dmitriy.aquilum.api_version"
+                android:value="1" />
+        </service>
+
+        <provider
+            android:name=".ExternalApiProvider"
+            android:authorities="com.dmitriy.aquilum.api"
+            android:exported="true"
+            android:permission="com.dmitriy.aquilum.permission.ACCESS_API">
+            <meta-data
+                android:name="com.dmitriy.aquilum.api_version"
+                android:value="1" />
+        </provider>
 
         <provider
             android:name="androidx.core.content.FileProvider"
