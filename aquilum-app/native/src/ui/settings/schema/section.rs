@@ -21,7 +21,7 @@ impl Section {
     pub const ALL: &[Section] = if crate::system::DESKTOP {
         &[Section::Ui, Section::Editor, Section::Reader, Section::Data, Section::Analysis, Section::Mcp, Section::History, Section::Trash, Section::Sync, Section::Dictation, Section::System, Section::Shortcuts]
     } else {
-        &[Section::Ui, Section::Editor, Section::Reader, Section::Data, Section::Analysis, Section::History, Section::Trash, Section::Sync, Section::Dictation, Section::System, Section::Shortcuts]
+        &[Section::Ui, Section::Editor, Section::Reader, Section::Data, Section::Analysis, Section::Mcp, Section::History, Section::Trash, Section::Sync, Section::Dictation, Section::System, Section::Shortcuts]
     };
 
     pub fn key(self) -> &'static str {
@@ -51,7 +51,7 @@ impl Section {
     }
 
     pub fn label(self) -> String {
-        t(&format!("settings.nav.{}", self.key()))
+        if self == Section::Mcp && !crate::system::DESKTOP { t("settings.nav.apps") } else { t(&format!("settings.nav.{}", self.key())) }
     }
 
     pub fn icon(self) -> Icon {
