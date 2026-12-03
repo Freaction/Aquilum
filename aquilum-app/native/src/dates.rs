@@ -25,6 +25,12 @@ pub fn time(epoch_ms: u64) -> String {
     }
 }
 
+pub fn clock(seconds: f64) -> String {
+    let whole = seconds.max(0.0) as u64;
+    let (hours, minutes, seconds) = (whole / 3600, whole / 60 % 60, whole % 60);
+    if hours > 0 { format!("{hours}:{minutes:02}:{seconds:02}") } else { format!("{minutes}:{seconds:02}") }
+}
+
 pub fn day(epoch_ms: u64, with_year: bool) -> String {
     let Some(at) = local(epoch_ms) else { return String::new() };
     let month = at.month0() as usize;

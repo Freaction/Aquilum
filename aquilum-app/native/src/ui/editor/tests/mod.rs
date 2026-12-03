@@ -4,6 +4,7 @@ mod dataview_scroll;
 mod emoji;
 mod clipboard;
 mod images;
+mod videos;
 mod input;
 mod keys;
 mod lists;

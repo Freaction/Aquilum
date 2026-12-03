@@ -59,6 +59,7 @@ pub fn run(args: Args, mut event_loop: EventLoop) -> Result<(), String> {
         shown: false,
         occluded: false,
         minimized: false,
+        viewing: false,
         layers: None,
         live_at: None,
         drop_at: winit::dpi::LogicalPosition::new(0.0, 0.0),

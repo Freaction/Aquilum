@@ -53,7 +53,7 @@ impl TextEditor {
             MediaHit::Play | MediaHit::Toggle => {
                 if let Some(path) = path {
                     let resolver = self.doc.resolver.clone();
-                    if crate::video::toggle(&path, || resolver.and_then(|r| r.video_memory(&path)).unwrap_or_default()) {
+                    if self.media.session(start).toggle(&path, || resolver.and_then(|r| r.video_memory(&path)).unwrap_or_default()) {
                         self.videos.add(path);
                         ctx.request_anim_frame();
                     } else {
@@ -63,19 +63,19 @@ impl TextEditor {
             }
             MediaHit::Mute => {
                 if let Some(path) = &path {
-                    crate::video::mute(path);
+                    self.media.session(start).mute(path);
+                }
+            }
+            MediaHit::Full => {
+                if let Some(video) = path {
+                    self.request(Request::Watch { video, editor: ctx.widget_id() });
                 }
             }
             MediaHit::Bar => {
-                if let Some(path) = &path {
-                    let local = self.embed_local_at(start, point);
-                    if let Some(view) = self.media_view(start) {
-                        crate::video::seek(path, view.seek_fraction(local));
-                    }
-                    self.media.drag = Some((start, Drag::Seek));
-                    ctx.capture_pointer();
-                    ctx.request_anim_frame();
-                }
+                self.media_seek(start, point);
+                self.media.drag = Some((start, Drag::Seek));
+                ctx.capture_pointer();
+                ctx.request_anim_frame();
             }
             MediaHit::Handle(i) => {
                 let from = self.media.crop.map_or(crop_now, |(_, c)| c);
@@ -104,7 +104,20 @@ impl TextEditor {
         true
     }
 
+    fn media_seek(&mut self, start: usize, point: Point) {
+        let local = self.embed_local_at(start, point);
+        if let Some((path, fraction)) = self.media_view(start).and_then(|view| Some((view.path.clone()?, view.seek_fraction(local)))) {
+            self.media.session(start).seek(&path, fraction);
+        }
+    }
+
     pub(in crate::ui::editor::widget) fn media_move(&mut self, ctx: &mut EventCtx<'_>, point: Point, reach: f64) -> bool {
+        if let Some((start, Drag::Seek)) = self.media.drag {
+            self.media_seek(start, point);
+            ctx.request_post_paint();
+            ctx.request_anim_frame();
+            return true;
+        }
         if let Some((start, drag)) = self.media.drag {
             let Some(view) = self.media_view(start) else { return false };
             match drag {
@@ -116,13 +129,7 @@ impl TextEditor {
                         ctx.request_render();
                     }
                 }
-                Drag::Seek => {
-                    let local = self.embed_local_at(start, point);
-                    if let Some(path) = &view.path {
-                        crate::video::seek(path, view.seek_fraction(local));
-                    }
-                    ctx.request_anim_frame();
-                }
+                Drag::Seek => {}
                 Drag::Crop { handle, at, from } => {
                     let crop = view.drag_crop(from, handle, point.x - at.x, point.y - at.y);
                     self.media.crop = Some((start, crop));
@@ -132,6 +139,12 @@ impl TextEditor {
             return true;
         }
         let hover = self.media_under(point, reach);
+        if let Some((start, MediaHit::Bar)) = hover {
+            self.media.session(start).pointer = Some(point);
+            ctx.request_post_paint();
+        } else if self.media.session.1.pointer.take().is_some() {
+            ctx.request_post_paint();
+        }
         if hover != self.media.hover {
             self.media.hover = hover;
             let start = hover.map(|(s, _)| s);
@@ -146,6 +159,11 @@ impl TextEditor {
 
     pub(in crate::ui::editor::widget) fn media_release(&mut self, ctx: &mut EventCtx<'_>) {
         let Some((start, drag)) = self.media.drag.take() else { return };
+        if drag == Drag::Seek {
+            self.media.session(start).release();
+            ctx.request_post_paint();
+            ctx.request_anim_frame();
+        }
         if let (Drag::Resize { .. }, Some((_, width))) = (drag, self.doc.resized.take())
             && let Some(mut line) = self.media_view(start).map(|v| v.line.clone())
         {

@@ -16,6 +16,7 @@ pub enum MediaHit {
     Toggle,
     Mute,
     Bar,
+    Full,
     Outside,
 }
 
@@ -27,6 +28,13 @@ pub struct MediaOverlay {
     pub crop: Option<[f64; 4]>,
     pub video: Option<crate::video::State>,
     pub fade: f32,
+    pub session: crate::ui::player::Session,
+}
+
+impl MediaOverlay {
+    pub fn controls(&self) -> bool {
+        self.video.as_ref().is_some_and(|state| self.hovered || self.session.shown(state.playing))
+    }
 }
 
 impl MediaView {
@@ -39,11 +47,10 @@ impl MediaView {
         {
             return MediaHit::Handle(i as u8);
         }
-        if (overlay.hovered || overlay.crop.is_some()) && self.grip().inflate(reach, reach).contains(p) {
+        if !self.video && (overlay.hovered || overlay.crop.is_some()) && self.grip().inflate(reach, reach).contains(p) {
             return MediaHit::Grip;
         }
-        if let Some(state) = &overlay.video
-            && (overlay.hovered || !state.playing)
+        if overlay.controls()
             && let Some(hit) = self.control_hit(p)
         {
             return hit;

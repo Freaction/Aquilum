@@ -30,7 +30,7 @@ impl Label {
         };
         let size = match self.scale {
             Scale::Base => base,
-            Scale::Small => (base * 12.0 / 14.0).round(),
+            Scale::Small => text::small(base),
             Scale::Px(px) => px,
         };
         let line = match self.leading {

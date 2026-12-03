@@ -35,6 +35,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -180,10 +181,20 @@ public class MainActivity extends DocumentActivity {
         });
     }
 
+    public void setImmersive(boolean on) {
+        runOnUiThread(() -> {
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            if (on) controller.hide(WindowInsetsCompat.Type.systemBars());
+            else controller.show(WindowInsetsCompat.Type.systemBars());
+        });
+    }
+
     @Override
     protected void onStop() {
         super.onStop();
         SyncService.keep(this);
+        quietly(VideoPlayer::pauseAll);
     }
 
     public void syncProgress(String title, int done, int total) {
@@ -315,6 +326,45 @@ public class MainActivity extends DocumentActivity {
                 retriever.release();
             } catch (IOException ignored) {
             }
+        }
+    }
+
+    public int videoOpen(String path) {
+        return VideoPlayer.open(path);
+    }
+
+    public void videoToggle(int id) {
+        quietly(() -> VideoPlayer.toggle(id));
+    }
+
+    public void videoSeek(int id, double fraction) {
+        quietly(() -> VideoPlayer.seek(id, fraction));
+    }
+
+    public void videoMute(int id) {
+        quietly(() -> VideoPlayer.mute(id));
+    }
+
+    public double[] videoStatus(int id) {
+        try {
+            return VideoPlayer.status(id);
+        } catch (RuntimeException e) {
+            return new double[6];
+        }
+    }
+
+    public boolean videoFrame(int id, int width, int height, ByteBuffer into) {
+        return VideoPlayer.frame(id, width, height, into);
+    }
+
+    public void videoClose(int id) {
+        quietly(() -> VideoPlayer.close(id));
+    }
+
+    private static void quietly(Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException ignored) {
         }
     }
 }

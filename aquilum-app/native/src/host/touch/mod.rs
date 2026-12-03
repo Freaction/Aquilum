@@ -17,6 +17,14 @@ fn point(position: PhysicalPosition<f64>) -> Point {
     Point::new(position.x, position.y)
 }
 
+fn stamp() -> Instant {
+    #[cfg(target_os = "android")]
+    if let Some(at) = winit::platform::android::input_time() {
+        return at;
+    }
+    Instant::now()
+}
+
 impl Host {
     pub(super) fn touch_button(&mut self, finger: FingerId, state: ElementState, position: PhysicalPosition<f64>) {
         let now = Instant::now();
@@ -24,7 +32,7 @@ impl Host {
         let (at, held) = (point(position), self.touch.held());
         if state == ElementState::Pressed {
             let dp = self.window().scale_factor();
-            self.touch.down(finger.into_raw(), at, now, dp);
+            self.touch.down(finger.into_raw(), at, stamp(), dp);
             if held {
                 self.pointer_event(PointerEvent::Cancel(TOUCH));
             } else if self.touch.pressed() {
@@ -33,7 +41,7 @@ impl Host {
                     self.pointer_event(PointerEvent::Leave(TOUCH));
                 }
             }
-        } else if let Some((at, count)) = self.touch.up(finger.into_raw(), at, now) {
+        } else if let Some((at, count)) = self.touch.up(finger.into_raw(), at, stamp()) {
             self.touch_click(at, PointerButton::Primary, count);
         } else if held && !self.touch.held() {
             self.touch_button_event(at, PointerButton::Primary, 1, false);
@@ -44,7 +52,7 @@ impl Host {
     pub(super) fn touch_moved(&mut self, finger: FingerId, position: PhysicalPosition<f64>) {
         let now = Instant::now();
         self.touch_due(now);
-        self.touch.moved(finger.into_raw(), point(position), now);
+        self.touch.moved(finger.into_raw(), point(position), stamp());
         if self.touch.held() {
             self.touch_move(point(position), PointerButton::Primary.into());
         }

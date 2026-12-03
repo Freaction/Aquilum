@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use masonry::kurbo::{Point, Vec2};
 
 use super::detector::Touch;
-use crate::ui::keymap::gesture::{LONG_PRESS, TAP_TIMEOUT};
+use crate::ui::keymap::gesture::{LONG_PRESS, TAP_TIMEOUT, TOUCH_RESAMPLE};
 
 const DP: f64 = 2.0;
 const FRAME: Duration = Duration::from_millis(8);
@@ -14,6 +14,10 @@ fn ms(start: Instant, ms: u64) -> Instant {
 
 fn scrolled(touch: &mut Touch, at: Instant) -> Vec2 {
     touch.frame(at).scroll.map_or(Vec2::ZERO, |(_, delta)| delta)
+}
+
+fn dragged(touch: &mut Touch, at: Instant) -> Vec2 {
+    scrolled(touch, at + TOUCH_RESAMPLE)
 }
 
 fn near(a: Vec2, b: Vec2) -> bool {
@@ -29,7 +33,7 @@ fn flick(touch: &mut Touch, start: Instant, step: f64) -> Instant {
     touch.down(1, Point::new(100.0, 100.0), start, 1.0);
     for k in 1..=10 {
         touch.moved(1, Point::new(100.0, 100.0 + step * f64::from(k)), start + FRAME * k);
-        touch.frame(start + FRAME * k);
+        dragged(touch, start + FRAME * k);
     }
     let end = start + FRAME * 10;
     assert_eq!(touch.up(1, Point::new(100.0, 100.0 + step * 10.0), end), None, "после прокрутки нет нажатия");
@@ -65,17 +69,17 @@ fn a_drag_past_the_slop_scrolls_with_the_finger_without_a_jump() {
     touch.moved(1, Point::new(100.0, 110.0), ms(start, 8));
     assert_eq!(scrolled(&mut touch, ms(start, 8)), Vec2::ZERO, "в пределах 8 dp это ещё нажатие");
     touch.moved(1, Point::new(100.0, 130.0), ms(start, 16));
-    let frame = touch.frame(ms(start, 16));
+    let frame = touch.frame(ms(start, 16) + TOUCH_RESAMPLE);
     let (anchor, delta) = frame.scroll.expect("прокрутка");
     assert_eq!(anchor, Point::new(100.0, 100.0), "прокрутка идёт в точке касания");
     assert!(near(delta, Vec2::new(0.0, 14.0)), "первый шаг {delta:?} вместо 30 - 16");
     touch.moved(1, Point::new(100.0, 150.0), ms(start, 24));
-    assert!(near(scrolled(&mut touch, ms(start, 24)), Vec2::new(0.0, 20.0)));
+    assert!(near(dragged(&mut touch, ms(start, 24)), Vec2::new(0.0, 20.0)));
     assert_eq!(touch.deadline(), None, "прокрутка отменяет долгое нажатие");
     assert_eq!(touch.settle(ms(start, 100)), None, "палец ушёл в прокрутку раньше, чем устоялся, — границу под ним не хватаем");
     assert_eq!(touch.up(1, Point::new(100.0, 150.0), ms(start, 100)), None);
     assert_eq!(scrolled(&mut touch, ms(start, 108)), Vec2::ZERO, "палец стоял перед отрывом — инерции нет");
-    assert!(!touch.active());
+    assert!(!touch.active(ms(start, 108)));
 }
 
 #[test]
@@ -108,7 +112,7 @@ fn a_second_finger_cancels_the_tap_and_pinches_after_the_span_slop() {
     assert!(touch.frame(ms(start, 20)).pinch.is_none(), "разлёт в пределах 16 dp ещё не щипок");
     touch.moved(2, Point::new(240.0, 0.0), ms(start, 30));
     touch.moved(2, Point::new(300.0, 0.0), ms(start, 40));
-    let frame = touch.frame(ms(start, 40));
+    let frame = touch.frame(ms(start, 40) + TOUCH_RESAMPLE);
     let (focus, delta) = frame.pinch.expect("щипок");
     assert!((delta - 0.25).abs() < 1e-9, "масштаб {delta} вместо 300/240 - 1");
     assert_eq!(focus, Point::new(150.0, 0.0));
@@ -125,7 +129,7 @@ fn a_flick_keeps_scrolling_at_the_speed_of_the_finger_and_stops() {
     let steps: Vec<f64> = (1..400).map(|k| scrolled(&mut touch, end + FRAME * k).y).take_while(|&y| y > 0.0).collect();
     assert!((steps[0] / 10.0 - 1.0).abs() < 0.05, "первый шаг инерции {} вместо 10", steps[0]);
     assert!(steps.windows(2).all(|w| w[1] <= w[0]), "инерция не замедляется плавно: {steps:?}");
-    assert!(!touch.active(), "инерция не закончилась");
+    assert!(!touch.active(end + FRAME * 400), "инерция не закончилась");
 }
 
 #[test]
@@ -253,7 +257,7 @@ fn a_fast_flick_keeps_inertia_when_frames_arrive_as_instant_bursts() {
     scrolled(&mut touch, released);
     let step = scrolled(&mut touch, released + FRAME).y;
     assert!(step > 10.0, "быстрый свайп пачками Instant потерял инерцию: {step}");
-    assert!(touch.active(), "после отрыва инерция должна держать кадры");
+    assert!(touch.active(released + FRAME), "после отрыва инерция должна держать кадры");
 }
 
 #[test]
@@ -286,7 +290,27 @@ fn a_drag_resumes_directly_after_a_gap_in_events() {
     touch.moved(1, Point::new(100.0, 170.0), ms(start, 500));
     assert!(near(scrolled(&mut touch, ms(start, 508)), Vec2::new(0.0, 50.0)), "a gap must not stop movement under the finger");
     touch.moved(1, Point::new(100.0, 140.0), ms(start, 516));
-    assert!(near(scrolled(&mut touch, ms(start, 524)), Vec2::new(0.0, -30.0)), "the content must follow a direction change immediately");
+    assert!(near(dragged(&mut touch, ms(start, 516)), Vec2::new(0.0, -30.0)), "the content must follow a direction change immediately");
+}
+
+#[test]
+fn a_frame_ahead_of_its_touch_sample_keeps_the_finger_pace() {
+    let start = Instant::now();
+    let mut touch = Touch::default();
+    let at = |k: u32| Point::new(100.0, 100.0 + 10.0 * f64::from(k));
+    touch.down(1, at(0), start, 1.0);
+    for k in 1..=5 {
+        touch.moved(1, at(k), start + FRAME * k);
+        dragged(&mut touch, start + FRAME * k);
+    }
+    let ahead = dragged(&mut touch, start + FRAME * 6);
+    assert!(near(ahead, Vec2::new(0.0, 10.0)), "кадр раньше своего события стоит на месте: {ahead:?}");
+    touch.moved(1, at(6), start + FRAME * 6);
+    touch.moved(1, at(7), start + FRAME * 7);
+    let next = dragged(&mut touch, start + FRAME * 7);
+    assert!(near(next, Vec2::new(0.0, 10.0)), "после опоздавшего события шаг двойной: {next:?}");
+    assert_eq!(touch.up(1, at(7), start + FRAME * 8), None);
+    assert_eq!(scrolled(&mut touch, start + FRAME * 8).x, 0.0);
 }
 
 #[test]

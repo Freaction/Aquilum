@@ -70,6 +70,13 @@ impl Host {
         if title_changed {
             self.show_title();
         }
+        if self.viewing != self.app.viewing() {
+            self.viewing = !self.viewing;
+            #[cfg(target_os = "android")]
+            crate::android::set_immersive(self.viewing);
+            #[cfg(not(target_os = "android"))]
+            window.set_fullscreen(self.viewing.then_some(winit::monitor::Fullscreen::Borderless(None)));
+        }
         self.sync_ime_text(&*window);
         // Обработка действий могла породить новые сигналы (перерисовка, фокус).
         if !self.signals.borrow().is_empty() {

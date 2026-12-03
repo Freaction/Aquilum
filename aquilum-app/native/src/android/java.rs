@@ -11,7 +11,7 @@ pub fn init(app: &AndroidApp) {
     let _ = APP.set(app.clone());
 }
 
-fn call<T>(work: impl FnOnce(&mut Env, &JObject) -> jni::errors::Result<T>) -> Option<T> {
+pub(crate) fn call<T>(work: impl FnOnce(&mut Env, &JObject) -> jni::errors::Result<T>) -> Option<T> {
     let app = APP.get()?;
     let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
     let activity = app.activity_as_ptr() as jni::sys::jobject;

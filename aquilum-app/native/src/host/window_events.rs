@@ -113,6 +113,7 @@ impl Host {
                 self.pointer_button(state, position, button);
             }
             WindowEvent::PinchGesture { delta, .. } => self.pinch(delta),
+            WindowEvent::MouseWheel { delta, .. } if still(delta) => {}
             WindowEvent::MouseWheel { delta, .. } if crate::ui::keymap::pointer::zoom(self.modifiers) && !self.app.graph_shown() => {
                 let Some(up) = wheel_up(delta) else { return };
                 self.wheel_zoom(up);
@@ -139,10 +140,28 @@ impl Host {
     }
 }
 
+fn still(delta: MouseScrollDelta) -> bool {
+    match delta {
+        MouseScrollDelta::LineDelta(x, y) => x == 0.0 && y == 0.0,
+        MouseScrollDelta::PixelDelta(p) => p.x == 0.0 && p.y == 0.0,
+        _ => true,
+    }
+}
+
 fn wheel_up(delta: MouseScrollDelta) -> Option<bool> {
     match delta {
         MouseScrollDelta::LineDelta(_, y) => Some(y > 0.0),
         MouseScrollDelta::PixelDelta(p) => Some(p.y > 0.0),
         _ => None,
     }
+}
+
+#[cfg(test)]
+#[test]
+fn fingers_resting_on_a_touchpad_do_not_scroll() {
+    let pixels = |x, y| MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(x, y));
+    assert!(still(pixels(0.0, 0.0)), "касание трекпада без движения закрывало меню дерева на macOS");
+    assert!(still(MouseScrollDelta::LineDelta(0.0, 0.0)));
+    assert!(!still(pixels(0.0, -1.0)));
+    assert!(!still(MouseScrollDelta::LineDelta(1.0, 0.0)));
 }

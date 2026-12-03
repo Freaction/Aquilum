@@ -21,7 +21,7 @@ fn set_interval(sync: &mut SyncSettings, value: &Value) {
 }
 
 fn clock(key: &str, seconds: u64) -> String {
-    t_with(key, &[("time", &format!("{}:{:02}", seconds / 60, seconds % 60))])
+    t_with(key, &[("time", &crate::dates::clock(seconds as f64))])
 }
 
 fn next_sync(seconds: u64) -> String {

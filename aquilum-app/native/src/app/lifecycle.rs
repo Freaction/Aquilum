@@ -82,6 +82,10 @@ impl App {
         self.note_ids.as_ref().map(|ids| ids.body.id())
     }
 
+    pub fn viewing(&self) -> bool {
+        matches!(self.popup, Some(Popup::Viewer { .. }))
+    }
+
     pub fn restore(&mut self, root: &mut RenderRoot) {
         self.show_active(root);
     }

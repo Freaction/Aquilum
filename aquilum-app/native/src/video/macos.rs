@@ -65,7 +65,10 @@ impl Engine {
     pub fn seek(&mut self, fraction: f64) {
         let duration = unsafe { seconds(self.item.duration()) };
         if duration > 0.0 {
-            unsafe { self.player.seekToTime(CMTime::with_seconds(duration * fraction.clamp(0.0, 1.0), TIMESCALE)) };
+            unsafe {
+                let exact = CMTime::with_seconds(0.0, TIMESCALE);
+                self.player.seekToTime_toleranceBefore_toleranceAfter(CMTime::with_seconds(duration * fraction.clamp(0.0, 1.0), TIMESCALE), exact, exact);
+            }
         }
     }
 

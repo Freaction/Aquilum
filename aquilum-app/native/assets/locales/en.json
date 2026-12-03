@@ -568,7 +568,12 @@
       "reader": "Reader",
       "nextPage": "Next page",
       "previousPage": "Previous page",
-      "closeReader": "Close reader"
+      "closeReader": "Close reader",
+      "viewer": "Full screen view",
+      "playPause": "Play / pause",
+      "seekForward": "Forward 5 seconds",
+      "seekBack": "Back 5 seconds",
+      "exitFullscreen": "Exit full screen"
     }
   },
   "window": {

@@ -113,7 +113,7 @@ impl Host {
         self.replay_scroll(event_loop, now);
         #[cfg(feature = "memory-probe")]
         self.probe_step(event_loop, now);
-        if self.touchpad.as_ref().is_some_and(crate::touchpad::Touchpad::active) || self.touch.active() {
+        if self.touchpad.as_ref().is_some_and(crate::touchpad::Touchpad::active) || self.touch.active(now) {
             self.vsync.request();
         }
         if self.live_at.is_some_and(|t| now >= t) {

@@ -54,7 +54,8 @@ impl Output {
 
     pub fn present(&mut self, dirty: &[Area]) {
         let whole = Area { x: 0, y: 0, w: self.pixels.width, h: self.pixels.height };
-        let area = if self.pixels.fresh { whole } else { dirty.iter().copied().reduce(Area::union).unwrap_or(whole) };
+        let small = |area: &Area| !self.pixels.fresh && 2 * area.w * area.h < whole.w * whole.h;
+        let area = dirty.iter().copied().reduce(Area::union).filter(small).unwrap_or(whole);
         let mut bounds = Rect { left: area.x as i32, top: area.y as i32, right: (area.x + area.w) as i32, bottom: (area.y + area.h) as i32 };
         let Ok(mut guard) = self.native_window.lock(Some(&mut bounds)) else { return };
         let bits = guard.bits() as *mut u32;

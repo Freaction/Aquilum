@@ -103,6 +103,7 @@ struct Host {
     shown: bool,
     occluded: bool,
     minimized: bool,
+    viewing: bool,
     layers: Option<masonry::app::VisualLayerPlan>,
     live_at: Option<Instant>,
     drop_at: winit::dpi::LogicalPosition<f64>,

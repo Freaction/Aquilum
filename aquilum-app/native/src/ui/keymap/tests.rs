@@ -14,6 +14,7 @@ const WIDGETS: &[&[Scope]] = &[
     &[Scope::List],
     &[Scope::Find],
     &[Scope::Text, Scope::Reader],
+    &[Scope::Viewer],
     &[Scope::Dialog],
     &[Scope::Slider],
     &[Scope::Choice],

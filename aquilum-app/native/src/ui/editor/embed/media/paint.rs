@@ -9,7 +9,7 @@ use crate::ui::menu::box_shadow;
 use crate::ui::theme;
 use crate::ui::widgets::paint_glyph;
 
-const RADIUS: f64 = 8.0;
+pub(super) const RADIUS: f64 = 8.0;
 const BAR_RADIUS: f64 = 8.0;
 const BUTTON_RADIUS: f64 = 6.0;
 const ICON: f64 = 16.0;
@@ -17,19 +17,23 @@ const ICON_STROKE: f64 = 1.6;
 const FOCUS: f64 = 1.0;
 const RING: f64 = 4.0;
 
-pub fn draw_image(painter: &mut Painter<'_, impl masonry::imaging::PaintSink + ?Sized>, image: &masonry::peniko::ImageBrush, frame: Rect, crop: [f64; 4]) {
-    let [l, t, r, b] = crop;
+fn place(image: &masonry::peniko::ImageBrush, frame: Rect, [l, t, r, b]: [f64; 4]) -> (Rect, f64) {
     let (iw, ih) = (f64::from(image.image.width), f64::from(image.image.height));
     let (w, h) = (iw * (r - l) / 100.0, ih * (b - t) / 100.0);
     let k = (frame.width() / w).max(frame.height() / h);
     let x = frame.x0 + (frame.width() - w * k) / 2.0 - iw * l / 100.0 * k;
     let y = frame.y0 + (frame.height() - h * k) / 2.0 - ih * t / 100.0 * k;
-    painter.with_fill_clip(RoundedRect::from_rect(frame, RADIUS), |painter| painter.draw_image(image, Affine::translate((x, y)) * Affine::scale(k)));
+    (Rect::new(x, y, x + iw * k, y + ih * k), k)
+}
+
+pub fn draw_image(painter: &mut Painter<'_, impl masonry::imaging::PaintSink + ?Sized>, image: &masonry::peniko::ImageBrush, frame: Rect, crop: [f64; 4]) {
+    let (placed, k) = place(image, frame, crop);
+    painter.with_fill_clip(RoundedRect::from_rect(frame, RADIUS), |painter| painter.draw_image(image, Affine::translate(placed.origin().to_vec2()) * Affine::scale(k)));
 }
 
 fn icon_for(view: &MediaView, hit: MediaHit) -> Icon {
     match hit {
-        MediaHit::Zoom => icons::ZOOM_IN,
+        MediaHit::Zoom => icons::MAXIMIZE,
         MediaHit::Crop => icons::CROP,
         MediaHit::Source => icons::CODE_XML,
         _ => match view.line.params.align {
@@ -42,20 +46,33 @@ fn icon_for(view: &MediaView, hit: MediaHit) -> Icon {
 
 impl MediaView {
     pub fn paint(&self, painter: &mut Painter<'_>, x: f64, y: f64, overlay: &MediaOverlay) {
+        let at = Vec2::new(x, y);
+        self.paint_picture(painter, at, overlay);
+        self.paint_chrome(painter, at, overlay);
+    }
+
+    pub fn paint_picture(&self, painter: &mut Painter<'_>, at: Vec2, overlay: &MediaOverlay) {
         if self.frame.area() <= 0.0 {
             return;
         }
-        let tm = theme::current();
-        let at = Vec2::new(x, y);
         let frame = self.frame + at;
         let playing = overlay.video.as_ref().and_then(|v| v.frame.as_ref());
         match playing.or(self.image.as_ref()) {
             Some(image) => draw_image(painter, image, frame, self.crop()),
             None => painter.fill(RoundedRect::from_rect(frame, RADIUS), Color::BLACK).draw(),
         }
-        if let Some(state) = overlay.video.as_ref().filter(|s| overlay.hovered || !s.playing) {
-            painter.with_fill_clip(RoundedRect::from_rect(frame, RADIUS), |painter| self.paint_controls(painter, at, state));
+    }
+
+    pub fn drawn(&self, image: &masonry::peniko::ImageBrush) -> masonry::kurbo::Size {
+        place(image, self.frame, self.crop()).0.size()
+    }
+
+    pub fn paint_chrome(&self, painter: &mut Painter<'_>, at: Vec2, overlay: &MediaOverlay) {
+        if self.frame.area() <= 0.0 {
+            return;
         }
+        let tm = theme::current();
+        let frame = self.frame + at;
         if self.video && overlay.crop.is_none() && overlay.video.is_none() {
             let c = frame.center();
             painter.fill(Circle::new(c, PLAY / 2.0), Color::BLACK.with_alpha(0.5)).draw();
@@ -117,6 +134,9 @@ impl MediaView {
                         paint_glyph(painter, rect, icon_for(self, hit), active.then_some(tm.bg_surface_overlay), color, ICON, ICON_STROKE);
                     }
                 }
+            }
+            if self.video {
+                return;
             }
             let grip = self.grip() + at;
             box_shadow(painter, RoundedRect::from_rect(grip, BUTTON_RADIUS), tm.shadow_action);

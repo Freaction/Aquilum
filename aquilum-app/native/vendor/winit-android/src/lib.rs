@@ -86,7 +86,7 @@ use self::activity::{AndroidApp, ConfigurationRef, Rect};
 #[cfg(target_os = "android")]
 pub use crate::event_loop::{
     ActiveEventLoop, EventLoop, EventLoopProxy, PlatformSpecificEventLoopAttributes,
-    PlatformSpecificWindowAttributes, Window,
+    PlatformSpecificWindowAttributes, Window, input_time,
 };
 
 /// Additional methods on [`EventLoop`] that are specific to Android.

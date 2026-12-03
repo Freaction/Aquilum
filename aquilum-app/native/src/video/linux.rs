@@ -52,7 +52,7 @@ impl Engine {
 
     fn seek_to(&mut self, seconds: f64) {
         let at = gst::ClockTime::from_nseconds((seconds.max(0.0) * 1e9) as u64);
-        let _ = self.playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, at);
+        let _ = self.playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, at);
         self.last = None;
     }
 

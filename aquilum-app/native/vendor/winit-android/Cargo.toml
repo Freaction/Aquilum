@@ -26,4 +26,5 @@ winit-core = "=0.31.0-beta.3"
 [target.'cfg(target_os = "android")'.dependencies]
 android-activity = "0.6.0"
 jni = "0.22"
+libc = "0.2"
 ndk = { version = "0.9.0", default-features = false, features = ["rwh_06"] }

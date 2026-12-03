@@ -9,7 +9,7 @@ use winit::platform::android::activity::AndroidApp;
 pub mod clipboard;
 pub mod documents;
 pub mod ime;
-mod java;
+pub(crate) mod java;
 mod links;
 pub mod microphone;
 
@@ -79,6 +79,10 @@ pub fn install_update(payload: &[u8]) -> Result<(), String> {
 
 pub fn set_dark_theme(dark: bool) {
     java::send_bool(jni::jni_str!("setDarkTheme"), dark);
+}
+
+pub fn set_immersive(on: bool) {
+    java::send_bool(jni::jni_str!("setImmersive"), on);
 }
 
 pub fn show_sync(sync: &aquilum_core::sync::SyncService) {

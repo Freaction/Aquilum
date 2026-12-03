@@ -31,6 +31,21 @@ use crate::keycodes;
 
 static HAS_FOCUS: AtomicBool = AtomicBool::new(true);
 
+thread_local! {
+    static INPUT_TIME: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+pub fn input_time() -> Option<Instant> {
+    INPUT_TIME.get()
+}
+
+fn stamp(event_nanos: i64) -> Instant {
+    let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
+    let age = i64::from(now.tv_sec) * 1_000_000_000 + i64::from(now.tv_nsec) - event_nanos;
+    Instant::now() - Duration::from_nanos(age.clamp(0, 100_000_000) as u64)
+}
+
 /// Returns the minimum `Option<Duration>`, taking into account that `None`
 /// equates to an infinite timeout, not a zero timeout (so can't just use
 /// `Option::min`)
@@ -315,6 +330,7 @@ impl EventLoop {
             InputEvent::MotionEvent(motion_event) => {
                 let device_id = Some(DeviceId::from_raw(motion_event.device_id() as i64));
                 let action = motion_event.action();
+                INPUT_TIME.set(Some(stamp(motion_event.event_time())));
 
                 let pointers: Option<
                     Box<dyn Iterator<Item = android_activity::input::Pointer<'_>>>,
@@ -498,6 +514,7 @@ impl EventLoop {
             },
         }
 
+        INPUT_TIME.set(None);
         input_status
     }
 

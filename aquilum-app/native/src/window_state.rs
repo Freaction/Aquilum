@@ -62,6 +62,9 @@ impl WindowState {
 
     /// Запоминает текущий размер; вызывается на каждое изменение размера окна.
     pub fn observe(&mut self, window: &dyn Window) {
+        if window.fullscreen().is_some() {
+            return;
+        }
         let maximized = window.is_maximized();
         let size = window.surface_size().to_logical::<f64>(window.scale_factor());
         let next = match (self.state, maximized) {

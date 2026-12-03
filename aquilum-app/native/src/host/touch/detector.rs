@@ -4,8 +4,7 @@ use masonry::kurbo::{Point, Vec2};
 
 use super::scale::Scale;
 use crate::fling::{Fling, Trail};
-use crate::ui::keymap::gesture::{DOUBLE_TAP, DOUBLE_TAP_SLOP, FLING_BURST_FRAME, FLING_MAX_VELOCITY, FLING_MIN_VELOCITY, LONG_PRESS, TAP_TIMEOUT, TOUCH_SLOP};
-
+use crate::ui::keymap::gesture::{DOUBLE_TAP, DOUBLE_TAP_SLOP, FLING_BURST_FRAME, FLING_MAX_VELOCITY, FLING_MIN_VELOCITY, LONG_PRESS, TAP_TIMEOUT, TOUCH_RESAMPLE, TOUCH_SLOP};
 
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Phase {
@@ -30,6 +29,7 @@ pub struct Touch {
     down: Point,
     focus: Point,
     travel: Vec2,
+    applied: Vec2,
     trail: Trail,
     scroll_anchor: Option<(Instant, f64, f64)>,
     scroll_moves: u32,
@@ -46,11 +46,15 @@ impl Touch {
         self.fingers.retain(|&(id, _)| id != finger);
         self.fingers.push((finger, position));
         if self.fingers.len() > 1 {
+            if self.phase != Phase::Scrolling {
+                self.applied = self.travel;
+            }
             self.phase = Phase::Scrolling;
         } else {
             self.dp = dp;
             self.down = position;
             self.travel = Vec2::ZERO;
+            self.applied = Vec2::ZERO;
             self.trail.clear();
             self.scroll_anchor = None;
             self.scroll_moves = 0;
@@ -77,12 +81,11 @@ impl Touch {
                 let slop = TOUCH_SLOP * self.dp;
                 if offset.hypot() > slop {
                     self.phase = Phase::Scrolling;
-                    self.scroll += offset * (1.0 - slop / offset.hypot());
+                    self.applied = self.travel - offset * (1.0 - slop / offset.hypot());
                     self.begin_scroll(at);
                 }
             }
             Phase::Scrolling => {
-                self.scroll += step;
                 if self.scroll_anchor.is_none() {
                     self.begin_scroll(at);
                 } else {
@@ -109,6 +112,7 @@ impl Touch {
                 Some((self.down, count))
             }
             Phase::Scrolling => {
+                self.scroll += self.travel - std::mem::replace(&mut self.applied, self.travel);
                 self.fling = self.release(at);
                 None
             }
@@ -154,12 +158,15 @@ impl Touch {
         }
     }
 
-    pub fn active(&self) -> bool {
-        self.fling.is_some() || self.scroll != Vec2::ZERO || self.zoom != 0.0
+    pub fn active(&self, now: Instant) -> bool {
+        self.fling.is_some() || self.scroll != Vec2::ZERO || self.zoom != 0.0 || self.phase == Phase::Scrolling && self.trail.fresh(now)
     }
 
     pub fn frame(&mut self, at: Instant) -> Frame {
         let mut scroll = std::mem::take(&mut self.scroll);
+        if let Some((x, y)) = self.trail.at(at - TOUCH_RESAMPLE).filter(|_| self.phase == Phase::Scrolling) {
+            scroll += Vec2::new(x, y) - std::mem::replace(&mut self.applied, Vec2::new(x, y));
+        }
         if let Some(step) = self.fling.as_mut().map(|fling| fling.advance(at)) {
             match step {
                 Some((x, y)) => scroll += Vec2::new(x, y),

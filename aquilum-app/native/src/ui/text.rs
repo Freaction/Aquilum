@@ -8,7 +8,7 @@ use masonry::parley::style::StyleProperty;
 use masonry::parley::{Affinity, Cursor, FontContext, FontFamily, FontWeight, Layout, LayoutContext, LineHeight, RangedBuilder, Selection};
 
 use super::theme;
-use super::tokens::size;
+use super::tokens::{number, size};
 
 /// Начертание строки: кегль и вес (по умолчанию — из настроек шрифта интерфейса), высота строки.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,6 +24,16 @@ impl Style {
         let font = theme::ui_font_settings();
         Style { size: font.size, weight: font.weight, line_height }
     }
+
+    pub fn small() -> Self {
+        let font = theme::ui_font_settings();
+        let size = small(font.size);
+        Style { size, weight: font.weight, line_height: (f64::from(size) * number::FONT_LINE_HEIGHT_NORMAL).round() }
+    }
+}
+
+pub fn small(base: f32) -> f32 {
+    (base * 12.0 / 14.0).round()
 }
 
 #[derive(Default)]

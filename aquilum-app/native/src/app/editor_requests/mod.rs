@@ -11,6 +11,7 @@ use super::{App, Popup, jobs};
 use crate::ui::editor::resolve::Request;
 use crate::ui::editor::TextEditor;
 use crate::ui::menu::Menu;
+use crate::ui::viewer::Viewer;
 use crate::ui::widgets::beside;
 
 impl App {
@@ -22,8 +23,9 @@ impl App {
             Request::ToggleTask { target, line } => self.toggle_task_in_file(root, &target, line),
             Request::View(image, path) => {
                 let sharp = path.and_then(|p| std::fs::read(p).ok()).and_then(|bytes| crate::images::decode(&bytes));
-                self.open_viewer(root, sharp.unwrap_or(image));
+                self.open_viewer(root, Viewer::image(sharp.unwrap_or(image)));
             }
+            Request::Watch { video, editor } => self.open_viewer(root, Viewer::video(video, editor)),
             Request::LinkTitle { editor, placeholder, url } => {
                 jobs::deliver("заголовок ссылки", self.titles_tx.clone(), &self.workspace.wake, move || Some((editor, placeholder, aquilum_core::link_title::fetch::page_title(&url))));
             }
@@ -51,8 +53,8 @@ impl App {
         }
     }
 
-    fn open_viewer(&mut self, root: &mut RenderRoot, image: masonry::peniko::ImageBrush) {
-        self.show_layer(root, crate::ui::viewer::Viewer::new(image), Point::ORIGIN, |layer| Popup::Viewer { layer });
+    fn open_viewer(&mut self, root: &mut RenderRoot, viewer: masonry::core::NewWidget<Viewer>) {
+        self.show_layer(root, viewer, Point::ORIGIN, |layer| Popup::Viewer { layer });
     }
 
     pub(in crate::app) fn show_layer(&mut self, root: &mut RenderRoot, widget: masonry::core::NewWidget<impl masonry::core::Widget + ?Sized>, at: Point, popup: impl FnOnce(WidgetId) -> Popup) {

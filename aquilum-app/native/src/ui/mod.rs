@@ -22,6 +22,7 @@ pub mod timer;
 pub mod graph;
 pub mod motion;
 pub mod palette;
+pub mod player;
 pub mod reader;
 pub mod suggest;
 pub mod viewer;

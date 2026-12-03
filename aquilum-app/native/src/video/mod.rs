@@ -1,11 +1,11 @@
+#[cfg(target_os = "android")]
+mod android;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 mod player;
 mod progress;
-#[cfg(target_os = "android")]
-mod stub;
 #[cfg(target_os = "windows")]
 mod windows;
 
@@ -23,7 +23,7 @@ use self::linux::Engine;
 #[cfg(target_os = "macos")]
 use self::macos::Engine;
 #[cfg(target_os = "android")]
-use self::stub::Engine;
+use self::android::Engine;
 #[cfg(target_os = "windows")]
 use self::windows::Engine;
 
@@ -40,6 +40,7 @@ pub struct State {
     pub position: f64,
     pub duration: f64,
     pub muted: bool,
+    pub serial: u64,
 }
 
 thread_local! {
@@ -47,7 +48,7 @@ thread_local! {
 }
 
 pub fn state(path: &Path) -> Option<State> {
-    PLAYERS.with(|p| p.borrow().get(path).map(|player| player.state.clone()))
+    PLAYERS.with(|p| p.borrow().get(path).map(Player::shown))
 }
 
 pub fn toggle(path: &Path, memory: impl FnOnce() -> Memory) -> bool {
@@ -68,11 +69,24 @@ pub fn toggle(path: &Path, memory: impl FnOnce() -> Memory) -> bool {
 pub fn seek(path: &Path, fraction: f64) {
     PLAYERS.with(|players| {
         if let Some(player) = players.borrow_mut().get_mut(path) {
-            player.progress.moved_by_hand();
-            player.engine.seek(fraction);
-            player.tick();
+            player.seek(fraction);
         }
     });
+}
+
+pub fn fit(path: &Path, size: Option<(u32, u32)>) -> bool {
+    PLAYERS.with(|players| players.borrow_mut().get_mut(path).is_some_and(|player| player.engine.fit(size)))
+}
+
+#[cfg(not(target_os = "android"))]
+impl Engine {
+    fn fit(&mut self, _size: Option<(u32, u32)>) -> bool {
+        false
+    }
+
+    fn waits(&self) -> bool {
+        false
+    }
 }
 
 pub fn mute(path: &Path) {
@@ -82,6 +96,20 @@ pub fn mute(path: &Path) {
             player.tick();
         }
     });
+}
+
+pub fn tick(paths: &[PathBuf]) -> (bool, bool) {
+    PLAYERS.with(|players| {
+        let mut players = players.borrow_mut();
+        let (mut changed, mut busy) = (false, false);
+        for path in paths {
+            if let Some(player) = players.get_mut(path) {
+                changed |= player.tick();
+                busy |= player.busy();
+            }
+        }
+        (changed, busy)
+    })
 }
 
 pub fn forget(paths: &[PathBuf]) {
@@ -111,17 +139,7 @@ impl Owned {
     }
 
     pub fn tick(&self) -> (bool, bool) {
-        PLAYERS.with(|players| {
-            let mut players = players.borrow_mut();
-            let (mut changed, mut playing) = (false, false);
-            for path in &self.0 {
-                if let Some(player) = players.get_mut(path) {
-                    changed |= player.tick();
-                    playing |= player.state.playing;
-                }
-            }
-            (changed, playing)
-        })
+        tick(&self.0)
     }
 
     pub fn stop(&mut self) {
@@ -166,5 +184,16 @@ mod tests {
         let state = super::state(&path).unwrap();
         eprintln!("кадров {frames}, позиция {:.2} из {:.2}, играет {}", state.position, state.duration, state.playing);
         assert!(frames > 0);
+        super::toggle(&path, super::Memory::default);
+        super::seek(&path, 0.5);
+        let aim = state.duration * 0.5;
+        assert_eq!(super::state(&path).unwrap().position, aim, "бегунок встаёт на место щелчка сразу");
+        assert!(owned.tick().1, "пока кадр не пришёл, тики продолжаются и на паузе");
+        while owned.tick().1 {
+            std::thread::sleep(std::time::Duration::from_millis(16));
+        }
+        let landed = super::state(&path).unwrap().position;
+        eprintln!("цель {aim:.2}, встал на {landed:.2}");
+        assert!((landed - aim).abs() < 0.5, "перемотка точная, а не к опорному кадру");
     }
 }

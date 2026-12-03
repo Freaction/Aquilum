@@ -41,6 +41,7 @@ pub enum Scope {
     List,
     Find,
     Reader,
+    Viewer,
     Dialog,
     Slider,
     Choice,
@@ -60,6 +61,7 @@ impl Scope {
             Scope::List => "searchWindow",
             Scope::Find => "pageSearchWindow",
             Scope::Reader => "reader",
+            Scope::Viewer => "viewer",
             Scope::Dialog => "windows",
             Scope::Caret | Scope::Slider | Scope::Choice | Scope::Number => "controls",
         }
@@ -134,6 +136,7 @@ pub enum Command {
     FindPrevious,
     NextPage,
     PreviousPage,
+    PlayPause,
     Close,
     Confirm,
     Increase,

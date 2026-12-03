@@ -22,12 +22,12 @@ impl TextEditor {
         if self.doc.next_frame() {
             ctx.request_compose();
         }
-        self.media_tick(ctx, interval);
-        let (changed, playing) = self.videos.tick();
+        let media = self.media_tick(ctx, interval);
+        let (changed, busy) = self.videos.tick();
         if changed {
             ctx.request_post_paint();
         }
-        if playing {
+        if busy {
             ctx.request_anim_frame();
         }
         let flash = self.tick_flash(ctx);
@@ -36,7 +36,7 @@ impl TextEditor {
             ctx.request_render();
         }
         let settle = self.settle_menu(|shown| ctx.submit_action::<TextAction>(shown));
-        let next = self.copied.map(|(_, at)| at + super::code::COPIED).into_iter().chain(settle).chain(flash).min();
+        let next = self.copied.map(|(_, at)| at + super::code::COPIED).into_iter().chain(settle).chain(flash).chain(media).min();
         if !(ctx.is_window_focused() && ctx.is_focus_target()) {
             if let Some(at) = next {
                 crate::ui::timer::wake(ctx.widget_id(), at);

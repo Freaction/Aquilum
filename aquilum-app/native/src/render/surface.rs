@@ -36,6 +36,16 @@ impl Surfaces {
     }
 
     pub fn frame(&mut self, width: u16, height: u16, draw: impl FnOnce(&mut [u8])) -> ImageBrush {
-        super::pixels::shared_brush(self.draw(width, height, |pixmap| draw(pixmap.data_as_u8_slice_mut())), true).with_quality(ImageQuality::Low)
+        let drawn = |pixels: &mut [u8]| {
+            draw(pixels);
+            true
+        };
+        self.fresh(width, height, drawn).expect("кадр нарисован")
+    }
+
+    pub fn fresh(&mut self, width: u16, height: u16, draw: impl FnOnce(&mut [u8]) -> bool) -> Option<ImageBrush> {
+        let mut drawn = false;
+        let pixmap = self.draw(width, height, |pixmap| drawn = draw(pixmap.data_as_u8_slice_mut()));
+        drawn.then(|| super::pixels::shared_brush(pixmap, true).with_quality(ImageQuality::Low))
     }
 }

@@ -3,7 +3,7 @@ use std::sync::mpsc::{Sender, channel};
 use super::*;
 
 fn at(position: f64, duration: f64, playing: bool) -> State {
-    State { frame: None, playing, position, duration, muted: false }
+    State { playing, position, duration, ..State::default() }
 }
 
 fn asking() -> (Sender<f64>, Progress) {

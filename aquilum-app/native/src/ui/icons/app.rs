@@ -66,6 +66,10 @@ pub const MIC_OFF: Icon = Icon::lucide(&[
 const SPEAKER: &str = "M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z";
 pub const VOLUME: Icon = Icon::lucide(&[Shape::Path(SPEAKER), Shape::Path("M16 9a5 5 0 0 1 0 6"), Shape::Path("M19.364 18.364a9 9 0 0 0 0-12.728")]);
 pub const VOLUME_OFF: Icon = Icon::lucide(&[Shape::Path(SPEAKER), Shape::Path("M22 9l-6 6"), Shape::Path("M16 9l6 6")]);
+pub const PLAY: Icon = Icon::lucide(&[Shape::Path("M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z")]);
+pub const PAUSE: Icon = Icon::lucide(&[Shape::Rect { x: 14.0, y: 3.0, w: 5.0, h: 18.0, rx: 1.0 }, Shape::Rect { x: 5.0, y: 3.0, w: 5.0, h: 18.0, rx: 1.0 }]);
+pub const MAXIMIZE: Icon = Icon::lucide(&[Shape::Path("M8 3H5a2 2 0 0 0-2 2v3"), Shape::Path("M21 8V5a2 2 0 0 0-2-2h-3"), Shape::Path("M3 16v3a2 2 0 0 0 2 2h3"), Shape::Path("M16 21h3a2 2 0 0 0 2-2v-3")]);
+pub const MINIMIZE: Icon = Icon::lucide(&[Shape::Path("M8 3v3a2 2 0 0 1-2 2H3"), Shape::Path("M21 8h-3a2 2 0 0 1-2-2V3"), Shape::Path("M3 16h3a2 2 0 0 1 2 2v3"), Shape::Path("M16 21v-3a2 2 0 0 1 2-2h3")]);
 pub const KEYBOARD: Icon = Icon::lucide(&[
     Shape::Path("M10 8h.01"),
     Shape::Path("M12 12h.01"),

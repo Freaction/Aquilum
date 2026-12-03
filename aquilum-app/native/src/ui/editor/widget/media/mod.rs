@@ -7,6 +7,7 @@ use super::*;
 use crate::ui::editor::embed::media::{self, EmbedLine, FULL};
 use crate::ui::editor::embed::{MediaHit, MediaOverlay, MediaView, View};
 use crate::ui::editor::resolve::Request;
+use crate::ui::player::Session;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Drag {
@@ -22,6 +23,7 @@ pub(super) struct MediaState {
     crop: Option<(usize, [f64; 4])>,
     drag: Option<(usize, Drag)>,
     bar: Option<(usize, crate::ui::widgets::Intro)>,
+    session: (usize, Session),
 }
 
 impl MediaState {
@@ -33,6 +35,14 @@ impl MediaState {
         if let Some((start, _)) = &mut self.bar {
             *start = map(*start);
         }
+        self.session.0 = map(self.session.0);
+    }
+
+    fn session(&mut self, start: usize) -> &mut Session {
+        if self.session.0 != start {
+            self.session = (start, Session::default());
+        }
+        &mut self.session.1
     }
 }
 
@@ -67,16 +77,20 @@ impl TextEditor {
         Some((p.start, view.hit(local, &overlay, reach))).filter(|(_, hit)| *hit != MediaHit::Outside)
     }
 
-    pub(super) fn paint_videos(&self, painter: &mut masonry::imaging::Painter<'_>) {
+    pub(super) fn paint_videos(&self, ctx: &mut PaintCtx<'_>, painter: &mut masonry::imaging::Painter<'_>) {
         let (first, last) = (self.doc.at_y(self.painted.0), self.doc.at_y(self.painted.1));
         for (i, top, _) in self.doc.placed(first..=last) {
             let p = self.doc.paragraph(i);
-            if let (Fold::Head | Fold::Above, Some(View::Media(view))) = (p.fold, p.embed.map(|e| &e.view)) {
-                let overlay = self.media_overlay(p.start);
-                if overlay.video.is_some() {
-                    view.paint(painter, self.embed_x(i), top, &overlay);
-                }
+            let (Fold::Head | Fold::Above, Some(View::Media(view))) = (p.fold, p.embed.map(|e| &e.view)) else { continue };
+            let overlay = self.media_overlay(p.start);
+            let Some(state) = &overlay.video else { continue };
+            let at = Vec2::new(self.embed_x(i), top);
+            if let (Some(path), Some(image)) = (&view.path, &state.frame) {
+                crate::ui::player::fit(ctx, path, view.drawn(image));
             }
+            view.paint_picture(painter, at, &overlay);
+            view.controls(at).paint(ctx, painter, state, &overlay.session, overlay.controls());
+            view.paint_chrome(painter, at, &overlay);
         }
     }
 
@@ -87,7 +101,8 @@ impl TextEditor {
         let video = self.media_view(start).filter(|v| v.video).and_then(|v| v.path.as_deref()).filter(|p| self.videos.has(p)).and_then(crate::video::state);
         let fade = m.bar.as_ref().filter(|(s, _)| *s == start).map_or(1.0, |(_, intro)| intro.value() as f32);
         let selected = m.selected == Some(start);
-        MediaOverlay { hovered: hover.is_some() || crop.is_some() || selected, selected, hover, crop, video, fade }
+        let session = Some(m.session.1).filter(|_| m.session.0 == start).unwrap_or_default();
+        MediaOverlay { hovered: hover.is_some() || crop.is_some() || selected, selected, hover, crop, video, fade, session }
     }
 
     pub(super) fn media_source(&self, start: usize) -> std::ops::Range<usize> {
@@ -137,16 +152,27 @@ impl TextEditor {
         }
     }
 
-    pub(super) fn media_tick(&mut self, ctx: &mut UpdateCtx<'_>, interval: u64) {
+    pub(super) fn media_tick(&mut self, ctx: &mut UpdateCtx<'_>, interval: u64) -> Option<std::time::Instant> {
         if let Some((_, intro)) = self.media.bar.as_mut().filter(|(_, intro)| intro.running()) {
             if intro.advance(interval) {
                 ctx.request_anim_frame();
             }
             ctx.request_render();
         }
+        let (repaint, animating, due) = self.media.session.1.tick();
+        if animating {
+            ctx.request_anim_frame();
+        }
+        if repaint {
+            ctx.request_post_paint();
+        }
+        due
     }
 
     pub(super) fn media_leave(&mut self) -> bool {
+        if self.media.drag.is_none() {
+            self.media.session.1.pointer = None;
+        }
         let left = self.media.drag.is_none() && self.media.hover.take().is_some();
         if left {
             self.media.bar = None;
@@ -163,7 +189,8 @@ impl TextEditor {
             MediaHit::Handle(2 | 6) => CursorIcon::NeswResize,
             MediaHit::Handle(1 | 5) => CursorIcon::NsResize,
             MediaHit::Handle(_) => CursorIcon::EwResize,
-            MediaHit::Zoom | MediaHit::Align | MediaHit::Crop | MediaHit::Source | MediaHit::Play | MediaHit::Toggle | MediaHit::Mute | MediaHit::Bar => CursorIcon::Pointer,
+            MediaHit::Bar => CursorIcon::Grab,
+            MediaHit::Zoom | MediaHit::Align | MediaHit::Crop | MediaHit::Source | MediaHit::Play | MediaHit::Toggle | MediaHit::Mute | MediaHit::Full => CursorIcon::Pointer,
             MediaHit::CropBox => CursorIcon::Move,
             MediaHit::Image | MediaHit::Outside => CursorIcon::Default,
         })

@@ -3,6 +3,8 @@ use std::time::{Duration, Instant};
 
 const HORIZON: Duration = Duration::from_millis(40);
 const HISTORY: usize = 20;
+const PREDICT: f64 = 1.25;
+const STEADY: f64 = 0.002;
 
 #[derive(Default)]
 pub struct Trail {
@@ -34,6 +36,23 @@ impl Trail {
 
     pub(crate) fn fresh(&self, at: Instant) -> bool {
         self.samples.back().is_some_and(|&(newest, _, _)| at.saturating_duration_since(newest) <= HORIZON)
+    }
+
+    pub fn at(&self, want: Instant) -> Option<(f64, f64)> {
+        let mut newest = self.samples.iter().rev();
+        let &(last, x, y) = newest.next()?;
+        let Some(&(before, x0, y0)) = newest.next() else { return Some((x, y)) };
+        let gap = last.saturating_duration_since(before).as_secs_f64();
+        let ahead = want.saturating_duration_since(last).as_secs_f64();
+        let behind = last.saturating_duration_since(want).as_secs_f64();
+        let k = if behind > 0.0 {
+            -behind.min(gap) / gap
+        } else if gap >= STEADY && ahead <= gap * PREDICT {
+            ahead / gap
+        } else {
+            0.0
+        };
+        Some((x + (x - x0) * k, y + (y - y0) * k))
     }
 
     pub fn velocity(&self, at: Instant) -> Option<(f64, f64)> {
