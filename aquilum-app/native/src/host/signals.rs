@@ -76,6 +76,8 @@ impl Host {
             crate::android::set_immersive(self.viewing);
             #[cfg(not(target_os = "android"))]
             {
+                #[cfg(target_os = "windows")]
+                window::animate(&*window, false);
                 if self.viewing {
                     self.maximized_before_view = cfg!(windows) && window.is_maximized();
                     if self.maximized_before_view {
@@ -86,6 +88,8 @@ impl Host {
                 if !self.viewing && std::mem::take(&mut self.maximized_before_view) {
                     window.set_maximized(true);
                 }
+                #[cfg(target_os = "windows")]
+                window::animate(&*window, !self.viewing);
             }
         }
         self.sync_ime_text(&*window);
