@@ -68,9 +68,13 @@ String json = reply.getString("json"); // полный ответ ядра
 | --- | --- |
 | `api_info` | Версия API, action, authority |
 | `list_tools` | Список MCP-инструментов и схем аргументов |
+| `sync_status` | Состояние облачной синхронизации |
+| `sync_now` | Запустить синхронизацию (по умолчанию дождаться окончания) |
 | `search_notes`, `find_notes`, `read_note`, `create_note`, `update_note`, … | Те же имена и аргументы, что у MCP |
 
 Аргументы — JSON-объект как у MCP. Для работы с неактивной базой передавайте `workspace` (address из `list_workspaces`).
+
+Перед важной работой с облачной базой и после серии правок имеет смысл вызвать `sync_now`.
 
 ## Служба
 

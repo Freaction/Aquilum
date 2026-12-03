@@ -2,6 +2,7 @@ mod frontmatter;
 mod history;
 mod notes;
 mod search;
+mod sync;
 mod trash;
 mod workspace;
 mod workspace_locator;
@@ -30,7 +31,9 @@ pub const INSTRUCTIONS: &str = concat!(
     "Фоновая работа с другой базой знаний: передайте её address из list_workspaces аргументом workspace — ",
     "поиск, чтение и правка пойдут в фоновом гостевом индексе, а у пользователя на экране ничего не переключится. ",
     "Запрещено вызывать switch_workspace и open_note для чтения или записи — они переключают видимое окно пользователя! ",
-    "switch_workspace и open_note вызываются ИСКЛЮЧИТЕЛЬНО по прямой просьбе пользователя показать/открыть базу или заметку на экране."
+    "switch_workspace и open_note вызываются ИСКЛЮЧИТЕЛЬНО по прямой просьбе пользователя показать/открыть базу или заметку на экране.\n",
+    "Если у базы включена облачная синхронизация: перед важной работой вызовите sync_now (или хотя бы sync_status), ",
+    "чтобы подтянуть свежие правки; после серии изменений снова sync_now, если нужно сразу отправить их в облако."
 );
 
 pub fn definitions() -> Vec<Value> {
@@ -40,6 +43,7 @@ pub fn definitions() -> Vec<Value> {
     all.extend(trash::definitions());
     all.extend(history::definitions());
     all.extend(workspace::definitions());
+    all.extend(sync::definitions());
     all
 }
 
@@ -50,6 +54,7 @@ pub fn call(core: &Core, name: &str, arguments: &Value) -> Result<Value, String>
         .or_else(|| trash::call(core, name, arguments))
         .or_else(|| history::call(core, name, arguments))
         .or_else(|| workspace::call(core, name, arguments))
+        .or_else(|| sync::call(core, name, arguments))
         .unwrap_or_else(|| Err(format!("Неизвестный инструмент: {name}")))
 }
 
