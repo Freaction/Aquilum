@@ -41,7 +41,12 @@ pub(super) fn mcp(config: &AppConfig, ctx: &Context) -> Vec<Block> {
     };
     let mut port = Number::new(f64::from(m.port), 1024.0, 65535.0, 1.0);
     port.commit = true;
-    let mut blocks = vec![Block {
+    let apps = (!crate::system::DESKTOP).then(|| Block {
+        title: t("settings.mcp.appsSection"),
+        rows: vec![row(t("settings.mcp.apps"), Some(t("settings.mcp.appsHint")), Control::Switch(m.apps), |c, v| c.mcp.apps = flag(v))],
+    });
+    let mut blocks: Vec<Block> = apps.into_iter().collect();
+    blocks.push(Block {
         title: t("settings.mcp.section"),
         rows: vec![
             row(t("settings.mcp.access"), Some(t("settings.mcp.accessHint")), Control::Switch(m.enabled), |c, v| {
@@ -67,7 +72,7 @@ pub(super) fn mcp(config: &AppConfig, ctx: &Context) -> Vec<Block> {
                 c.mcp.allow_write = flag(v);
             }),
         ],
-    }];
+    });
     if !m.enabled || m.token.is_empty() {
         return blocks;
     }

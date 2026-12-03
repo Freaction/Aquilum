@@ -2,24 +2,32 @@ use aquilum_core::{Core, EventSink};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::time::{Duration, Instant};
 
 const API_VERSION: u32 = 1;
+const REPLY_LIMIT: usize = 512 * 1024;
+const IDLE: Duration = Duration::from_secs(120);
 
 struct State {
     live: Weak<Core>,
     headless: Option<Arc<Core>>,
+    used: Option<Instant>,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { live: Weak::new(), headless: None });
+static STATE: Mutex<State> = Mutex::new(State { live: Weak::new(), headless: None, used: None });
 
 fn state() -> MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(|error| error.into_inner())
 }
 
-pub fn prepare_for_ui() {
-    if let Some(headless) = state().headless.take() {
+fn close_headless(state: &mut State) {
+    if let Some(headless) = state.headless.take() {
         headless.shutdown();
     }
+}
+
+pub fn prepare_for_ui() {
+    close_headless(&mut state());
 }
 
 pub fn register(core: &Arc<Core>) {
@@ -40,14 +48,35 @@ fn open_headless(data_dir: &Path) -> Result<Arc<Core>, String> {
     if let Some(workspace) = core.ui_state.list_workspaces().ok().into_iter().flatten().map(|item| PathBuf::from(item.path)).find(|path| path.is_dir()) {
         let _ = core.search.prepare(&workspace.to_string_lossy());
     }
+    std::thread::spawn(|| {
+        loop {
+            std::thread::sleep(IDLE / 4);
+            let mut state = state();
+            if state.headless.is_none() {
+                return;
+            }
+            if state.used.is_none_or(|used| used.elapsed() >= IDLE) {
+                close_headless(&mut state);
+                return;
+            }
+        }
+    });
     Ok(core)
 }
 
 pub fn call(data_dir: &Path, method: &str, arguments: &str) -> String {
-    match invoke(data_dir, method.trim(), arguments) {
+    let reply = match invoke(data_dir, method.trim(), arguments) {
         Ok(result) => json!({ "ok": true, "apiVersion": API_VERSION, "result": result }).to_string(),
-        Err(error) => json!({ "ok": false, "apiVersion": API_VERSION, "error": error }).to_string(),
+        Err(error) => failure(&error),
+    };
+    if reply.len() > REPLY_LIMIT {
+        return failure(&format!("Ответ больше {} КБ и не помещается в вызов Android: сузьте запрос", REPLY_LIMIT / 1024));
     }
+    reply
+}
+
+fn failure(error: &str) -> String {
+    json!({ "ok": false, "apiVersion": API_VERSION, "error": error }).to_string()
 }
 
 fn invoke(data_dir: &Path, method: &str, arguments: &str) -> Result<Value, String> {
@@ -67,12 +96,14 @@ fn invoke(data_dir: &Path, method: &str, arguments: &str) -> Result<Value, Strin
         state.headless = Some(open_headless(data_dir)?);
     }
     let headless = state.headless.as_ref().map(Arc::clone).ok_or("Ядро не открылось")?;
-    run(&headless, method, &arguments)
+    let result = run(&headless, method, &arguments);
+    state.used = Some(Instant::now());
+    result
 }
 
 fn run(core: &Core, method: &str, arguments: &Value) -> Result<Value, String> {
-    if !core.settings.get_config().mcp.enabled {
-        return Err("Доступ для внешних приложений выключен: включите его в Aquilum, раздел MCP".into());
+    if !core.settings.get_config().mcp.apps {
+        return Err("Доступ для приложений выключен: включите его в настройках Aquilum, раздел MCP".into());
     }
     core.settle();
     aquilum_core::mcp::invoke(core, method, arguments)
@@ -89,7 +120,7 @@ mod tests {
     }
 
     #[test]
-    fn tools_are_listed_but_calls_wait_for_the_access_switch() {
+    fn tools_are_listed_but_calls_wait_for_the_apps_switch() {
         let dir = tempdir().unwrap();
         let data = dir.path().join("data");
         prepare_for_ui();
