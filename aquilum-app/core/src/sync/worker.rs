@@ -134,4 +134,3 @@ fn pass(shared: &Shared, core: &Core, job: &Job, watch: &dyn Watch, cached: bool
     };
     Ok((run(&vault)?, backup))
 }
-
