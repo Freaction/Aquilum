@@ -35,8 +35,11 @@ contents:
 
 overrides:
   deb:
+    recommends:
+      - zenity
     depends:
       - xdg-desktop-portal
+      - xdg-desktop-portal-gtk | xdg-desktop-portal-backend
       - libc6
       - libgcc-s1
       - libglib2.0-0 | libglib2.0-0t64
@@ -57,8 +60,11 @@ overrides:
       - libxcb1
       - libwayland-client0
   rpm:
+    recommends:
+      - zenity
     depends:
       - xdg-desktop-portal
+      - xdg-desktop-portal-gtk
       - libglib-2.0.so.0()(64bit)
       - libgobject-2.0.so.0()(64bit)
       - libgio-2.0.so.0()(64bit)

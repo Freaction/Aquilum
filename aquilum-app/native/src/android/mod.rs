@@ -53,6 +53,10 @@ pub fn open(target: &str) {
     }
 }
 
+pub fn api_clients() -> Vec<(String, String)> {
+    java::read_text(jni::jni_str!("apiClients")).unwrap_or_default().lines().filter_map(|line| line.split_once('\t')).map(|(package, label)| (package.to_owned(), label.to_owned())).collect()
+}
+
 pub fn safe_area() -> PhysicalInsets<u32> {
     let packed = java::read_long(jni::jni_str!("safeArea")).unwrap_or(0) as u64;
     let side = |shift: u32| ((packed >> shift) & 0xffff) as u32;

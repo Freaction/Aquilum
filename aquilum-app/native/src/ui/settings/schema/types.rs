@@ -75,6 +75,7 @@ pub enum Action {
     NewToken,
     Copy(usize, String),
     OpenUrl(String),
+    AppSettings(String),
     CheckUpdates,
     InstallUpdate,
     DictationDownload,

@@ -4,4 +4,6 @@
     <string name="shortcut_note_long">Новая заметка</string>
     <string name="shortcut_dictate_short">Диктовка</string>
     <string name="shortcut_dictate_long">Надиктовать заметку</string>
+    <string name="api_permission_label">Доступ к базе знаний Aquilum</string>
+    <string name="api_permission_description">Позволяет приложению искать и читать заметки в Aquilum, а также создавать и править их, если разрешена запись.</string>
 </resources>

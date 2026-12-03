@@ -115,6 +115,10 @@ impl App {
                 Effect::None
             }
             Action::Menu(_) => Effect::None,
+            Action::AppSettings(package) => {
+                system::open(&format!("package:{package}"));
+                Effect::None
+            }
         }
     }
 

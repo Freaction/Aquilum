@@ -22,7 +22,14 @@ pub struct AudioDevices {
 }
 
 fn described(devices: impl Iterator<Item = cpal::Device>) -> Vec<AudioDevice> {
-    devices.filter_map(|device| Some(AudioDevice { id: device.id().ok()?.to_string(), name: device.description().ok()?.name().to_owned() })).collect()
+    let found: Vec<(String, cpal::DeviceDescription)> = devices.filter_map(|device| Some((device.id().ok()?.to_string(), device.description().ok()?))).collect();
+    let shared = |name: &str| found.iter().filter(|(_, description)| description.name() == name).count() > 1;
+    let named = |(id, description): &(String, cpal::DeviceDescription)| {
+        let name = description.name();
+        let detail = description.extended().next().or(description.driver()).filter(|_| shared(name));
+        AudioDevice { id: id.clone(), name: detail.map_or_else(|| name.to_owned(), |detail| format!("{name} — {detail}")) }
+    };
+    found.iter().map(named).collect()
 }
 
 fn present() -> AudioDevices {

@@ -29,8 +29,32 @@ pub(super) fn snippets(config: &AppConfig, executable: &str) -> Vec<(&'static st
     ]
 }
 
+fn clients() -> Vec<Row> {
+    #[cfg(target_os = "android")]
+    let clients = crate::android::api_clients();
+    #[cfg(not(target_os = "android"))]
+    let clients: Vec<(String, String)> = Vec::new();
+    if clients.is_empty() {
+        return vec![info(t("settings.mcp.noClients"), None, Control::Buttons(Vec::new()))];
+    }
+    clients.into_iter().map(|(package, label)| info(label, Some(package.clone()), Control::Buttons(vec![Button::new(t("settings.mcp.revoke"), Action::AppSettings(package))]))).collect()
+}
+
+fn allow_write(m: &McpSettings) -> Row {
+    row(t("settings.mcp.allowWrite"), Some(t(if crate::system::DESKTOP { "settings.mcp.allowWriteHint" } else { "settings.mcp.appsWriteHint" })), Control::Switch(m.allow_write), |c, v| c.mcp.allow_write = flag(v))
+}
+
+fn apps(m: &McpSettings) -> Vec<Block> {
+    let switch = row(t("settings.mcp.apps"), Some(t("settings.mcp.appsHint")), Control::Switch(m.apps), |c, v| c.mcp.apps = flag(v));
+    let access = Block { title: t("settings.mcp.appsSection"), rows: vec![switch, allow_write(m)] };
+    std::iter::once(access).chain(m.apps.then(|| Block { title: t("settings.mcp.clients"), rows: clients() })).collect()
+}
+
 pub(super) fn mcp(config: &AppConfig, ctx: &Context) -> Vec<Block> {
     let m = &config.mcp;
+    if !crate::system::DESKTOP {
+        return apps(m);
+    }
     let status = match &ctx.mcp {
         Some(McpStatus { error: Some(error), .. }) => Control::Status { text: error.clone(), tone: Tone::Danger },
         Some(McpStatus { running: true, port, .. }) => {
@@ -63,9 +87,7 @@ pub(super) fn mcp(config: &AppConfig, ctx: &Context) -> Vec<Block> {
                 Some(t("settings.mcp.newTokenHint")),
                 Control::Buttons(vec![Button::new(t("settings.mcp.generate"), Action::NewToken)]),
             ),
-            row(t("settings.mcp.allowWrite"), Some(t("settings.mcp.allowWriteHint")), Control::Switch(m.allow_write), |c, v| {
-                c.mcp.allow_write = flag(v);
-            }),
+            allow_write(m),
         ],
     }];
     if !m.enabled || m.token.is_empty() {

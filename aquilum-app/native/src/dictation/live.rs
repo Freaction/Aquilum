@@ -41,7 +41,7 @@ impl<'a> Live<'a> {
         for (lane, &source) in sources.iter().enumerate() {
             let (_, failure) = live.sync(lane, source);
             if live.lanes[lane].is_empty() {
-                return Err(format!("{}: {}", source.label(), failure.unwrap_or_else(|| "no audio device".to_owned())));
+                return Err(format!("{}: {}", source.label(), failure.unwrap_or_else(|| t(if source == Source::System && cfg!(target_os = "linux") { "dictation.noMonitor" } else { "dictation.noDevice" }))));
             }
         }
         Ok(live)

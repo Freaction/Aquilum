@@ -5,7 +5,7 @@ use aquilum_core::files::trash::trash_state_impl;
 use aquilum_core::history;
 use aquilum_core::mcp::McpStatus;
 use aquilum_core::sync::SyncStatus;
-use aquilum_core::settings::models::AppConfig;
+use aquilum_core::settings::models::{AppConfig, McpSettings};
 
 use crate::i18n::{self, plural, t, t_with};
 use crate::interface::{MAX_SCALE, MIN_SCALE, SCALE_STEP};

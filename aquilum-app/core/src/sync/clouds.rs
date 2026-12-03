@@ -31,7 +31,7 @@ impl Clouds {
         self.all().filter(|service| !service.backup() && service.status().connected())
     }
 
-    fn main(&self) -> Option<&SyncService> {
+    pub fn main(&self) -> Option<&SyncService> {
         self.syncing().next().or_else(|| self.all().find(|service| service.backup()))
     }
 

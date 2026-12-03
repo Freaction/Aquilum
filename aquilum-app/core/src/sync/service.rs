@@ -45,12 +45,24 @@ impl SyncService {
         self.shared.lock().status(self.shared.connected())
     }
 
+    pub fn vault_root(&self) -> Option<PathBuf> {
+        self.shared.lock().vault.as_ref().map(|(root, _, _)| root.clone())
+    }
+
+    pub fn vault_enabled(&self) -> bool {
+        self.shared.lock().vault.is_some()
+    }
+
     pub fn large(&self) -> Vec<Large> {
         self.shared.lock().memory.large.clone()
     }
 
     pub fn size(&self) -> Size {
         self.shared.lock().memory.size
+    }
+
+    pub fn passes(&self) -> u64 {
+        self.shared.lock().passes
     }
 
     pub fn last(&self) -> Option<u64> {

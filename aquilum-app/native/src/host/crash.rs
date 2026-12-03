@@ -3,7 +3,9 @@ static CRASH_LOG: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock:
 const LOG_LIMIT: u64 = 1024 * 1024;
 
 pub(crate) fn report(message: &str) {
-    eprintln!("{message}");
+    if cfg!(debug_assertions) {
+        eprintln!("{message}");
+    }
     let Some(file) = CRASH_LOG.get() else { return };
     let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
     append(file, &format!("[{stamp}] {message}\n"));

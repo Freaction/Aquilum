@@ -4,4 +4,6 @@
     <string name="shortcut_note_long">New note</string>
     <string name="shortcut_dictate_short">Dictate</string>
     <string name="shortcut_dictate_long">Dictate a note</string>
+    <string name="api_permission_label">Access Aquilum knowledge base</string>
+    <string name="api_permission_description">Allows the app to search and read notes in Aquilum, and to create or edit them when write access is enabled.</string>
 </resources>

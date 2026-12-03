@@ -204,6 +204,7 @@ pub struct McpSettings {
     pub port: u16,
     pub token: String,
     pub allow_write: bool,
+    pub apps: bool,
 }
 
 impl Default for McpSettings {
@@ -213,6 +214,7 @@ impl Default for McpSettings {
             port: 8787,
             token: String::new(),
             allow_write: true,
+            apps: false,
         }
     }
 }

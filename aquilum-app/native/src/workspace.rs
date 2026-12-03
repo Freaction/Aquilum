@@ -38,7 +38,11 @@ impl Workspace {
                 waker();
             }
         });
+        #[cfg(target_os = "android")]
+        crate::external_api::prepare_for_ui();
         let core = Core::open(data_dir, sink);
+        #[cfg(target_os = "android")]
+        crate::external_api::register(&core);
 
         let root = match vault {
             Some(vault) => Some(aquilum_core::search::paths::canonical_path(vault)),
