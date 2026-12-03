@@ -84,6 +84,7 @@ impl App {
         self.note_ids.as_ref().map(|ids| ids.body.id())
     }
 
+    #[cfg(target_os = "android")]
     pub fn viewing(&self) -> bool {
         matches!(self.popup, Some(Popup::Viewer { .. }))
     }

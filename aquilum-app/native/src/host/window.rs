@@ -8,7 +8,7 @@ pub(super) fn window_icon() -> Option<winit::icon::Icon> {
 mod win {
     use masonry::peniko::Color;
     use windows::Win32::Foundation::{COLORREF, HWND};
-    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWINDOWATTRIBUTE, DwmFlush, DwmSetWindowAttribute};
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWINDOWATTRIBUTE, DwmFlush, DwmSetWindowAttribute};
     use windows::Win32::Graphics::Gdi::{CreateSolidBrush, DeleteObject, HGDIOBJ, InvalidateRect};
     use windows::Win32::UI::WindowsAndMessaging::{GCLP_HBRBACKGROUND, SetClassLongPtrW};
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -37,12 +37,6 @@ mod win {
         }
     }
 
-    pub fn animate(window: &dyn Window, on: bool) {
-        if let Some(hwnd) = hwnd(window) {
-            set(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, i32::from(!on));
-        }
-    }
-
     pub fn focus(window: &dyn Window) {
         if let Some(hwnd) = hwnd(window) {
             let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow(hwnd) };
@@ -66,7 +60,7 @@ mod win {
 }
 
 #[cfg(target_os = "windows")]
-pub(super) use win::{animate, cloak, focus, set_background};
+pub(super) use win::{cloak, focus, set_background};
 #[cfg(target_os = "windows")]
 pub(crate) use win::hwnd;
 

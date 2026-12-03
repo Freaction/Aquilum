@@ -43,9 +43,8 @@ fn a_photo_and_a_video_open_on_the_whole_screen_the_same_way_and_leave_with_esca
             h.app.on_editor_request(&mut h.root, request.clone());
             let Some(Popup::Viewer { layer }) = &h.app.popup else { panic!("просмотр не открылся: {request:?}") };
             let layer = *layer;
-            assert!(h.app.viewing(), "окно разворачивается на весь экран");
             leave(&mut h);
-            assert!(!h.app.viewing(), "окно возвращается из полноэкранного режима");
+            assert!(!matches!(h.app.popup, Some(Popup::Viewer { .. })), "просмотр закрыт");
             assert!(h.root.get_widget(layer).is_none(), "слой просмотра убран");
         }
     }
