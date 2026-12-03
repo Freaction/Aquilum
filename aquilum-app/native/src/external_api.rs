@@ -48,7 +48,7 @@ fn open_headless(data_dir: &Path) -> Result<Arc<Core>, String> {
     if let Some(workspace) = core.ui_state.list_workspaces().ok().into_iter().flatten().map(|item| PathBuf::from(item.path)).find(|path| path.is_dir()) {
         let _ = core.search.prepare(&workspace.to_string_lossy());
     }
-    std::thread::spawn(|| {
+    let _ = aquilum_core::threads::background("закрытие ядра для приложений", || {
         loop {
             std::thread::sleep(IDLE / 4);
             let mut state = state();
