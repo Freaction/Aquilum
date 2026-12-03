@@ -114,6 +114,7 @@ impl Host {
             let _ = aq_trace::write(out);
         }
         if let Some(root) = &mut self.root { self.app.finish_dictation(root); }
+        crate::video::close_all();
         self.app.shutdown();
         event_loop.exit();
     }

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-const SYNC_AFTER_EDIT: Duration = Duration::from_secs(3);
+pub(crate) const SYNC_AFTER_EDIT: Duration = Duration::from_secs(3);
 const SEARCH_CACHE_KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 /// What the core tells its host.

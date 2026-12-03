@@ -1,5 +1,6 @@
 use crate::files::trash::TRASH_FOLDER;
 use crate::history::store::{millis, AQUILUM_FOLDER, HISTORY_FOLDER};
+use crate::progress::PROGRESS_FOLDER;
 use crate::search::paths::{is_hidden, is_visible_entry};
 use crate::settings::models::SyncSettings;
 use std::fs::{self, Metadata};
@@ -26,18 +27,23 @@ impl SyncSettings {
         let mut parts = relative.split('/').peekable();
         let trash = parts.next_if_eq(&TRASH_FOLDER).is_some();
         let history = parts.next_if_eq(&AQUILUM_FOLDER).is_some() && parts.next_if_eq(&HISTORY_FOLDER).is_some();
-        (!trash || self.trash) && (!history || self.history) && (trash || history || !is_hidden(root, &absolute(root, relative)))
+        (!trash || self.trash) && (!history || self.history) && (trash || history || progress(relative) || !is_hidden(root, &absolute(root, relative)))
     }
 
     pub fn fingerprint(self) -> String {
-        format!("trash={};history={}", self.trash, self.history)
+        format!("trash={};history={};progress=true", self.trash, self.history)
     }
 
     fn areas(self, root: &Path) -> Vec<PathBuf> {
         let trash = self.trash.then(|| root.join(TRASH_FOLDER));
         let history = self.history.then(|| root.join(AQUILUM_FOLDER).join(HISTORY_FOLDER));
-        trash.into_iter().chain(history).collect()
+        trash.into_iter().chain(history).chain([root.join(AQUILUM_FOLDER).join(PROGRESS_FOLDER)]).collect()
     }
+}
+
+fn progress(relative: &str) -> bool {
+    let mut parts = relative.split('/');
+    matches!((parts.next(), parts.next(), parts.next(), parts.next()), (Some(AQUILUM_FOLDER), Some(PROGRESS_FOLDER), Some(name), None) if !name.starts_with('.'))
 }
 
 pub fn service(relative: &str) -> bool {

@@ -52,7 +52,8 @@ impl TextEditor {
             }
             MediaHit::Play | MediaHit::Toggle => {
                 if let Some(path) = path {
-                    if crate::video::toggle(&path) {
+                    let resolver = self.doc.resolver.clone();
+                    if crate::video::toggle(&path, || resolver.and_then(|r| r.video_memory(&path)).unwrap_or_default()) {
                         self.videos.add(path);
                         ctx.request_anim_frame();
                     } else {

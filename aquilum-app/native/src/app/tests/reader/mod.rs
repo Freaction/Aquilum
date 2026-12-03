@@ -6,6 +6,7 @@ mod formats;
 mod pdf;
 mod quotes;
 mod shots;
+mod synced;
 
 impl Harness {
     pub(super) fn reader(&self) -> bool {

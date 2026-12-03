@@ -77,4 +77,65 @@ impl History {
         to.push(step.clone());
         Some(step)
     }
+
+    pub fn rebase(&mut self, quiet: &Change, kind: Kind) -> bool {
+        let text = |step: &Step| step.kind != Kind::Outside;
+        if kind == Kind::Outside {
+            self.undo.retain(text);
+            self.redo.retain(text);
+            return true;
+        }
+        let end = quiet.at + quiet.removed.len();
+        let later = |step: &Step| !text(step) || step.changes.iter().all(|change| change.at >= end && change.at > quiet.at);
+        if !self.undo.iter().chain(&self.redo).all(later) {
+            return false;
+        }
+        for step in self.undo.iter_mut().chain(&mut self.redo).filter(|step| text(step)) {
+            step.changes.iter_mut().for_each(|change| change.at = quiet.map(change.at));
+            step.before = (quiet.map(step.before.0), quiet.map(step.before.1));
+            step.after = (quiet.map(step.after.0), quiet.map(step.after.1));
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn typed(at: usize, kind: Kind) -> Step {
+        Step { changes: vec![Change { at, removed: String::new(), inserted: "!".into() }], before: (at, at), after: (at + 1, at + 1), kind, time: Instant::now() }
+    }
+
+    fn quiet(at: usize, removed: &str, inserted: &str) -> Change {
+        Change { at, removed: removed.into(), inserted: inserted.into() }
+    }
+
+    #[test]
+    fn a_quiet_change_above_moves_the_steps_below_it() {
+        let mut history = History::default();
+        history.record(typed(20, Kind::Other));
+        assert!(history.rebase(&quiet(5, "abc", "abcdef"), Kind::Other));
+        let step = history.take(false).unwrap();
+        assert_eq!((step.changes[0].at, step.before, step.after), (23, (23, 23), (24, 24)));
+    }
+
+    #[test]
+    fn a_step_above_inside_or_at_a_quiet_change_is_not_moved() {
+        for (at, removed) in [(7, ""), (3, "abcd"), (5, "")] {
+            let mut history = History::default();
+            history.record(typed(5, Kind::Other));
+            assert!(!history.rebase(&quiet(at, removed, "zz"), Kind::Other), "правка в {at}");
+        }
+    }
+
+    #[test]
+    fn a_quiet_change_of_hidden_fields_drops_only_their_steps() {
+        let mut history = History::default();
+        history.record(typed(20, Kind::Other));
+        history.record(typed(3, Kind::Outside));
+        assert!(history.rebase(&quiet(3, "a", "b"), Kind::Outside));
+        assert_eq!(history.take(false).unwrap().changes[0].at, 20, "шаг текста цел и не сдвинут");
+        assert!(history.take(false).is_none());
+    }
 }

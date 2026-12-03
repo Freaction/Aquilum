@@ -29,7 +29,7 @@ impl TextEditor {
     pub(super) fn remember(&mut self, changes: Vec<Change>, before: (usize, usize), kind: Kind, undoable: bool) {
         if undoable {
             self.history.record(Step { changes, before, after: (self.anchor, self.focus), kind, time: std::time::Instant::now() });
-        } else {
+        } else if !matches!(changes.as_slice(), [change] if self.history.rebase(change, kind)) {
             self.history = Default::default();
         }
     }

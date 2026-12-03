@@ -2,6 +2,8 @@
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+mod player;
+mod progress;
 #[cfg(target_os = "android")]
 mod stub;
 #[cfg(target_os = "windows")]
@@ -12,6 +14,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use masonry::peniko::ImageBrush;
+
+pub use self::player::Memory;
+use self::player::Player;
 
 #[cfg(target_os = "linux")]
 use self::linux::Engine;
@@ -37,25 +42,6 @@ pub struct State {
     pub muted: bool,
 }
 
-struct Player {
-    engine: Engine,
-    state: State,
-}
-
-impl Player {
-    fn tick(&mut self) -> bool {
-        let fresh = self.engine.frame();
-        let changed = fresh.is_some();
-        if let Some(frame) = fresh {
-            self.state.frame = Some(frame);
-        }
-        let (playing, position, duration, muted) = self.engine.status();
-        let moved = (position - self.state.position).abs() > MOVED || playing != self.state.playing || muted != self.state.muted;
-        self.state = State { frame: self.state.frame.take(), playing, position, duration, muted };
-        changed || moved
-    }
-}
-
 thread_local! {
     static PLAYERS: RefCell<HashMap<PathBuf, Player>> = RefCell::new(HashMap::new());
 }
@@ -64,12 +50,12 @@ pub fn state(path: &Path) -> Option<State> {
     PLAYERS.with(|p| p.borrow().get(path).map(|player| player.state.clone()))
 }
 
-pub fn toggle(path: &Path) -> bool {
+pub fn toggle(path: &Path, memory: impl FnOnce() -> Memory) -> bool {
     PLAYERS.with(|players| {
         let mut players = players.borrow_mut();
         if !players.contains_key(path) {
             let Some(engine) = Engine::open(path) else { return false };
-            players.insert(path.to_path_buf(), Player { engine, state: State::default() });
+            players.insert(path.to_path_buf(), Player::new(engine, memory()));
         }
         if let Some(player) = players.get_mut(path) {
             player.engine.toggle();
@@ -82,6 +68,7 @@ pub fn toggle(path: &Path) -> bool {
 pub fn seek(path: &Path, fraction: f64) {
     PLAYERS.with(|players| {
         if let Some(player) = players.borrow_mut().get_mut(path) {
+            player.progress.moved_by_hand();
             player.engine.seek(fraction);
             player.tick();
         }
@@ -99,6 +86,10 @@ pub fn mute(path: &Path) {
 
 pub fn forget(paths: &[PathBuf]) {
     let _ = PLAYERS.try_with(|players| players.borrow_mut().retain(|path, _| !paths.contains(path)));
+}
+
+pub fn close_all() {
+    drop(PLAYERS.try_with(|players| std::mem::take(&mut *players.borrow_mut())));
 }
 
 #[derive(Default)]
@@ -156,11 +147,11 @@ mod tests {
     #[ignore]
     fn plays_a_real_file() {
         let path = std::path::PathBuf::from(std::env::var("AQ_VIDEO").unwrap());
-        assert!(super::toggle(&path), "движок не открылся");
+        assert!(super::toggle(&path, super::Memory::default), "движок не открылся");
         assert!(super::state(&path).unwrap().playing);
-        super::toggle(&path);
+        super::toggle(&path, super::Memory::default);
         assert!(!super::state(&path).unwrap().playing);
-        super::toggle(&path);
+        super::toggle(&path, super::Memory::default);
         assert!(super::state(&path).unwrap().playing);
         let mut owned = super::Owned::default();
         owned.add(path.clone());

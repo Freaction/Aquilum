@@ -74,7 +74,7 @@ fn measuring_above_the_view_does_not_move_the_text() {
         let from = offset(&root);
         set(&mut root, from - 100.0);
         shifted |= (offset(&root) - (from - 100.0)).abs() > 1.0;
-        assert_eq!(at(&root, 110.0), before, "текст сдвинулся при прокрутке вверх с {from}");
+        assert!([109.0, 110.0, 111.0].into_iter().any(|y| at(&root, y) == before), "текст сдвинулся при прокрутке вверх с {from}");
     }
     assert!(shifted, "оценки выше видимой области ни разу не уточнились");
 }

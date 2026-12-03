@@ -12,6 +12,7 @@ pub mod mcp;
 pub mod recent;
 pub mod migration;
 pub mod paths;
+pub mod progress;
 pub mod search;
 pub mod settings;
 pub mod speech;

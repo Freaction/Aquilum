@@ -1,5 +1,6 @@
 use super::device::{Device, EVERYTHING, NOTES_ONLY};
 use super::fake::FakeRemote;
+use crate::sync::Remote;
 use crate::settings::models::SyncSettings;
 
 const DELETED_AT: u64 = 1_767_225_600_000;
@@ -111,4 +112,32 @@ fn turning_history_on_later_brings_what_the_cloud_already_has() {
     phone.sync(&remote);
 
     assert_eq!(phone.read(VERSION).as_deref(), Some("версия"));
+}
+
+#[test]
+fn watched_positions_travel_even_with_trash_and_history_off() {
+    let remote = FakeRemote::default();
+    let (laptop, phone) = (Device::with(NOTES_ONLY), Device::with(NOTES_ONLY));
+    laptop.write(".aquilum/progress/aaaa1111.json", "{}");
+    laptop.write(".aquilum/progress/.aaaa1111.json.tmp", "{");
+    laptop.write(".aquilum/progress/старое/bbbb2222.json", "{}");
+
+    laptop.sync(&remote);
+    phone.sync(&remote);
+
+    assert_eq!(remote.paths(), vec![".aquilum/progress/aaaa1111.json".to_owned()]);
+    assert_eq!(phone.read(".aquilum/progress/aaaa1111.json").as_deref(), Some("{}"));
+}
+
+#[test]
+fn a_device_synced_before_positions_travelled_lists_the_cloud_again() {
+    let remote = FakeRemote::default();
+    let (laptop, phone) = (Device::with(NOTES_ONLY), Device::with(NOTES_ONLY));
+    laptop.write(".aquilum/progress/aaaa1111.json", "{}");
+    laptop.sync(&remote);
+    phone.records.commit(&remote.cursor().unwrap(), "trash=false;history=false").unwrap();
+
+    phone.sync(&remote);
+
+    assert_eq!(phone.read(".aquilum/progress/aaaa1111.json").as_deref(), Some("{}"));
 }

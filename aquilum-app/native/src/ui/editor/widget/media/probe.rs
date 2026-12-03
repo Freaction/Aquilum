@@ -16,7 +16,7 @@ impl TextEditor {
             _ => None,
         });
         if let Some(path) = path
-            && crate::video::toggle(&path)
+            && crate::video::toggle(&path, crate::video::Memory::default)
         {
             this.widget.videos.add(path);
             this.ctx.request_anim_frame();

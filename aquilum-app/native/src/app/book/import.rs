@@ -41,8 +41,7 @@ impl App {
                 && let Some(note) = self.note.as_ref().map(|n| n.path.clone())
             {
                 let title = note.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-                let position = fields.as_ref().and_then(|f| f.text(READER_POSITION).map(str::to_owned));
-                self.open_reader(root, super::super::reader::Opening { file: path, page: Some(note), title, initial: position, peek: false });
+                self.open_reader(root, super::super::reader::Opening { file: path, page: Some(note), title, initial: None, peek: false });
             }
             return;
         }

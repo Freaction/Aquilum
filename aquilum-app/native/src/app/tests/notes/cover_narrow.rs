@@ -181,7 +181,10 @@ fn removed_cover_comes_back_with_undo() {
     let page = h.app.note.as_ref().unwrap().path.clone();
     h.app.write_fields(&mut h.root, &page, aquilum_core::history::Source::Reading, &[(crate::frontmatter::PAGES, "3/10".into())]);
     let body = h.app.note_ids.as_ref().unwrap().body;
-    assert!(!body.get(&h.root).unwrap().inner().can_undo(false), "прогресс чтения не отменяется и сбрасывает старые шаги");
+    assert!(!body.get(&h.root).unwrap().inner().can_undo(false), "прогресс чтения не отменяется");
+    let again = menu(&mut h, NoteCommand::Redo);
+    assert!(again.contains("Page_cover") && again.contains("pages: 3/10") && again.contains('!'), "набранное возвращается поверх нового места: {again}");
+    assert_eq!(menu(&mut h, NoteCommand::Redo), again, "шаг скрытых свойств, переписанных чтением, отброшен");
 }
 
 #[test]

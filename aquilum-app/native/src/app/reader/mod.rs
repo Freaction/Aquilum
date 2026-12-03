@@ -14,7 +14,7 @@ use masonry::properties::Padding;
 
 use super::book::synthetic_pages;
 use super::{App, Outcome, Popup};
-use crate::frontmatter::{self, BOOK_FILE, PAGES};
+use crate::frontmatter::{self, BOOK_FILE, PAGES, READER_POSITION};
 use crate::reader::page;
 use crate::reader::session::{Session, Target};
 use crate::ui::reader::{ReaderAction, ReaderIds, ReaderView};
@@ -84,7 +84,8 @@ impl App {
         let workspace_id = self.workspace.core.ui_state.resolve_workspace(&workspace.to_string_lossy(), crate::dates::now_ms()).ok();
         let cached = workspace_id.and_then(|id| self.workspace.core.ui_state.load_reader_state(id, &key).ok().flatten());
         let active = initial.filter(|c| !c.trim().is_empty());
-        let target_position = match (active.clone(), cached) {
+        let saved = fields.as_ref().and_then(|f| f.text(READER_POSITION)).filter(|c| !c.trim().is_empty()).map(str::to_owned);
+        let target_position = match (active.clone().or(saved), cached) {
             (Some(cfi), _) => Target::Cfi(cfi),
             (None, Some(state)) if pdf && page.is_none() && state.cfi.is_some() => Target::Cfi(state.cfi.unwrap_or_default()),
             _ if current == 0 => Target::Start,

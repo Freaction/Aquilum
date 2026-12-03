@@ -91,4 +91,7 @@ pub trait Resolver: Send + Sync {
         (Arc::default(), 0)
     }
     fn resolve(&self, _targets: Vec<String>) {}
+    fn video_memory(&self, _video: &std::path::Path) -> Option<crate::video::Memory> {
+        None
+    }
 }

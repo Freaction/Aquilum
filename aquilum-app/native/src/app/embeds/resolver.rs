@@ -1,9 +1,12 @@
 use std::collections::HashSet;
+use std::path::Path;
 use std::sync::Arc;
+use std::sync::mpsc::channel;
 use std::sync::atomic::Ordering;
 
 use super::{Embeds, Entry, MEDIA, QUERIES, book, claim, dataview, links, media, refresh_after};
 use crate::ui::editor::resolve::{Book, Fetch, Grid, Media, Request, Resolver};
+use crate::video::Memory;
 
 const SUGGESTIONS: usize = 12;
 
@@ -93,5 +96,25 @@ impl Resolver for Embeds {
     fn request(&self, request: Request) {
         self.0.requests.lock().unwrap_or_else(|e| e.into_inner()).push(request);
         (self.0.wake)();
+    }
+
+    fn video_memory(&self, video: &Path) -> Option<Memory> {
+        let place = Arc::new((Arc::clone(&self.0.core), self.0.root.clone(), video.to_path_buf()));
+        let (tx, start) = channel();
+        let asked = Arc::clone(&place);
+        crate::disk::run(move || {
+            let (core, root, video) = &*asked;
+            let _ = tx.send(core.last_position(root, video).unwrap_or(0.0));
+        });
+        let keep = move |at: f64, settled: bool| {
+            let place = Arc::clone(&place);
+            crate::disk::run(move || {
+                let (core, root, video) = &*place;
+                if let Err(error) = core.remember_position(root, video, at, settled) {
+                    report!("место в видео {} не запомнено: {error}", video.display());
+                }
+            });
+        };
+        Some(Memory { start, keep: Box::new(keep) })
     }
 }
