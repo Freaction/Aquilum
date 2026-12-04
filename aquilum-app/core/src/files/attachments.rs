@@ -1,6 +1,7 @@
 use crate::search::paths::{is_hidden_name, is_visible_entry, slash_path};
 use notify::event::ModifyKind;
 use notify::{Event, EventKind};
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -106,7 +107,7 @@ pub fn resolve_attachments_impl(root: &Path, near: &Path, names: Vec<String>) ->
         .iter()
         .map(|name| {
             let candidates = found.get(&key(name))?;
-            candidates.iter().rev().max_by_key(|candidate| closeness(candidate, &near)).cloned()
+            candidates.iter().max_by_key(|candidate| (closeness(candidate, &near), Reverse(candidate.matches('/').count()), Reverse(candidate.as_str()))).cloned()
         })
         .collect()
 }
