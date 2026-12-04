@@ -84,7 +84,7 @@ pub fn paint(ctx: &mut PaintCtx<'_>, painter: &mut Painter<'_>, bounds: Rect, ro
     if row.folder {
         glyph(painter, if row.expanded { icons::CHEVRON_DOWN } else { icons::CHEVRON_RIGHT }, x, top, icon_color);
     }
-    if let Some(icon) = row.icon.and_then(icons::marks::find) {
+    if let Some(icon) = row.icon.and_then(icons::Icon::find) {
         glyph(painter, icon, x + slot(), top, tint.unwrap_or(icon_color));
     }
 

@@ -28,11 +28,11 @@ fn answer(stream: &TcpStream, state: &str) -> Result<Option<String>, RemoteError
     let query: HashMap<String, String> = Url::parse(&format!("http://{ADDRESS}{}", head.target))
         .map(|url| url.query_pairs().into_owned().collect())
         .unwrap_or_default();
-    let (message, outcome) = match (query.get("code"), query.get("error")) {
-        (Some(code), _) if query.get("state").map(String::as_str) == Some(state) => ("Вход выполнен, вкладку можно закрыть.", Ok(Some(code.clone()))),
-        (Some(_), _) => ("Вход не удался, вернитесь в Aquilum.", Err(RemoteError::Failed("ответ входа не совпал с запросом".into()))),
-        (None, Some(error)) => ("Вход не удался, вернитесь в Aquilum.", Err(RemoteError::Failed(format!("облако отказало во входе: {error}")))),
-        (None, None) => ("", Ok(None)),
+    let outcome = super::reply(&query, state);
+    let message = match &outcome {
+        Ok(Some(_)) => "Вход выполнен, вкладку можно закрыть.",
+        Ok(None) => "",
+        Err(_) => "Вход не удался, вернитесь в Aquilum.",
     };
     connection.send(&Response::text(200, message), false)?;
     connection.hang_up();

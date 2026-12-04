@@ -198,7 +198,7 @@ fn a_deleted_folder_comes_back_with_the_dictation_note() {
 }
 
 #[test]
-fn an_empty_quick_note_left_during_dictation_goes_to_trash_when_dictation_stops() {
+fn an_empty_quick_note_left_during_dictation_stays_when_dictation_stops() {
     let mut h = Harness::new();
     let a = h.vault.path().join("a.md");
     h.open(a.clone());
@@ -210,7 +210,10 @@ fn an_empty_quick_note_left_during_dictation_goes_to_trash_when_dictation_stops(
     }
     assert!(silent.exists(), "заметку с идущей диктовкой удалили");
     stop(&mut h);
-    assert!(h.wait_for(|_| !silent.exists()), "пустая быстрая заметка осталась после диктовки");
+    for _ in 0..10 {
+        h.step();
+    }
+    assert!(silent.exists(), "пустую быструю заметку удалили после диктовки");
 
     let spoken = h.quick_note(false).unwrap();
     start(&mut h, spoken.clone());

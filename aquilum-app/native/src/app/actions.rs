@@ -102,13 +102,17 @@ impl App {
         self.create_note_titled(root, None, "")
     }
 
+    fn made(&mut self, root: &mut RenderRoot, path: &Path) {
+        self.files_undo.record(vec![file_ops::Step::Made(path.to_path_buf())]);
+        self.tree.paths_changed(root, &[path.to_path_buf()]);
+    }
+
     pub(super) fn create_note_titled(&mut self, root: &mut RenderRoot, title: Option<&str>, content: &str) -> bool {
         let Some(workspace) = self.tree.root() else { return false };
         let folder = crate::vault_files::notes_dir(&self.workspace.core, workspace);
         match file_ops::create_note(&self.workspace.core, &folder, title, content) {
             Ok(path) => {
-                self.files_undo.record(vec![file_ops::Step::Made(path.clone())]);
-                self.tree.paths_changed(root, std::slice::from_ref(&path));
+                self.made(root, &path);
                 self.open(root, path)
             }
             Err(error) => {
@@ -125,8 +129,7 @@ impl App {
         };
         match file_ops::create_note(&self.workspace.core, &folder, None, "") {
             Ok(path) => {
-                self.files_undo.record(vec![file_ops::Step::Made(path.clone())]);
-                self.tree.paths_changed(root, std::slice::from_ref(&path));
+                self.made(root, &path);
                 self.tree.reveal(root, &path);
                 let opened = self.open(root, path.clone());
                 self.tree.start_rename(root, path);

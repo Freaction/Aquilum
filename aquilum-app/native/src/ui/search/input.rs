@@ -130,7 +130,7 @@ pub struct FindBox {
     pub placeholder: Handle<Placeholder>,
 }
 
-fn row(query: &str, hint: String, clear: Option<NewWidget<IconButton>>) -> FindBox {
+fn row(query: &str, hint: String, clear: Option<NewWidget<IconButton>>, (height, horizontal): (f64, f64)) -> FindBox {
     let (placeholder, field, placeholder_handle) = field(query, hint, size::SIZE_24);
     let has_clear = clear.is_some();
     let mut row = Flex::row()
@@ -144,18 +144,22 @@ fn row(query: &str, hint: String, clear: Option<NewWidget<IconButton>>) -> FindB
     let widget = NewWidget::new(row).with_props(
         PropertySet::new()
             .with(Gap::new(Length::px(size::SPACE_6)))
-            .with(Padding::from_vh(Length::px((size::SEARCH_BOX_HEIGHT - content) / 2.0), Length::px(size::SPACE_16))),
+            .with(Padding::from_vh(Length::px((height - content) / 2.0), Length::px(horizontal))),
     );
     FindBox { widget, field, placeholder: placeholder_handle }
 }
 
 pub fn find_box(hint: String) -> FindBox {
-    row("", hint, None)
+    row("", hint, None, (size::SEARCH_BOX_HEIGHT, size::SPACE_16))
+}
+
+pub fn menu_box(hint: String) -> FindBox {
+    row("", hint, None, (size::SIZE_20 + 2.0 * size::PADDING_2XS, size::PADDING_2XS + size::PADDING_XS))
 }
 
 pub fn search_box(query: &str) -> SearchBox {
     let clear = NewWidget::new(IconButton::new(icons::X, t("search.clear")));
     let clear_handle = Handle::of(&clear);
-    let FindBox { widget, field, placeholder } = row(query, t("search.title"), Some(clear));
+    let FindBox { widget, field, placeholder } = row(query, t("search.title"), Some(clear), (size::SEARCH_BOX_HEIGHT, size::SPACE_16));
     SearchBox { widget, field, placeholder, clear: clear_handle }
 }

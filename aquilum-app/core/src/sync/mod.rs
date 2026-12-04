@@ -34,7 +34,7 @@ pub use cloud::Cloud;
 pub use clouds::Clouds;
 pub use cycle::{run, Outcome, Vault, Watch, LARGE};
 pub use progress::{Count, Progress, Stage};
-pub use oauth::{Client, Login, Tokens};
+pub use oauth::{Client, Login, Phone, Tokens};
 pub use records::{Large, Memory, Records, Size};
 pub use remote::{Delta, Remote, RemoteError, RemoteFile, RemoteResult};
 pub use service::SyncService;

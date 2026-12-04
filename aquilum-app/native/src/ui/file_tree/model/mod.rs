@@ -48,7 +48,7 @@ impl Decor {
     pub fn names(self) -> Vec<&'static str> {
         match self {
             Decor::Color => crate::ui::palette::NAMES.to_vec(),
-            Decor::Icon => crate::ui::icons::marks::MARKS.iter().map(|(name, _)| *name).collect(),
+            Decor::Icon => crate::ui::icons::names(),
         }
     }
 

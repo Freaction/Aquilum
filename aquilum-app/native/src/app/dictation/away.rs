@@ -41,8 +41,8 @@ impl Away {
 
 impl App {
     /// Уходим с заметки: она сохраняется, а если в неё идёт диктовка — не закрывается, а уходит в фон.
-    pub(in crate::app) fn keep_dictating(&mut self, note: Option<Note>) -> bool {
-        let Some(mut note) = note else { return false };
+    pub(in crate::app) fn keep_dictating(&mut self, note: Option<Note>) {
+        let Some(mut note) = note else { return };
         let shown = self.note_ids.as_ref().is_some_and(|ids| Some(ids.body.id()) == self.spoken.attached);
         let dictated = self.spoken.phase != Phase::Off && (shown || self.spoken.target.as_deref().is_some_and(|target| note.is(target)));
         note.keep_file(dictated);
@@ -51,7 +51,6 @@ impl App {
             self.spoken.target = Some(note.path.clone());
             self.spoken.away = Some(Away { note, text: self.text.clone() });
         }
-        dictated
     }
 
     /// Заметку с диктовкой, её папку или всю базу переименовали или перенесли: запись идёт по новому пути.
@@ -137,9 +136,7 @@ impl App {
 
     pub(super) fn release_dictation(&mut self) {
         self.flush_away();
-        if let Some(away) = self.spoken.away.take() {
-            self.drop_quick(&away.note.path, crate::app::quick::blank(away.text.chars()));
-        }
+        self.spoken.away = None;
         (self.spoken.target, self.spoken.attached) = (None, None);
     }
 }

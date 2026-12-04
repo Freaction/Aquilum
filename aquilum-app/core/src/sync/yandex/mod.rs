@@ -1,6 +1,6 @@
 use super::dropbox::hash::hex;
 use super::http::{copy, json, Body, Dialect, Http, FIRST_PAUSE};
-use super::{Account, Client, Delta, Remote, RemoteError, RemoteFile, RemoteResult};
+use super::{Account, Client, Delta, Phone, Remote, RemoteError, RemoteFile, RemoteResult};
 use crate::search::note_date::parse_at;
 use crate::text::content::Content;
 use serde::de::DeserializeOwned;
@@ -16,7 +16,7 @@ use url::form_urlencoded;
 
 pub const CLIENT: Client = Client {
     authorize: "https://oauth.yandex.ru/authorize",
-    connect: "https://oauth.yandex.ru/authorize",
+    phone: Phone::Redirect("yx416287a44dc84924a5b319ef960a116e:///auth/finish?platform=android"),
     token: "https://oauth.yandex.ru/token",
     id: "416287a44dc84924a5b319ef960a116e",
     secret: "",

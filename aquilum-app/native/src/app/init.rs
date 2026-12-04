@@ -80,7 +80,7 @@ impl App {
             hold: None,
             dictation: crate::dictation::Dictation::new(&data_dir, Arc::clone(&workspace_wake)),
             spoken: Default::default(),
-            quick: quick::Quick::load(&data_dir),
+            quick: Default::default(),
             updater: crate::updater::Updater::new(data_dir, Arc::clone(&workspace_wake)),
             update: Default::default(),
             open_error: None,
@@ -89,7 +89,6 @@ impl App {
             pending_reveal: None,
         };
         crate::cover::set_waker(Arc::clone(&app.workspace.wake));
-        app.sweep_quick();
         app.start_index();
         if crate::system::DESKTOP {
             app.workspace.core.apply_mcp_settings();

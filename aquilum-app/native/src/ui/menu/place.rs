@@ -6,8 +6,17 @@ use crate::ui::tokens::size;
 
 impl Menu {
     pub fn set_max_height(this: &mut WidgetMut<'_, Self>, height: f64) {
-        if height < this.widget.max_height {
+        let height = height.min(this.widget.cap);
+        if height != this.widget.max_height {
             this.widget.max_height = height;
+            this.ctx.request_layout();
+        }
+    }
+
+    pub fn set_room(this: &mut WidgetMut<'_, Self>, room: Rect, trigger: Rect) {
+        this.widget.trigger = Some(trigger);
+        if this.widget.room != room {
+            this.widget.room = room;
             this.ctx.request_layout();
         }
     }

@@ -30,7 +30,7 @@ impl Attempt {
 
     pub fn check_on_start(data_dir: &Path, current_version: &str) -> Option<Attempt> {
         let attempt = Self::load(data_dir)?;
-        if attempt.version == current_version {
+        if !super::release::newer(&attempt.version, current_version) {
             Self::clear(data_dir);
             None
         } else if attempt.attempts >= MAX_ATTEMPTS {
@@ -89,6 +89,17 @@ mod tests {
 
         // 6. After successful update to 0.3.16 -> file cleared
         assert_eq!(Attempt::check_on_start(path, "0.3.16"), None);
+        assert!(Attempt::load(path).is_none());
+    }
+
+    #[test]
+    fn a_newer_version_installed_by_hand_forgets_the_failed_attempt() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        Attempt::record(path, "0.3.38", "https://example.com/setup.exe");
+        Attempt::record(path, "0.3.38", "https://example.com/setup.exe");
+
+        assert_eq!(Attempt::check_on_start(path, "0.3.39"), None);
         assert!(Attempt::load(path).is_none());
     }
 }

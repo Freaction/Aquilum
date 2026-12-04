@@ -78,7 +78,7 @@ impl FileCommand {
             Self::Delete => (t("common.delete"), icons::TRASH),
             Self::Close => (t("tabs.close"), icons::X),
             Self::Color => (t("palette.color"), icons::PALETTE),
-            Self::Symbol => (t("fileTree.icon"), icons::marks::MARKS[0].1),
+            Self::Symbol => (t("fileTree.icon"), icons::STAR),
             Self::Undo => (t("fileTree.undo"), icons::UNDO),
         }
     }
@@ -106,17 +106,16 @@ impl App {
         let theme = crate::ui::theme::current();
         let colors = std::iter::once(None).chain(palette::NAMES.iter().map(|name| palette::color(name, &theme)));
         let swatches: Vec<Swatch<'_>> = names.iter().zip(colors).map(|(label, color)| Swatch { label, color, icon: None }).collect();
-        let none = t("fileTree.noIcon");
-        let marks = std::iter::once((none.as_str(), icons::marks::BAN)).chain(icons::marks::MARKS);
-        let symbols: Vec<Swatch<'_>> = marks.map(|(label, icon)| Swatch { label, color: None, icon: Some(icon) }).collect();
+        let (none, hint) = (t("fileTree.noIcon"), t("fileTree.findIcon"));
+        let symbols = [Swatch { label: &none, color: None, icon: Some(icons::BAN) }];
         let subs: Vec<Submenu<'_>> = commands
             .iter()
             .enumerate()
             .filter_map(|(at, command)| {
                 let decor = command.decor()?;
                 let current = self.tree.decor(decor, &clicked).and_then(|name| decor.names().iter().position(|known| *known == name)).map_or(0, |at| at + 1);
-                let (items, columns) = if decor == Decor::Color { (&swatches, 1) } else { (&symbols, 6) };
-                Some(Submenu { at, items, checked: current, columns })
+                let (items, columns, search) = if decor == Decor::Color { (&swatches[..], 1, None) } else { (&symbols[..], 6, Some(hint.as_str())) };
+                Some(Submenu { at, items, checked: current, columns, search })
             })
             .collect();
         let menu = Menu::with_submenus(&label, &items, &subs);
@@ -214,6 +213,9 @@ impl App {
         match self.popup.take() {
             Some(Popup::FileMenu { layer, targets, clicked, tab, commands }) => {
                 let Some(choice) = action.downcast_ref::<MenuChoice>() else {
+                    if let Some(crate::ui::editor::TextAction::Changed(query)) = action.downcast_ref() {
+                        Menu::search(root, layer, query);
+                    }
                     self.popup = Some(Popup::FileMenu { layer, targets, clicked, tab, commands });
                     return Outcome::default();
                 };

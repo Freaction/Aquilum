@@ -642,6 +642,7 @@
     "folderActions": "Folder actions",
     "icon": "Icon",
     "noIcon": "No icon",
+    "findIcon": "Find icon",
     "openTab": "Open in new tab",
     "copyNoteLink": "Copy link to note",
     "copyFileLink": "Copy link to file",

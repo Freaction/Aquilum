@@ -74,7 +74,22 @@ fn visible(mut names: Vec<String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{visible, Cloud};
+    use crate::sync::Phone;
     use std::path::Path;
+    use url::Url;
+
+    #[test]
+    fn the_phone_returns_to_the_app_after_login_to_any_cloud() {
+        let manifest = include_str!("../../../android/app/src/main/AndroidManifest.xml");
+        for cloud in Cloud::ALL {
+            let client = cloud.client();
+            let scheme = match client.phone {
+                Phone::Connect(_) => format!("db-{}", client.id),
+                Phone::Redirect(redirect) => Url::parse(redirect).unwrap().scheme().to_owned(),
+            };
+            assert!(manifest.contains(&format!("android:scheme=\"{scheme}\"")), "{}: в манифесте нет схемы {scheme}", cloud.key());
+        }
+    }
 
     #[test]
     fn every_cloud_keeps_its_own_folder_and_dropbox_keeps_the_old_one() {

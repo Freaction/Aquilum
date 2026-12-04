@@ -6,7 +6,7 @@ use self::api::{copy, json, Api, Body, CONTENT};
 use self::hash::content_hash;
 use self::types::{Cursor, Entry, Metadata, Session};
 use super::scan::key;
-use super::{Account, Client, Delta, Remote, RemoteError, RemoteFile, RemoteResult};
+use super::{Account, Client, Delta, Phone, Remote, RemoteError, RemoteFile, RemoteResult};
 use crate::search::note_date::{parse_at, to_civil_at};
 use crate::text::content::Content;
 use serde_json::{json, Value};
@@ -16,7 +16,7 @@ use ureq::Agent;
 
 pub const CLIENT: Client = Client {
     authorize: "https://www.dropbox.com/oauth2/authorize",
-    connect: "https://www.dropbox.com/1/connect",
+    phone: Phone::Connect("https://www.dropbox.com/1/connect"),
     token: "https://api.dropboxapi.com/oauth2/token",
     id: "ytvmy13es5psczr",
     secret: "",

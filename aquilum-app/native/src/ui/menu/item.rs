@@ -19,7 +19,6 @@ pub(super) enum Kind {
     Watched,
     Parent,
     Sub,
-    Cell,
 }
 
 pub(super) struct MenuItem {
@@ -34,22 +33,22 @@ pub(super) struct MenuItem {
     swatch: Option<Option<Color>>,
     line: text::Line,
     press: Press,
+    touch: bool,
 }
 
 impl MenuItem {
     pub(super) fn new(index: usize, label: &str, icon: Option<icons::Icon>, disabled: bool, checked: bool, checkable: bool, kind: Kind) -> Self {
-        MenuItem { index, parent: 0, label: label.to_owned(), icon, disabled, checked, checkable, kind, swatch: None, line: text::Line::default(), press: Press::default() }
+        MenuItem { index, parent: 0, label: label.to_owned(), icon, disabled, checked, checkable, kind, swatch: None, line: text::Line::default(), press: Press::default(), touch: false }
     }
 
     pub(super) fn swatch(parent: usize, index: usize, swatch: &super::Swatch<'_>, checked: bool) -> Self {
-        let (kind, color) = if swatch.icon.is_some() { (Kind::Cell, None) } else { (Kind::Sub, Some(swatch.color)) };
-        MenuItem { parent, swatch: color, ..Self::new(index, swatch.label, swatch.icon, false, checked, kind == Kind::Sub, kind) }
+        MenuItem { parent, swatch: Some(swatch.color), ..Self::new(index, swatch.label, None, false, checked, true, Kind::Sub) }
     }
 
     fn choice(&self) -> Option<MenuChoice> {
         match self.kind {
-            Kind::Parent => None,
-            Kind::Sub | Kind::Cell => Some(MenuChoice::Sub(self.parent, self.index)),
+            Kind::Parent => Some(MenuChoice::Hover(self.index)),
+            Kind::Sub => Some(MenuChoice::Sub(self.parent, self.index)),
             Kind::Plain | Kind::Watched => Some(MenuChoice::Item(self.index)),
         }
     }
@@ -67,6 +66,9 @@ impl Widget for MenuItem {
     type Action = MenuChoice;
 
     fn on_pointer_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &PointerEvent) {
+        if let PointerEvent::Move(update) = event {
+            self.touch = !crate::ui::keymap::pointer::hovers(update.pointer.pointer_type);
+        }
         if self.press.pointer(ctx, event) && !self.disabled
             && let Some(choice) = self.choice()
         {
@@ -86,7 +88,7 @@ impl Widget for MenuItem {
         match event {
             Update::HoveredChanged(hovered) => {
                 ctx.request_paint_only();
-                if *hovered && matches!(self.kind, Kind::Watched | Kind::Parent) {
+                if *hovered && !self.touch && matches!(self.kind, Kind::Watched | Kind::Parent) {
                     ctx.submit_action::<MenuChoice>(MenuChoice::Hover(self.index));
                 }
             }
@@ -101,9 +103,6 @@ impl Widget for MenuItem {
     fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}
 
     fn measure(&mut self, ctx: &mut MeasureCtx<'_>, _props: &PropertiesRef<'_>, axis: Axis, len_req: LenReq, _cross: Option<Length>) -> Length {
-        if self.kind == Kind::Cell {
-            return Length::px(Self::height());
-        }
         fixed_height(axis, len_req, Self::height(), || {
             let (fcx, lcx) = ctx.text_contexts();
             let width = self.line.width(fcx, lcx, &self.label, text::Style::ui(size::SIZE_20));
@@ -119,13 +118,8 @@ impl Widget for MenuItem {
         let t = theme::current();
         let bounds = ctx.content_box();
         let hovered = ctx.is_hovered() && !self.disabled;
-        if hovered || self.checked && self.kind == Kind::Cell {
+        if hovered {
             painter.fill(RoundedRect::from_rect(bounds, size::RADIUS_LG), if hovered { t.bg_accent } else { t.bg_accent.multiply_alpha(0.15) }).draw();
-        }
-        if let (Kind::Cell, Some(icon)) = (self.kind, self.icon) {
-            let at = bounds.center() - (size::SIZE_20 / 2.0, size::SIZE_20 / 2.0);
-            icon.draw(painter, at, size::SIZE_20, 1.4, if hovered { t.icon_on_accent } else { t.icon_muted });
-            return;
         }
         let lead = if self.leads() { size::SIZE_20 + size::GAP_MD } else { 0.0 };
         if let Some(color) = self.swatch {

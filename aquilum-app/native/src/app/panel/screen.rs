@@ -63,6 +63,7 @@ impl App {
         if let Some((hero, _)) = self.note_ids.as_ref().map(|ids| &ids.hero) {
             hero.edit(root, |mut hero| crate::ui::book::Hero::set_viewport(&mut hero, height));
         }
+        self.replace_menu(root);
         if insets.y1 > before.insets.y1 {
             self.keep_caret(root);
         }

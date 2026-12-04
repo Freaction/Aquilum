@@ -4,7 +4,7 @@ mod editor;
 mod files;
 mod links;
 pub mod logos;
-pub mod marks;
+mod lucide;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -27,23 +27,58 @@ pub enum Shape {
 }
 
 #[derive(Clone, Copy)]
+enum Source {
+    Shapes(&'static [Shape]),
+    Named(&'static str),
+    Drawing(u16),
+}
+
+#[derive(Clone, Copy)]
 pub struct Icon {
-    shapes: &'static [Shape],
+    source: Source,
     grid: f64,
     turn: f64,
 }
 
+#[derive(Default)]
+struct Outline {
+    stroke: BezPath,
+    fill: BezPath,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Key {
+    Shapes(usize, usize),
+    Drawing(u16),
+}
+
 thread_local! {
-    static OUTLINES: RefCell<HashMap<(usize, usize), Rc<BezPath>>> = RefCell::new(HashMap::new());
+    static OUTLINES: RefCell<HashMap<Key, Rc<Outline>>> = RefCell::new(HashMap::new());
+}
+
+pub fn names() -> Vec<&'static str> {
+    lucide::names().collect()
+}
+
+pub fn search(query: &str) -> Vec<usize> {
+    lucide::search(query).into_iter().map(usize::from).collect()
 }
 
 impl Icon {
-    pub const fn lucide(shapes: &'static [Shape]) -> Self {
-        Icon { shapes, grid: 24.0, turn: 0.0 }
+    pub const fn named(name: &'static str) -> Self {
+        Icon { source: Source::Named(name), grid: 24.0, turn: 0.0 }
+    }
+
+    pub fn find(name: &str) -> Option<Self> {
+        lucide::find(name).map(|drawing| Self::nth(drawing.into()))
+    }
+
+    pub fn nth(index: usize) -> Self {
+        Icon { source: Source::Drawing(index as u16), grid: 24.0, turn: 0.0 }
     }
 
     pub const fn on_grid(shapes: &'static [Shape], grid: f64) -> Self {
-        Icon { shapes, grid, turn: 0.0 }
+        Icon { source: Source::Shapes(shapes), grid, turn: 0.0 }
     }
 
     pub fn turned(self, turn: f64) -> Self {
@@ -63,25 +98,39 @@ impl Icon {
         let transform = Affine::translate(origin.to_vec2()) * Affine::scale(scale) * Affine::rotate_about(self.turn, center);
         let stroke = Stroke::new(stroke_width * scale).with_caps(Cap::Round).with_join(Join::Round);
         let outline = self.outline();
-        painter.stroke(&(transform * outline.as_ref()), &stroke, color).draw();
+        painter.stroke(&(transform * &outline.stroke), &stroke, color).draw();
+        if !outline.fill.is_empty() {
+            painter.fill(transform * &outline.fill, color).draw();
+        }
     }
 
-    fn outline(&self) -> Rc<BezPath> {
-        OUTLINES.with_borrow_mut(|outlines| Rc::clone(outlines.entry((self.shapes.as_ptr() as usize, self.shapes.len())).or_insert_with(|| {
-            let mut outline = BezPath::new();
-            for shape in self.shapes {
-                let path = match *shape {
-                    Shape::Path(d) => match BezPath::from_svg(d) {
-                        Ok(path) => path,
-                        Err(_) => continue,
-                    },
-                    Shape::Rect { x, y, w, h, rx } => RoundedRect::new(x, y, x + w, y + h, rx).to_path(0.1),
-                    Shape::Circle { cx, cy, r } => Circle::new((cx, cy), r).to_path(0.1),
+    fn outline(&self) -> Rc<Outline> {
+        let (key, own) = match self.source {
+            Source::Shapes(shapes) => (Key::Shapes(shapes.as_ptr() as usize, shapes.len()), shapes),
+            Source::Named(name) => (Key::Drawing(lucide::find(name).unwrap_or(u16::MAX)), &[][..]),
+            Source::Drawing(drawing) => (Key::Drawing(drawing), &[][..]),
+        };
+        OUTLINES.with_borrow_mut(|outlines| {
+            Rc::clone(outlines.entry(key).or_insert_with(|| {
+                let mut outline = Outline::default();
+                let mut add = |filled: bool, shape: &Shape| {
+                    let path = match *shape {
+                        Shape::Path(d) => BezPath::from_svg(d).unwrap_or_default(),
+                        Shape::Rect { x, y, w, h, rx } => RoundedRect::new(x, y, x + w, y + h, rx).to_path(0.1),
+                        Shape::Circle { cx, cy, r } => Circle::new((cx, cy), r).to_path(0.1),
+                    };
+                    if filled {
+                        outline.fill.extend(path.iter());
+                    }
+                    outline.stroke.extend(path);
                 };
-                outline.extend(path);
-            }
-            Rc::new(outline)
-        })))
+                own.iter().for_each(|shape| add(false, shape));
+                if let Key::Drawing(drawing) = key {
+                    lucide::shapes(drawing).for_each(|(filled, shape)| add(filled, &shape));
+                }
+                Rc::new(outline)
+            }))
+        })
     }
 }
 
@@ -93,9 +142,29 @@ mod tests {
     fn icon_geometry_is_shared_across_repaints_and_turns_cover_audit() {
         for icon in [CHEVRON_DOWN, MORE_HORIZONTAL, FILE, UPLOAD] {
             let first = icon.outline();
-            assert!(!first.elements().is_empty());
+            assert!(!first.stroke.elements().is_empty());
             assert!(Rc::ptr_eq(&first, &icon.outline()));
             assert!(Rc::ptr_eq(&first, &icon.turned(0.75).outline()));
         }
+    }
+
+    #[test]
+    fn every_named_icon_is_in_the_lucide_table_and_found_by_keywords() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ui/icons");
+        let sources: String = std::fs::read_dir(folder).unwrap().map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap()).collect();
+        let named = sources.split("named(\"").skip(1).filter_map(|rest| rest.split_once('"').map(|(name, _)| name));
+        let missing: Vec<&str> = named.filter(|name| Icon::find(name).is_none()).collect();
+        assert!(missing.is_empty(), "нет в Lucide: {missing:?}");
+        assert!(Icon::find("LiStar").is_none() && Icon::find("history").is_some(), "старые имена Lucide находятся, чужие нет");
+        let house = names().iter().position(|name| *name == "house");
+        assert_eq!(search("дом").first().copied(), house, "по русскому слову первым находится дом");
+        assert_eq!(search("home").first().copied(), house, "по второму имени первым находится дом");
+        assert_eq!(search("").len(), names().len(), "без запроса видны все иконки");
+    }
+
+    #[test]
+    fn small_dots_are_filled_like_in_lucide() {
+        assert!(!PALETTE.outline().fill.is_empty(), "точки палитры должны быть залиты, а не только обведены");
+        assert!(SEARCH.outline().fill.is_empty());
     }
 }

@@ -1,9 +1,10 @@
 use masonry::accesskit::{Node, Role};
-use masonry::core::{AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NewWidget, PaintCtx, PropertiesRef, RegisterCtx, Widget, WidgetPod};
+use masonry::core::{AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NewWidget, PaintCtx, PropertiesRef, PropertySet, RegisterCtx, Widget, WidgetPod};
 use masonry::imaging::Painter;
 use masonry::kurbo::{Axis, Point, Rect, Size};
 use masonry::layout::{LayoutSize, LenReq, Length};
 use masonry::peniko::Color;
+use masonry::properties::Padding;
 
 use crate::ui::theme;
 use crate::ui::tokens::size;
@@ -34,6 +35,10 @@ impl Rule {
 
     pub fn divider() -> NewWidget<Self> {
         Self::new(Axis::Horizontal, || theme::current().border_default)
+    }
+
+    pub fn separator() -> NewWidget<Self> {
+        Self::new(Axis::Horizontal, || theme::current().menu_divider).with_props(PropertySet::new().with(Padding::vertical(Length::px(size::SPACE_4))))
     }
 }
 

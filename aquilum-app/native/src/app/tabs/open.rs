@@ -103,10 +103,7 @@ impl App {
         self.view = None;
         self.restore = None;
         let note = self.note.take();
-        let left = note.as_ref().map(|note| note.path.clone());
-        if !self.keep_dictating(note) && let Some(left) = left {
-            self.drop_quick(&left, super::super::quick::blank(self.text.chars()));
-        }
+        self.keep_dictating(note);
     }
 
     pub(in crate::app) fn show_page(&self, root: &mut RenderRoot, index: usize) {

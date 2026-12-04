@@ -71,14 +71,25 @@ impl App {
     }
 
     pub(in crate::app) fn place_layer(&self, root: &mut RenderRoot, layer: WidgetId, trigger: Rect) {
-        if let Some(size) = root.get_widget(layer).map(|w| w.ctx().bounding_box().size()) {
-            let (at, height) = beside(trigger, size, self.room(), Axis::Vertical, false);
+        let wanted = root.get_widget(layer).map(|w| w.downcast::<Menu>().map_or_else(|| w.ctx().bounding_box().size(), |menu| menu.inner().wanted()));
+        if let Some(size) = wanted {
+            let room = self.room();
+            let (at, height) = beside(trigger, size, room, Axis::Vertical, false);
             root.edit_widget(layer, |mut w| {
                 if let Some(mut menu) = w.try_downcast::<Menu>() {
                     Menu::set_max_height(&mut menu, height);
+                    Menu::set_room(&mut menu, room - at.to_vec2(), trigger);
                 }
             });
             root.reposition_layer(layer, at);
+        }
+    }
+
+    pub(in crate::app) fn replace_menu(&self, root: &mut RenderRoot) {
+        let (Some(Popup::FileMenu { layer, .. }) | Some(Popup::Menu { layer, .. })) = &self.popup else { return };
+        let trigger = root.get_widget(*layer).and_then(|w| w.downcast::<Menu>()?.inner().trigger());
+        if let Some(trigger) = trigger {
+            self.place_layer(root, *layer, trigger);
         }
     }
 }

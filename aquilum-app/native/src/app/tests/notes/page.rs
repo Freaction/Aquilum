@@ -259,7 +259,7 @@ fn a_share_from_another_app_becomes_a_new_note_with_its_text_and_files() {
 }
 
 #[test]
-fn a_quick_note_opens_for_typing_and_goes_to_trash_if_left_empty() {
+fn a_quick_note_opens_for_typing_and_is_never_removed_by_the_app() {
     let mut h = Harness::new();
     let a = h.vault.path().join("a.md");
     h.open(a.clone());
@@ -268,7 +268,10 @@ fn a_quick_note_opens_for_typing_and_goes_to_trash_if_left_empty() {
     assert_eq!(h.root.focused_widget(), h.app.editor_id(), "курсор не в тексте новой заметки");
     assert!(h.app.take_keyboard(), "клавиатура не вызвана");
     let written = h.quick_note(false).unwrap();
-    assert!(h.wait_for(|_| !empty.exists()), "пустая быстрая заметка осталась после ухода с неё");
+    for _ in 0..10 {
+        h.step();
+    }
+    assert!(empty.exists(), "приложение удалило пустую быструю заметку");
     h.focus_editor();
     h.type_text("мысль");
     h.open(a);
@@ -278,36 +281,3 @@ fn a_quick_note_opens_for_typing_and_goes_to_trash_if_left_empty() {
     assert_eq!(std::fs::read_to_string(&written).unwrap(), "мысль", "написанное в быструю заметку потерялось");
 }
 
-#[test]
-fn two_quick_taps_in_a_row_leave_one_note() {
-    let mut h = Harness::new();
-    h.open(h.vault.path().join("a.md"));
-    h.app.quick_note(&mut h.root, false);
-    let first = h.app.tabs.active().path.clone().unwrap();
-    let second = h.quick_note(false).unwrap();
-    assert_ne!(first, second);
-    assert!(h.wait_for(|_| !first.exists()), "заметка от первого нажатия осталась пустой в базе");
-    assert!(second.exists());
-}
-
-#[test]
-fn an_empty_quick_note_does_not_survive_a_restart() {
-    let mut h = Harness::new();
-    h.open(h.vault.path().join("a.md"));
-    let written = h.quick_note(false).unwrap();
-    h.focus_editor();
-    h.type_text("мысль");
-    let empty = h.quick_note(false).unwrap();
-    let mut h = h.restarted(1.0);
-    assert!(h.wait_for(|_| !empty.exists()), "пустая быстрая заметка пережила перезапуск");
-    assert_eq!(h.app.tabs.active().path.as_deref(), Some(written.as_path()), "вкладка не вернулась к заметке, открытой до быстрой");
-    assert!(h.app.open_error.is_none(), "после перезапуска открыта ошибка чтения");
-    assert_eq!(std::fs::read_to_string(&written).unwrap(), "мысль", "заметка с текстом пострадала");
-
-    let a = h.vault.path().join("a.md");
-    h.open(a.clone());
-    h.app.quick_note(&mut h.root, false);
-    h.quick_note(false);
-    let h = h.restarted(1.0);
-    assert_eq!(h.app.tabs.active().path.as_deref(), Some(a.as_path()), "после двух нажатий подряд вкладка не вернулась к исходной заметке");
-}

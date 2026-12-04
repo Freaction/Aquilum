@@ -44,6 +44,17 @@ pub struct Line {
 }
 
 impl Line {
+    pub fn refresh(&mut self, ctx: &mut masonry::core::UpdateCtx<'_>, event: &masonry::core::Update) {
+        match event {
+            masonry::core::Update::HoveredChanged(_) => ctx.request_paint_only(),
+            masonry::core::Update::FontsChanged => {
+                self.clear();
+                ctx.request_layout();
+            }
+            _ => {}
+        }
+    }
+
     pub fn clear(&mut self) {
         *self = Line::default();
     }

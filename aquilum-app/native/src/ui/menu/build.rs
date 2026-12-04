@@ -1,7 +1,5 @@
-use masonry::core::{NewWidget, PropertySet, WidgetId};
-use masonry::kurbo::{Axis, Rect, Size};
-use masonry::layout::Length;
-use masonry::properties::Padding;
+use masonry::core::{NewWidget, WidgetId};
+use masonry::kurbo::{Rect, Size};
 use masonry::properties::types::CrossAxisAlignment;
 use masonry::widgets::Flex;
 
@@ -9,7 +7,6 @@ use super::item::{Kind, MenuItem};
 use super::sub::{Sub, Submenu, panel};
 use super::{Entry, Menu};
 use crate::ui::scroll::ScrollArea;
-use crate::ui::theme;
 use crate::ui::tokens::size;
 use crate::ui::widgets::Rule;
 
@@ -31,6 +28,7 @@ impl Menu {
     pub fn list(label: &str, items: &[&str], checked: usize, trigger: Rect) -> NewWidget<Self> {
         let mut menu = Self::build(label, &plain_entries(items), Some(checked), Some(trigger.width()), &[]);
         menu.widget.max_height = size::MENU_LIST_MAX_HEIGHT;
+        menu.widget.cap = size::MENU_LIST_MAX_HEIGHT;
         menu.widget.exclude = Some(trigger);
         menu
     }
@@ -52,8 +50,7 @@ impl Menu {
         let mut column = Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch);
         for (index, item) in items.iter().enumerate() {
             if item.divided && index > 0 {
-                let rule = Rule::new(Axis::Horizontal, || theme::current().menu_divider);
-                column = column.with_fixed(rule.with_props(PropertySet::new().with(Padding::vertical(Length::px(size::SPACE_4)))));
+                column = column.with_fixed(Rule::separator());
             }
             let kind = if subs.iter().any(|sub| sub.at == index) {
                 Kind::Parent
@@ -72,6 +69,10 @@ impl Menu {
             max_width: f64::INFINITY,
             max_height: f64::INFINITY,
             exclude: None,
+            room: Rect::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::INFINITY),
+            trigger: None,
+            natural: 0.0,
+            cap: f64::INFINITY,
             subs: subs
                 .iter()
                 .map(|sub| {

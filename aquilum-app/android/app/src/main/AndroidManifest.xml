@@ -49,6 +49,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="db-ytvmy13es5psczr" />
+                <data android:scheme="yx416287a44dc84924a5b319ef960a116e" />
             </intent-filter>
 
             <meta-data

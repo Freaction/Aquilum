@@ -4,6 +4,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::io::{self, ErrorKind};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,9 +19,15 @@ mod loopback;
 const ADDRESS: &str = "127.0.0.1:47219";
 
 #[derive(Clone, Copy)]
+pub enum Phone {
+    Connect(&'static str),
+    Redirect(&'static str),
+}
+
+#[derive(Clone, Copy)]
 pub struct Client {
     pub authorize: &'static str,
-    pub connect: &'static str,
+    pub phone: Phone,
     pub token: &'static str,
     pub id: &'static str,
     pub secret: &'static str,
@@ -50,6 +57,7 @@ pub struct Login {
     pub url: String,
     client: Client,
     answer: Answer,
+    redirect: Option<String>,
     verifier: String,
     state: String,
 }
@@ -57,24 +65,26 @@ pub struct Login {
 impl Client {
     pub fn login(&self, links: Option<Receiver<String>>) -> io::Result<Login> {
         let (verifier, state) = (random()?, random()?);
-        let (url, answer) = match links {
-            None => {
+        let (url, answer, redirect) = match (links, self.phone) {
+            (None, _) => {
                 let listener = TcpListener::bind(ADDRESS)?;
                 listener.set_nonblocking(true)?;
-                (self.loopback_url(&verifier, &state)?, Answer::Loopback(listener))
+                let redirect = format!("http://{ADDRESS}/");
+                (self.authorize_url(&redirect, &verifier, &state)?, Answer::Loopback(listener), Some(redirect))
             }
-            Some(links) => (self.link_url(&verifier, &state)?, Answer::Link(links)),
+            (Some(links), Phone::Connect(connect)) => (self.connect_url(connect, &verifier, &state)?, Answer::Link(links), None),
+            (Some(links), Phone::Redirect(redirect)) => (self.authorize_url(redirect, &verifier, &state)?, Answer::Link(links), Some(redirect.to_owned())),
         };
-        Ok(Login { url, client: *self, answer, verifier, state })
+        Ok(Login { url, client: *self, answer, redirect, verifier, state })
     }
 
-    fn loopback_url(&self, verifier: &str, state: &str) -> io::Result<String> {
+    fn authorize_url(&self, redirect: &str, verifier: &str, state: &str) -> io::Result<String> {
         let mut url = parse(self.authorize)?;
         url.query_pairs_mut()
             .extend_pairs([
                 ("response_type", "code"),
                 ("client_id", self.id),
-                ("redirect_uri", &redirect()),
+                ("redirect_uri", redirect),
                 ("code_challenge", &challenge(verifier)),
                 ("code_challenge_method", "S256"),
                 ("state", state),
@@ -83,13 +93,13 @@ impl Client {
         Ok(url.into())
     }
 
-    fn link_url(&self, verifier: &str, state: &str) -> io::Result<String> {
+    fn connect_url(&self, connect: &str, verifier: &str, state: &str) -> io::Result<String> {
         let extra = form_urlencoded::Serializer::new(String::new())
             .extend_pairs([("code_challenge", challenge(verifier).as_str()), ("code_challenge_method", "S256")])
             .extend_pairs(self.params)
             .append_pair("response_type", "code")
             .finish();
-        let mut url = parse(self.connect)?;
+        let mut url = parse(connect)?;
         url.query_pairs_mut().extend_pairs([("k", self.id), ("n", "0"), ("state", state), ("extra_query_params", &extra)]);
         Ok(url.into())
     }
@@ -121,10 +131,9 @@ impl Client {
 impl Login {
     pub fn finish(self, agent: &Agent, cancel: &AtomicBool) -> Result<Tokens, RemoteError> {
         let code = self.code(cancel)?;
-        let redirect = redirect();
         let mut form = vec![("grant_type", "authorization_code"), ("code", code.as_str()), ("code_verifier", self.verifier.as_str())];
-        if let Answer::Loopback(_) = self.answer {
-            form.push(("redirect_uri", &redirect));
+        if let Some(redirect) = &self.redirect {
+            form.push(("redirect_uri", redirect));
         }
         self.client.grant(agent, &form, "")
     }
@@ -147,8 +156,13 @@ fn parse(url: &str) -> io::Result<Url> {
     Url::parse(url).map_err(|error| io::Error::new(ErrorKind::InvalidInput, error))
 }
 
-fn redirect() -> String {
-    format!("http://{ADDRESS}/")
+fn reply(query: &HashMap<String, String>, state: &str) -> Result<Option<String>, RemoteError> {
+    match (query.get("code"), query.get("error")) {
+        (Some(code), _) if query.get("state").map(String::as_str) == Some(state) => Ok(Some(code.clone())),
+        (Some(_), _) => Err(RemoteError::Failed("ответ входа не совпал с запросом".into())),
+        (None, Some(error)) => Err(RemoteError::Failed(format!("облако отказало во входе: {error}"))),
+        (None, None) => Ok(None),
+    }
 }
 
 fn random() -> io::Result<String> {

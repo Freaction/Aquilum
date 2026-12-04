@@ -1,4 +1,4 @@
-use super::{challenge, Client, Tokens, ADDRESS};
+use super::{challenge, Client, Phone, Tokens, ADDRESS};
 use crate::sync::remote::RemoteError;
 use crate::http::{Connection, Response};
 use crate::sync::Account;
@@ -29,7 +29,13 @@ fn token_server(reply: &'static str) -> (&'static str, JoinHandle<String>) {
 }
 
 fn client(token: &'static str) -> Client {
-    Client { authorize: "https://cloud.example/authorize", connect: "https://cloud.example/1/connect", token, id: "aquilum", secret: "", params: &[("scope", "files")] }
+    Client { authorize: "https://cloud.example/authorize", phone: Phone::Connect("https://cloud.example/1/connect"), token, id: "aquilum", secret: "", params: &[("scope", "files")] }
+}
+
+const SCHEME: &str = "cloud-aquilum:///auth/finish?platform=android";
+
+fn redirecting(token: &'static str) -> Client {
+    Client { phone: Phone::Redirect(SCHEME), ..client(token) }
 }
 
 #[test]
@@ -86,8 +92,12 @@ fn an_expired_token_is_renewed_and_saved() {
 }
 
 fn link_login(token: &'static str, link: impl FnOnce(&str) -> String) -> super::Login {
+    login_through(client(token), link)
+}
+
+fn login_through(client: Client, link: impl FnOnce(&str) -> String) -> super::Login {
     let (links, receiver) = channel();
-    let login = client(token).login(Some(receiver)).unwrap();
+    let login = client.login(Some(receiver)).unwrap();
     let state = Url::parse(&login.url).unwrap().query_pairs().find(|(key, _)| key == "state").unwrap().1.into_owned();
     links.send(link(&state)).unwrap();
     login
@@ -120,4 +130,29 @@ fn a_foreign_or_refused_link_fails_the_login() {
     };
     assert_eq!(failure("db-aquilum://1/connect?oauth_token=oauth2code%3A&oauth_token_secret=abc&state=чужое"), "ответ входа не совпал с запросом");
     assert_eq!(failure("db-aquilum://1/connect?not_approved=true"), "вход отклонён в облаке");
+}
+
+#[test]
+fn a_cloud_that_redirects_to_the_app_scheme_gets_a_standard_login_on_the_phone() {
+    let (token, server) = token_server(r#"{"access_token":"доступ","refresh_token":"обновление","expires_in":60}"#);
+    let login = login_through(redirecting(token), |state| format!("{SCHEME}&code=abc&state={state}"));
+    let url = Url::parse(&login.url).unwrap();
+    assert_eq!(url.path(), "/authorize");
+    let query: HashMap<String, String> = url.query_pairs().into_owned().collect();
+    assert_eq!((query["client_id"].as_str(), query["redirect_uri"].as_str(), query["response_type"].as_str(), query["code_challenge_method"].as_str()), ("aquilum", SCHEME, "code", "S256"));
+
+    let tokens = login.finish(&web_agent("test"), &AtomicBool::new(false)).unwrap();
+
+    assert_eq!((tokens.access.as_str(), tokens.refresh.as_str()), ("доступ", "обновление"));
+    let form = server.join().unwrap();
+    assert!(form.contains("code=abc") && form.contains("code_verifier=") && form.contains("redirect_uri=cloud-aquilum"), "{form}");
+}
+
+#[test]
+fn a_refusal_through_the_app_scheme_fails_the_login() {
+    let login = login_through(redirecting("http://127.0.0.1:9/token"), |state| format!("{SCHEME}&error=access_denied&state={state}"));
+    match login.finish(&web_agent("test"), &AtomicBool::new(false)) {
+        Err(RemoteError::Failed(message)) => assert_eq!(message, "облако отказало во входе: access_denied"),
+        other => panic!("{:?}", other.map(|tokens| tokens.access)),
+    }
 }

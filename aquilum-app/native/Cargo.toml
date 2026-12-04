@@ -1,6 +1,6 @@
 [package]
 name = "aquilum-native"
-version = "0.3.39"
+version = "0.3.40"
 description = "Aquilum native UI (Masonry on winit + vello_cpu), no WebView"
 authors = ["Dmitriy Chaplinskiy"]
 license = "AGPL-3.0-only"
@@ -22,6 +22,7 @@ installerIcon = "icons/icon.ico"
 minimumSystemVersion = "12.0"
 signingIdentity = "-"
 infoPlistPath = "packaging/Info.plist"
+entitlements = "packaging/entitlements.plist"
 
 [package.metadata.packager.appimage]
 linuxdeployPlugins = { gstreamer = "https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gstreamer/432af639725bc8b99df12351e86bb2e8a6b3585f/linuxdeploy-plugin-gstreamer.sh" }
