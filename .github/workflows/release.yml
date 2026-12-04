@@ -202,6 +202,7 @@ jobs:
           hdiutil detach /tmp/aquilum-dmg
           app=~/Applications/Aquilum.app
           codesign --verify --deep --strict "$app"
+          codesign -d --entitlements :- "$app" 2>/dev/null | grep -q disable-library-validation
           file "$app/Contents/MacOS/aquilum-app"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist"
           cat > check.swift <<'EOF'
