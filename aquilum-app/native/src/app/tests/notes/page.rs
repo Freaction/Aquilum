@@ -280,4 +280,3 @@ fn a_quick_note_opens_for_typing_and_is_never_removed_by_the_app() {
     }
     assert_eq!(std::fs::read_to_string(&written).unwrap(), "мысль", "написанное в быструю заметку потерялось");
 }
-
