@@ -6,7 +6,7 @@ use crate::settings::models::SyncSettings;
 use std::fs::{self, Metadata};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use walkdir::{DirEntry, WalkDir};
 
 #[derive(Clone)]
@@ -17,6 +17,14 @@ pub struct LocalFile {
 }
 
 pub const UNKNOWN: LocalFile = LocalFile { path: String::new(), size: 0, modified: 0 };
+
+const CLOCK_STEP: u64 = 2_000;
+
+impl LocalFile {
+    pub fn settled(&self) -> bool {
+        millis(SystemTime::now()) > self.modified + CLOCK_STEP
+    }
+}
 
 pub(crate) fn key(path: &str) -> String {
     path.to_lowercase()

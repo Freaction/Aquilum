@@ -114,6 +114,21 @@ fn edits_on_both_sides_merge_line_by_line() {
 }
 
 #[test]
+fn an_edit_of_the_same_size_at_the_same_moment_is_uploaded() {
+    let remote = FakeRemote::default();
+    let laptop = Device::new();
+    laptop.write("Список.md", "один");
+    laptop.sync(&remote);
+    let saved = laptop.modified("Список.md");
+
+    laptop.write("Список.md", "ОДИН");
+    laptop.set_modified("Список.md", saved);
+    laptop.sync(&remote);
+
+    assert_eq!(remote.text("Список.md").as_deref(), Some("ОДИН"));
+}
+
+#[test]
 fn without_a_common_version_both_texts_survive() {
     let remote = FakeRemote::default();
     let (laptop, phone) = (Device::new(), Device::new());

@@ -72,6 +72,7 @@ pub fn present<T>(value: Option<T>) -> Result<T, SyncError> {
 
 pub fn remember(vault: &Vault<'_>, path: &str, hash: String, local: &LocalFile, mut remote: RemoteFile) -> Result<(), SyncError> {
     remote.path = path.to_owned();
+    let local = if local.settled() { local } else { &UNKNOWN };
     Ok(vault.records.put(&Record { hash, size: local.size, modified: local.modified, remote })?)
 }
 
