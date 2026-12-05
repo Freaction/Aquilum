@@ -475,7 +475,7 @@
       "disconnect": "Disconnect",
       "off": "Not connected",
       "login": "Waiting for sign-in in the browser",
-      "running": "Syncing…",
+      "checking": "Checking for changes…",
       "main": "Main",
       "copyAlone": "Changes from other devices do not arrive: connect the main cloud",
       "copy": "Copy",
@@ -488,14 +488,6 @@
       "offlineRetry": "No connection · retrying in {{time}}",
       "unsynced": "Not synced: {{files}} · {{error}}",
       "enabled": "Sync",
-      "next": "Next sync in {{time}}",
-      "every": {
-        "0": "Never",
-        "30": "Every 30 seconds",
-        "60": "Every minute",
-        "300": "Every 5 minutes",
-        "600": "Every 10 minutes"
-      },
       "trash": "Include trash",
       "history": "Include history",
       "progress": "{{stage}} {{done}} of {{total}}",

@@ -9,6 +9,7 @@ mod finals;
 mod mix;
 mod session;
 mod store;
+mod track;
 mod unpack;
 
 pub use catalog::Tier;

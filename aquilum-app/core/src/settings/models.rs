@@ -279,11 +279,10 @@ pub struct SyncSettings {
     pub enabled: bool,
     pub trash: bool,
     pub history: bool,
-    pub interval: u64,
 }
 
 impl Default for SyncSettings {
     fn default() -> Self {
-        Self { enabled: false, trash: true, history: true, interval: 300 }
+        Self { enabled: false, trash: true, history: true }
     }
 }

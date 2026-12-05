@@ -5,6 +5,7 @@ use aquilum_core::speech::Session;
 use cpal::DeviceId;
 use cpal::traits::DeviceTrait;
 use std::sync::mpsc::Sender;
+use std::time::Instant;
 
 const FLOOR_DB: f32 = -60.0;
 
@@ -32,18 +33,21 @@ pub(super) struct Live<'a> {
     peaks: Vec<f32>,
     refused: Vec<DeviceId>,
     told: String,
+    /// Начало часов дорожек: звук идёт с этого момента, даже если модели ещё грузятся.
+    pub(super) started: Instant,
 }
 
 impl<'a> Live<'a> {
     pub(super) fn open(sources: &'a [Source], chosen: Chosen, signals: Sender<Signal>) -> Result<Live<'a>, String> {
         let lanes = sources.iter().map(|_| Vec::new()).collect();
-        let mut live = Live { sources, chosen, signals, lanes, peaks: vec![0.0; sources.len()], refused: Vec::new(), told: String::new() };
+        let mut live = Live { sources, chosen, signals, lanes, peaks: vec![0.0; sources.len()], refused: Vec::new(), told: String::new(), started: Instant::now() };
         for (lane, &source) in sources.iter().enumerate() {
             let (_, failure) = live.sync(lane, source);
             if live.lanes[lane].is_empty() {
                 return Err(format!("{}: {}", source.label(), failure.unwrap_or_else(|| t(if source == Source::System && cfg!(target_os = "linux") { "dictation.noMonitor" } else { "dictation.noDevice" }))));
             }
         }
+        live.started = Instant::now();
         Ok(live)
     }
 

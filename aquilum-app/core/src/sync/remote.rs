@@ -61,6 +61,7 @@ pub trait Remote: Sync {
     fn cursor(&self) -> RemoteResult<String>;
     fn list(&self) -> RemoteResult<Vec<RemoteFile>>;
     fn delta(&self, cursor: &str) -> RemoteResult<Option<Delta>>;
+    fn changed(&self, cursor: &str) -> RemoteResult<bool>;
     fn download(&self, file: &RemoteFile, out: &mut dyn Write) -> RemoteResult<()>;
     fn upload(&self, path: &str, content: &dyn Content, modified: u64, replaces: Option<&RemoteFile>) -> RemoteResult<RemoteFile>;
     fn delete(&self, file: &RemoteFile) -> RemoteResult<()>;

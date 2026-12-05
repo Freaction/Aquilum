@@ -38,6 +38,16 @@ fn missing_media_stays_visible_as_text() {
 }
 
 #[test]
+fn a_dataviewjs_block_stays_code_and_is_not_run_as_a_query() {
+    let mut doc = markdown("```dataview\nLIST\n```\n```dataviewjs\nconst status = items.length ? \"OK\" : \"Empty\";\n```");
+    doc.resolver = Some(Arc::new(Files));
+    let doc = laid(doc);
+    let folds: Vec<Fold> = doc.paragraphs().map(|p| p.fold).collect();
+    assert_eq!(folds[..3], [Fold::Head, Fold::Member, Fold::Member], "запрос dataview не собрался в карточку");
+    assert!(folds[3..].iter().all(|fold| *fold == Fold::None), "код dataviewjs ушёл в разбор запросов: {folds:?}");
+}
+
+#[test]
 fn table_cells_use_editor_markdown() {
     let doc = laid(markdown("| **жирный** | [[Заметка\\|алиас]] |\n| --- | --- |\n| `код` | #тег и [сайт](https://e.com) |"));
     let (_, view) = doc.table_at(0).expect("таблица свёрстана");

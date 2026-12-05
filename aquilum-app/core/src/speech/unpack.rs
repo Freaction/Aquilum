@@ -5,13 +5,13 @@ use std::fs::{self, File};
 use std::io::{self, BufReader, ErrorKind};
 use std::path::Path;
 
-pub(super) fn unpack(archive: &Path, wanted: [&Library; 2], dir: &Path) -> io::Result<()> {
+pub(super) fn unpack(archive: &Path, folder: &str, wanted: [&Library; 2], dir: &Path) -> io::Result<()> {
     let mut tar = tar::Archive::new(BzDecoder::new(BufReader::new(File::open(archive)?)));
     let mut left = wanted.len();
     for entry in tar.entries()? {
         let mut entry = entry?;
-        let name = entry.path()?.file_name().map(|name| name.to_string_lossy().into_owned());
-        let Some(library) = wanted.iter().find(|library| name.as_deref() == Some(library.name)) else {
+        let path = entry.path()?.into_owned();
+        let Some(library) = wanted.iter().find(|library| path.ends_with(Path::new(folder).join(library.name))) else {
             continue;
         };
         let target = dir.join(library.name);

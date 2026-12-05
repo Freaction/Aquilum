@@ -22,32 +22,33 @@ pub(super) use resample::Resample;
 pub(super) struct Engine(Arc<Api>);
 
 impl Engine {
+    pub(super) fn load(root: &Path) -> Result<Engine, String> {
+        let (engine, dir) = libraries(root).ok_or("unsupported platform")?;
+        Api::load(&dir, engine.runtime.name, engine.library.name).map(|api| Engine(Arc::new(api))).map_err(|error| error.to_string())
+    }
+
+    pub(super) fn draft(&self, root: &Path, rate: i32, english: bool) -> Option<Draft> {
+        Draft::open(Arc::clone(&self.0), &root.join(draft(english).folder), rate, english)
+    }
+
+    /// Загрузка точной модели, если она скачана: её запускает поток чистовика, пока здесь грузится черновая.
+    pub(super) fn fine(&self, root: &Path, rate: i32, threads: usize) -> Option<impl FnOnce() -> Option<Fine> + Send + 'static> {
+        let (api, dir) = (Arc::clone(&self.0), root.join(FINAL.folder));
+        dir.exists().then(|| move || Fine::open(api, &dir, rate, threads))
+    }
+
     pub(super) fn resample(&self, from: u32, to: u32) -> Option<Resample> {
         Resample::open(Arc::clone(&self.0), from, to)
     }
 }
 
 fn libraries(root: &Path) -> Option<(&'static super::catalog::Engine, PathBuf)> {
-    let engine = ENGINE.as_ref()?;
-    Some((engine, if engine.archive.is_some() { root.join(ENGINE_FOLDER) } else { PathBuf::new() }))
+    Some((ENGINE.as_ref()?, root.join(ENGINE_FOLDER)))
 }
 
 pub(super) fn echo(root: &Path) -> Option<Models> {
     let (engine, dir) = libraries(root)?;
     Models::load(&dir.join(engine.runtime.name), &root.join(ECHO.folder))
-}
-
-pub(super) fn open(root: &Path, rate: i32, threads: usize, english: bool) -> Result<(Engine, Draft, Option<Fine>), String> {
-    let (engine, dir) = libraries(root).ok_or("unsupported platform")?;
-    let api = Api::load(&dir, engine.runtime.name, engine.library.name).map_err(|error| error.to_string())?;
-    let api = Arc::new(api);
-    let draft = Draft::open(Arc::clone(&api), &root.join(draft(english).folder), rate, english).ok_or("draft model is missing")?;
-    let fine = if root.join(FINAL.folder).exists() {
-        Some(Fine::open(Arc::clone(&api), &root.join(FINAL.folder), rate, threads).ok_or("could not open the accurate model")?)
-    } else {
-        None
-    };
-    Ok((Engine(api), draft, fine))
 }
 
 struct Files(Vec<CString>);
@@ -71,17 +72,23 @@ impl Files {
     }
 }
 
-#[derive(Deserialize)]
+/// Ответ движка: текст и его токены со временем от `start_time` — начала отрезка в секундах потока.
+#[derive(Deserialize, Default)]
 struct Transcript {
     text: String,
+    #[serde(default)]
+    tokens: Vec<String>,
+    #[serde(default)]
+    timestamps: Vec<f64>,
+    #[serde(default)]
+    start_time: f64,
 }
 
-fn text(json: *const c_char, free: unsafe extern "C" fn(*const c_char)) -> String {
+fn transcript(json: *const c_char, free: unsafe extern "C" fn(*const c_char)) -> Transcript {
     if json.is_null() {
-        return String::new();
+        return Transcript::default();
     }
-    let bytes = unsafe { CStr::from_ptr(json) }.to_bytes();
-    let text = serde_json::from_slice::<Transcript>(bytes).map(|transcript| transcript.text).unwrap_or_default();
+    let transcript = serde_json::from_slice(unsafe { CStr::from_ptr(json) }.to_bytes()).unwrap_or_default();
     unsafe { free(json) };
-    text
+    transcript
 }

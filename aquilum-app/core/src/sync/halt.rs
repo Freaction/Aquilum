@@ -54,6 +54,10 @@ impl Remote for Halt<'_, &dyn Remote> {
         self.inner.delta(cursor)
     }
 
+    fn changed(&self, cursor: &str) -> RemoteResult<bool> {
+        self.inner.changed(cursor)
+    }
+
     fn download(&self, file: &RemoteFile, out: &mut dyn Write) -> RemoteResult<()> {
         self.inner.download(file, &mut Halt { inner: out, watch: self.watch })
     }

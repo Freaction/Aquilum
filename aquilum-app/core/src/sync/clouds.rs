@@ -35,10 +35,6 @@ impl Clouds {
         self.syncing().next().or_else(|| self.all().find(|service| service.backup()))
     }
 
-    fn leads(&self, service: &SyncService) -> bool {
-        !service.backup() || self.syncing().next().is_none()
-    }
-
     pub fn signed_in(&self) -> bool {
         self.all().any(|service| service.status().connected())
     }
@@ -110,10 +106,10 @@ impl Clouds {
     }
 
     pub fn touched(&self, paths: &[PathBuf], rescan: bool, delay: Duration) -> bool {
-        self.all().filter(|service| self.leads(service) && service.touched(paths, rescan)).inspect(|service| service.request(delay)).count() > 0
+        self.all().filter(|service| service.touched(paths, rescan)).inspect(|service| service.request(delay)).count() > 0
     }
 
     pub fn request(&self, delay: Duration) {
-        self.all().filter(|service| self.leads(service)).for_each(|service| service.request(delay));
+        self.all().for_each(|service| service.request(delay));
     }
 }

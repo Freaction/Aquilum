@@ -38,13 +38,13 @@ fn sync_settings_snapshot() {
     h.app.open_settings(&mut h.root);
     h.open_section(Section::Sync);
     h.snapshot("sync-settings.png");
-    while h.app.workspace.core.sync.get(aquilum_core::sync::Cloud::Dropbox).due().is_none() {
+    while h.app.workspace.core.sync.get(aquilum_core::sync::Cloud::Dropbox).passes() == 0 {
         assert!(started.elapsed().as_secs() < 30, "проход не закончился");
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     h.app.refresh_settings(&mut h.root);
     h.anim(std::time::Duration::from_millis(100));
-    h.snapshot("sync-settings-countdown.png");
+    h.snapshot("sync-settings-after-pass.png");
     h.scroll((600.0, 400.0), 1.0, (0.0, -600.0));
     h.anim(std::time::Duration::from_secs(1));
     h.snapshot("sync-settings-large.png");

@@ -1,7 +1,7 @@
 use super::api::{Api, Recognizer};
 use super::offline::OfflineConfig;
 use super::online::Feature;
-use super::{text, Files};
+use super::{transcript, Files};
 use std::path::Path;
 use std::collections::HashSet;
 use std::ffi::CString;
@@ -58,7 +58,7 @@ impl Fine {
             if stream.is_null() { return String::new(); }
             (self.api.offline_accept)(stream, self.rate, samples.as_ptr(), samples.len() as i32);
             (self.api.offline_decode)(self.recognizer, stream);
-            let text = text((self.api.offline_json)(stream), self.api.offline_json_free);
+            let text = transcript((self.api.offline_json)(stream), self.api.offline_json_free).text;
             (self.api.offline_stream_destroy)(stream);
             text
         }

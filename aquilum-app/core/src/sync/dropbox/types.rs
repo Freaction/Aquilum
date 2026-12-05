@@ -31,6 +31,12 @@ pub struct Cursor {
 }
 
 #[derive(Deserialize)]
+pub struct Notice {
+    pub changes: bool,
+    pub backoff: Option<u64>,
+}
+
+#[derive(Deserialize)]
 pub struct Session {
     pub session_id: String,
 }

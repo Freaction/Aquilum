@@ -34,7 +34,7 @@ fn only_the_two_engine_libraries_are_unpacked() {
     archive(&path, &[("runtime.dll", 300), ("unused.lib", 50), ("api.dll", 120)]);
     let runtime = Library { name: "runtime.dll", bytes: 300 };
     let api = Library { name: "api.dll", bytes: 120 };
-    unpack(&path, [&runtime, &api], dir.path()).unwrap();
+    unpack(&path, "", [&runtime, &api], dir.path()).unwrap();
     let mut names: Vec<String> = fs::read_dir(dir.path()).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
     names.sort();
     assert_eq!(names, ["api.dll", "engine.tar.bz2", "runtime.dll"]);
@@ -47,8 +47,19 @@ fn a_size_mismatch_leaves_no_partial_file() {
     archive(&path, &[("runtime.dll", 300), ("api.dll", 120)]);
     let runtime = Library { name: "runtime.dll", bytes: 301 };
     let api = Library { name: "api.dll", bytes: 120 };
-    assert!(unpack(&path, [&runtime, &api], dir.path()).is_err());
+    assert!(unpack(&path, "", [&runtime, &api], dir.path()).is_err());
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn the_libraries_come_from_the_folder_of_this_processor() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("engine.tar.bz2");
+    archive(&path, &[("x86/runtime.so", 30), ("arm64-v8a/runtime.so", 300), ("x86/api.so", 12), ("arm64-v8a/api.so", 120)]);
+    let runtime = Library { name: "runtime.so", bytes: 300 };
+    let api = Library { name: "api.so", bytes: 120 };
+    unpack(&path, "arm64-v8a", [&runtime, &api], dir.path()).unwrap();
+    assert_eq!(fs::metadata(dir.path().join("api.so")).unwrap().len(), 120);
 }
 
 #[test]
@@ -106,4 +117,8 @@ fn cleanup_keeps_both_drafts_and_drops_an_outdated_accurate_model() {
     tidy(root);
     assert_eq!(installed(root, true), Some(Tier::Accurate));
     assert_eq!(missing_bytes(root, Tier::Accurate, false), 0);
+    fs::remove_dir_all(root.join(ENGINE_FOLDER)).unwrap();
+    tidy(root);
+    assert_eq!(installed(root, false), None);
+    assert_eq!(missing_bytes(root, Tier::Accurate, false), engine.archive.bytes, "без движка стёрлись модели");
 }

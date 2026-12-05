@@ -53,6 +53,11 @@ impl App {
         }
     }
 
+    pub fn leave(&mut self) {
+        self.persist();
+        self.workspace.core.sync.request(std::time::Duration::ZERO);
+    }
+
     pub fn shutdown(&mut self) {
         self.persist();
         for chore in self.chores.drain(..) {

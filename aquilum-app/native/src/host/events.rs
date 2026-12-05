@@ -25,7 +25,7 @@ impl ApplicationHandler for Host {
             self.app.finish_dictation(root);
             self.app.save_reader(root);
         }
-        self.app.persist();
+        self.app.leave();
         self.trim();
     }
 

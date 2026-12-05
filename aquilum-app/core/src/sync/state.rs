@@ -34,6 +34,7 @@ pub struct State {
     pub problem: Option<SyncStatus>,
     pub allow_deletions: bool,
     pub due: Option<Instant>,
+    pub asked: Option<Instant>,
     pub epoch: u64,
     pub passes: u64,
     pub closed: bool,

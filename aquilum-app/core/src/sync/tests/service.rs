@@ -67,22 +67,48 @@ fn turning_the_vault_off_holds_the_pass_until_it_is_turned_on() {
 }
 
 #[test]
-fn the_next_pass_waits_for_the_vault_interval() {
+fn after_a_pass_nothing_starts_by_itself_until_the_hidden_hourly_check() {
+    let (laptop, phone, remote, folder) = (Device::new(), Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
+    laptop.write("Заметка.md", "текст");
+    laptop.sync(remote.as_ref());
+    let service = started(&phone, &remote, folder.path());
+    until("проход завершился", || synced(&service));
+    let passes = service.passes();
+
+    thread::sleep(QUIET);
+
+    assert_eq!(service.passes(), passes, "без правок и без изменений в облаке проход не запускается");
+    assert!(service.due().is_some_and(|due| due > Instant::now() + Duration::from_secs(50 * 60)));
+    finish(service);
+}
+
+#[test]
+fn edits_in_a_row_wait_for_a_pause_but_not_longer_than_half_a_minute() {
     let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
-    device.write("Заметка.md", "текст");
     let service = started(&device, &remote, folder.path());
     until("проход завершился", || synced(&service));
-    thread::sleep(QUIET);
+    let start = Instant::now();
 
-    let left = service.due().map(|due| due.saturating_duration_since(Instant::now()));
-    assert!(left.is_some_and(|left| left > Duration::from_secs(NOTES_ONLY.interval - 10)), "{left:?}");
+    service.request(Duration::from_secs(3));
+    service.request(Duration::from_secs(10));
+    assert!(service.due().is_some_and(|due| due > start + Duration::from_secs(9)), "новая правка откладывает проход");
+    service.request(Duration::from_secs(60 * 60));
+    assert!(service.due().is_some_and(|due| due <= Instant::now() + Duration::from_secs(30)), "но не дальше полуминуты от первой");
+    finish(service);
+}
 
-    let ready = service.status();
-    service.set_vault(Some((device.root.clone(), SyncSettings { interval: 30, ..NOTES_ONLY })), 0);
-    let left = service.due().map(|due| due.saturating_duration_since(Instant::now()));
-    assert!(left.is_some_and(|left| left > Duration::from_secs(29) && left <= Duration::from_secs(30)), "{left:?}");
-    thread::sleep(QUIET);
-    assert_eq!(service.status(), ready, "смена периода не запускает проход");
+#[test]
+fn a_change_in_the_cloud_arrives_without_an_edit_here() {
+    let (laptop, phone, remote, folder) = (Device::new(), Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
+    laptop.write("Заметка.md", "один");
+    laptop.sync(remote.as_ref());
+    let service = started(&phone, &remote, folder.path());
+    until("первый проход", || synced(&service) && phone.read("Заметка.md").is_some());
+
+    laptop.write("Заметка.md", "два");
+    laptop.sync(remote.as_ref());
+
+    until("правка пришла из облака", || phone.read("Заметка.md").as_deref() == Some("два"));
     finish(service);
 }
 
@@ -135,7 +161,7 @@ fn a_pass_without_network_is_offline_and_waits_for_its_turn() {
     until("проход упал без сети", || !matches!(service.status(), SyncStatus::Ready | SyncStatus::Running(_)));
 
     assert_eq!(service.status(), SyncStatus::Offline);
-    assert!(service.due().is_some_and(|due| due > Instant::now() + Duration::from_secs(NOTES_ONLY.interval - 10)));
+    assert!(service.due().is_some_and(|due| due > Instant::now() + Duration::from_secs(50) && due <= Instant::now() + Duration::from_secs(60)), "повтор через минуту");
     finish(service);
 }
 

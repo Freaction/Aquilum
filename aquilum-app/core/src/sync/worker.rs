@@ -2,6 +2,7 @@ use super::cycle::Watch;
 use super::records::{Large, Size};
 use super::role;
 use super::shared::Shared;
+use super::state::{State, SyncStatus};
 use super::{run, Outcome, Progress, Remote, RemoteError, SyncError, Vault};
 use crate::app_core::{Core, CoreEvent};
 use crate::settings::models::SyncSettings;
@@ -13,6 +14,8 @@ pub type Open = Box<dyn Fn(&Path, &str) -> Result<Arc<dyn Remote>, SyncError> + 
 
 const SHOW_EVERY: Duration = Duration::from_millis(100);
 const RECHECK: Duration = Duration::from_secs(5);
+const RETRY: Duration = Duration::from_secs(60);
+const SAFETY: Duration = Duration::from_secs(60 * 60);
 
 static TURN: Mutex<()> = Mutex::new(());
 
@@ -67,17 +70,20 @@ pub fn work(shared: &Shared, core: &Weak<Core>, peers: &[Arc<Shared>]) {
         core.emit(CoreEvent::SyncChanged);
         let watch = Pass { shared, core: &core, epoch: job.epoch, shown: Mutex::new(Instant::now()) };
         let backup = shared.backup();
-        let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
-        let turn = (!backup).then_some(turn);
+        let turn = (!backup).then(|| TURN.lock().unwrap_or_else(PoisonError::into_inner));
         let alone = !peers.iter().any(|peer| !std::ptr::eq(&**peer, shared) && peer.syncing());
         let passed = pass(shared, &core, &job, &watch, backup, alone);
         let role = passed.as_ref().ok().map(|(_, role)| *role);
         let passed = passed.map(|(outcome, _)| outcome);
-        let done = turn.is_some() && passed.as_ref().is_ok_and(|outcome| outcome.progress.total > 0);
+        let done = turn.is_some() && passed.as_ref().is_ok_and(|outcome| outcome.progress.down.total > 0);
         drop(turn);
         shared.change(|state| {
             if state.epoch == job.epoch {
                 state.settle(passed);
+                if matches!(state.problem, Some(SyncStatus::Offline | SyncStatus::Unsynced { .. } | SyncStatus::Failed(_))) {
+                    let retry = Instant::now() + RETRY;
+                    state.due = Some(state.due.map_or(retry, |due| due.min(retry)));
+                }
                 let _ = role.map(|role| shared.remember(role));
             }
         });
@@ -85,6 +91,47 @@ pub fn work(shared: &Shared, core: &Weak<Core>, peers: &[Arc<Shared>]) {
         if done {
             peers.iter().filter(|peer| peer.backup()).for_each(|peer| peer.request(Duration::ZERO));
         }
+    }
+}
+
+pub fn listen(shared: &Shared) {
+    while let Some((name, cursor)) = subject(shared) {
+        let passes = shared.lock().passes;
+        match (shared.open)(&shared.folder, &name).and_then(|remote| Ok(remote.changed(&cursor)?)) {
+            Ok(true) => {
+                shared.request(Duration::ZERO);
+                rest(shared, None, |state| state.passes != passes || state.vault.is_none());
+            }
+            Ok(false) => {}
+            Err(_) => rest(shared, Some(RETRY), |_| false),
+        }
+    }
+}
+
+fn subject(shared: &Shared) -> Option<(String, String)> {
+    let mut state = shared.lock();
+    loop {
+        if state.closed {
+            return None;
+        }
+        let root = state.vault.as_ref().map(|(root, ..)| root.clone()).filter(|_| !shared.backup());
+        let cursor = root.as_ref().and_then(|root| shared.records(root)).and_then(|records| records.state("cursor").ok().flatten());
+        if let (Some(root), Some(cursor)) = (root, cursor) {
+            return Some((root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(), cursor));
+        }
+        state = shared.signal.wait_timeout(state, RECHECK).expect("ожидание синхронизации").0;
+    }
+}
+
+fn rest(shared: &Shared, limit: Option<Duration>, until: impl Fn(&State) -> bool) {
+    let end = limit.map(|limit| Instant::now() + limit);
+    let mut state = shared.lock();
+    while !state.closed && !until(&state) {
+        let left = end.map_or(RECHECK, |end| end.saturating_duration_since(Instant::now()).min(RECHECK));
+        if left.is_zero() {
+            return;
+        }
+        state = shared.signal.wait_timeout(state, left).expect("ожидание синхронизации").0;
     }
 }
 
@@ -97,7 +144,7 @@ fn wait(shared: &Shared) -> Option<Job> {
         let now = Instant::now();
         match (state.vault.clone(), state.due) {
             (Some((root, scope, offset_seconds)), Some(due)) if due <= now && shared.connected() => {
-                state.due = Some(now + Duration::from_secs(scope.interval));
+                (state.due, state.asked) = (Some(now + SAFETY), None);
                 state.running = Some(Progress::default());
                 let (allowed, allow_deletions) = (state.memory.allowed.clone(), std::mem::take(&mut state.allow_deletions));
                 return Some(Job { root, scope, offset_seconds, allowed, allow_deletions, epoch: state.epoch });

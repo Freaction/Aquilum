@@ -4,7 +4,7 @@ mod types;
 
 use self::api::{copy, json, Api, Body, CONTENT};
 use self::hash::content_hash;
-use self::types::{Cursor, Entry, Metadata, Session};
+use self::types::{Cursor, Entry, Metadata, Notice, Session};
 use super::scan::key;
 use super::{Account, Client, Delta, Phone, Remote, RemoteError, RemoteFile, RemoteResult};
 use crate::search::note_date::{parse_at, to_civil_at};
@@ -12,6 +12,8 @@ use crate::text::content::Content;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
+use std::thread;
+use std::time::Duration;
 use ureq::Agent;
 
 pub const CLIENT: Client = Client {
@@ -25,6 +27,9 @@ pub const CLIENT: Client = Client {
 
 const SINGLE_UPLOAD: usize = 150 * 1024 * 1024;
 const UPLOAD_PART: usize = 64 * 1024 * 1024;
+const NOTIFY: &str = "https://notify.dropboxapi.com/2/files/list_folder/longpoll";
+const LISTEN: u64 = 120;
+const JITTER: u64 = 90;
 
 pub struct Dropbox {
     api: Api,
@@ -103,6 +108,19 @@ impl Remote for Dropbox {
             Ok(())
         })?;
         Ok(files)
+    }
+
+    fn changed(&self, cursor: &str) -> RemoteResult<bool> {
+        let agent = crate::web_agent::agent("sync", Duration::from_secs(LISTEN + JITTER + 30));
+        let request = agent.post(NOTIFY).set("Content-Type", "application/json");
+        let notice: Notice = match request.send_string(&json!({ "cursor": cursor, "timeout": LISTEN }).to_string()) {
+            Ok(response) => json(response)?,
+            Err(ureq::Error::Status(400, _)) => return Ok(true),
+            Err(ureq::Error::Status(status, _)) => return Err(RemoteError::Failed(format!("Dropbox ответил {status} на ожидание изменений"))),
+            Err(ureq::Error::Transport(transport)) => return Err(RemoteError::transport(transport)),
+        };
+        thread::sleep(Duration::from_secs(notice.backoff.unwrap_or(0)));
+        Ok(notice.changes)
     }
 
     fn delta(&self, cursor: &str) -> RemoteResult<Option<Delta>> {

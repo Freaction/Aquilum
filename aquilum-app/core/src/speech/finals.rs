@@ -10,15 +10,20 @@ enum Job {
 pub(super) struct Finals {
     jobs: Option<Sender<Job>>,
     done: Receiver<(usize, String)>,
+    opened: Receiver<()>,
     worker: Option<JoinHandle<()>>,
     waiting: usize,
 }
 
 impl Finals {
-    pub(super) fn start(mut fine: Fine) -> Result<Finals, String> {
+    /// Модель грузится уже в своём потоке — одновременно с черновой.
+    pub(super) fn start(open: impl FnOnce() -> Option<Fine> + Send + 'static) -> Result<Finals, String> {
         let (jobs, inbox) = mpsc::channel();
         let (finished, done) = mpsc::channel();
+        let (ready, opened) = mpsc::channel();
         let worker = crate::threads::background("чистовик диктовки", move || {
+            let Some(mut fine) = open() else { return };
+            if ready.send(()).is_err() { return; }
             for job in inbox {
                 match job {
                     Job::Terms(terms) => fine.set_terms(&terms),
@@ -28,7 +33,12 @@ impl Finals {
                 }
             }
         }).map_err(|error| error.to_string())?;
-        Ok(Finals { jobs: Some(jobs), done, worker: Some(worker), waiting: 0 })
+        Ok(Finals { jobs: Some(jobs), done, opened, worker: Some(worker), waiting: 0 })
+    }
+
+    /// Дожидается загрузки модели; `false` — модель не открылась.
+    pub(super) fn opened(&self) -> bool {
+        self.opened.recv().is_ok()
     }
 
     pub(super) fn terms(&self, terms: &[String]) {

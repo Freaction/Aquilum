@@ -3,7 +3,7 @@ use super::records::{Large, Size};
 use super::scan::relative;
 use super::shared::{mark, Shared, FRESH};
 use super::state::{State, SyncStatus};
-use super::worker::{work, Open};
+use super::worker::{listen, work, Open};
 use super::{Cloud, SyncError, Tokens};
 use crate::app_core::{Core, CoreEvent};
 use crate::files::{missing_ok, remove_matching};
@@ -35,6 +35,8 @@ impl SyncService {
     pub(super) fn start(&self, core: Weak<Core>, peers: Vec<Arc<Shared>>) {
         let shared = Arc::clone(&self.shared);
         crate::threads::background("aquilum-sync", move || work(&shared, &core, &peers)).expect("поток синхронизации");
+        let listening = Arc::clone(&self.shared);
+        crate::threads::background("aquilum-sync-listen", move || listen(&listening)).expect("поток ожидания изменений в облаке");
     }
 
     pub fn backup(&self) -> bool {
@@ -77,7 +79,7 @@ impl SyncService {
 
     pub fn set_vault(&self, vault: Option<(PathBuf, SyncSettings)>, offset_seconds: i64) {
         let vault = vault.filter(|(_, sync)| sync.enabled);
-        if vault.as_ref().is_some_and(|(root, sync)| self.reschedule(root, *sync)) {
+        if matches!((&vault, &self.shared.lock().vault), (Some((root, sync)), Some((current, scope, _))) if root == current && sync == scope) {
             return;
         }
         let memory = vault.as_ref().and_then(|(root, _)| self.shared.records(root)).map(|records| records.recall()).unwrap_or_default();
@@ -86,19 +88,6 @@ impl SyncService {
             state.memory = memory;
             state.vault = vault.map(|(root, sync)| (root, sync, offset_seconds));
         });
-    }
-
-    fn reschedule(&self, root: &Path, sync: SyncSettings) -> bool {
-        let mut state = self.shared.lock();
-        let Some((current, scope, _)) = &mut state.vault else { return false };
-        let same_scope = SyncSettings { interval: sync.interval, ..*scope };
-        if current.as_path() != root || same_scope != sync {
-            return false;
-        }
-        scope.interval = sync.interval;
-        drop(state);
-        self.request(Duration::from_secs(sync.interval));
-        true
     }
 
     pub fn touched(&self, paths: &[PathBuf], rescan: bool) -> bool {

@@ -12,6 +12,7 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 
 pub(super) const BACKUP_MARK: &str = "backup";
 pub(super) const FRESH: &[u8] = b"new";
+const PATIENCE: Duration = Duration::from_secs(30);
 
 pub(super) struct Shared {
     pub(super) cloud: Cloud,
@@ -39,7 +40,11 @@ impl Shared {
     }
 
     pub(super) fn request(&self, delay: Duration) {
-        self.lock().due = Some(Instant::now() + delay);
+        let mut state = self.lock();
+        let now = Instant::now();
+        let first = *state.asked.get_or_insert(now);
+        state.due = Some((now + delay).min(first + PATIENCE));
+        drop(state);
         self.signal.notify_all();
     }
 

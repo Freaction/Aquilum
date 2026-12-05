@@ -29,6 +29,7 @@ const ITEM: &str = "name,type,resource_id,revision,sha256,size,modified";
 const ITEMS: &str = "_embedded.items.name,_embedded.items.type,_embedded.items.resource_id,_embedded.items.revision,_embedded.items.sha256,_embedded.items.size,_embedded.items.modified,_embedded.total";
 const SETTLE_TRIES: u32 = 10;
 const LISTS: usize = 8;
+const CHECK: Duration = Duration::from_secs(60);
 
 #[derive(Deserialize)]
 struct Item {
@@ -201,6 +202,11 @@ impl Remote for Yandex {
 
     fn delta(&self, _: &str) -> RemoteResult<Option<Delta>> {
         Ok(None)
+    }
+
+    fn changed(&self, _: &str) -> RemoteResult<bool> {
+        thread::sleep(CHECK);
+        Ok(true)
     }
 
     fn download(&self, file: &RemoteFile, out: &mut dyn Write) -> RemoteResult<()> {

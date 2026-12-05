@@ -156,6 +156,11 @@ impl Remote for FakeRemote {
         Ok(Some(Delta { changed, removed, cursor: state.log.len().to_string() }))
     }
 
+    fn changed(&self, cursor: &str) -> RemoteResult<bool> {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        Ok(self.online()?.log.len().to_string() != cursor)
+    }
+
     fn download(&self, file: &RemoteFile, out: &mut dyn Write) -> RemoteResult<()> {
         self.transfer(|| {
             let mut state = self.state.lock().unwrap();

@@ -11,8 +11,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use walkdir::WalkDir;
 
-pub const NOTES_ONLY: SyncSettings = SyncSettings { enabled: true, trash: false, history: false, interval: 300 };
-pub const EVERYTHING: SyncSettings = SyncSettings { enabled: true, trash: true, history: true, interval: 300 };
+pub const NOTES_ONLY: SyncSettings = SyncSettings { enabled: true, trash: false, history: false };
+pub const EVERYTHING: SyncSettings = SyncSettings { enabled: true, trash: true, history: true };
 
 pub struct Device {
     pub core: Arc<Core>,

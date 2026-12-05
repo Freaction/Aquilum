@@ -27,10 +27,7 @@ pub fn missing_bytes(root: &Path, tier: Tier, english: bool) -> u64 {
     let Some(engine) = ENGINE.as_ref() else {
         return 0;
     };
-    let engine_bytes = match &engine.archive {
-        Some(archive) if !engine_ready(root, engine) => archive.bytes,
-        _ => 0,
-    };
+    let engine_bytes = if engine_ready(root, engine) { 0 } else { engine.archive.bytes };
     let model_bytes: u64 = tier
         .models(english)
         .iter()
@@ -66,7 +63,8 @@ pub fn disk_bytes(root: &Path) -> u64 {
 }
 
 pub fn tidy(root: &Path) {
-    let usable = ENGINE.as_ref().is_some_and(|engine| engine_ready(root, engine)) && [&DRAFT, &ENGLISH].into_iter().any(|model| model_ready(root, model));
+    // Без движка модели не стираются: на Android до 0.3.41 он лежал в APK, и после обновления докачивается только он.
+    let usable = [&DRAFT, &ENGLISH].into_iter().any(|model| model_ready(root, model));
     if !usable {
         let _ = remove_folder(root);
         return;
@@ -87,12 +85,13 @@ fn download(root: &Path, tier: Tier, english: bool, progress: &mut dyn FnMut(u64
         done += bytes;
         progress(done, total);
     };
-    if let Some(source) = engine.archive.as_ref().filter(|_| !engine_ready(root, engine)) {
+    if !engine_ready(root, engine) {
+        let source = &engine.archive;
         let dir = root.join(ENGINE_FOLDER);
         fs::create_dir_all(&dir).map_err(Failure::Disk)?;
         let archive = dir.join(ARCHIVE);
         fetch(&agent, &source.url(), &archive, source.sha256, &mut step, cancel)?;
-        let unpacked = unpack(&archive, engine.files(), &dir);
+        let unpacked = unpack(&archive, source.folder, engine.files(), &dir);
         fs::remove_file(&archive).map_err(Failure::Disk)?;
         unpacked.map_err(Failure::Disk)?;
     }
@@ -114,7 +113,7 @@ fn remove_folder(path: &Path) -> io::Result<()> {
 }
 
 fn engine_ready(root: &Path, engine: &Engine) -> bool {
-    engine.archive.is_none() || engine.files().iter().all(|library| present(&root.join(ENGINE_FOLDER).join(library.name), library.bytes))
+    engine.files().iter().all(|library| present(&root.join(ENGINE_FOLDER).join(library.name), library.bytes))
 }
 
 fn model_ready(root: &Path, model: &Model) -> bool {

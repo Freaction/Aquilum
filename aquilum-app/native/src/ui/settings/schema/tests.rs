@@ -90,18 +90,14 @@ fn sync_is_turned_on_per_vault_after_connecting() {
     assert!(labels(&ctx).contains(&t("settings.sync.trash")) && labels(&ctx).contains(&t("settings.sync.history")));
 
     ctx.clouds[0].due = Some(std::time::Instant::now() + std::time::Duration::from_secs(90));
-    let countdown = |ctx: &Context| {
-        let rows = blocks(Section::Sync, &config, ctx).into_iter().flat_map(|b| b.rows);
-        rows.filter(|r| r.label == t("settings.sync.enabled")).find_map(|r| r.countdown).map(|(_, text)| text(90))
-    };
-    assert_eq!(countdown(&ctx), Some(t_with("settings.sync.next", &[("time", "1:30")])));
+    let row = |ctx: &Context, label: &str| blocks(Section::Sync, &config, ctx).into_iter().flat_map(|b| b.rows).find(|r| r.label == t(label));
+    assert!(row(&ctx, "settings.sync.enabled").is_some_and(|row| row.countdown.is_none() && matches!(row.control, Control::Switch(true))), "синхронизация идёт по правкам: переключатель без отсчёта до прохода");
 
-    let description = |ctx: &Context| {
-        let rows = blocks(Section::Sync, &config, ctx).into_iter().flat_map(|b| b.rows);
-        rows.filter(|r| r.label == t("settings.sync.enabled")).find_map(|r| r.description)
-    };
+    let description = |ctx: &Context| row(ctx, "settings.sync.enabled").and_then(|row| row.description);
+    let hint = |ctx: &Context| row(ctx, "settings.sync.dropbox").and_then(|row| row.description);
     ctx.clouds[0].status = SyncStatus::Running(aquilum_core::sync::Progress::default());
-    assert_eq!(description(&ctx), Some(t("settings.sync.running")), "во время прохода вместо отсчёта — «Синхронизация…»");
+    assert_eq!(description(&ctx), Some(t("settings.sync.checking")), "пока изменения только сравниваются, ничего не отправляется");
+    assert_eq!(hint(&ctx), Some(t("settings.sync.checking")));
 
     let count = |done, total| aquilum_core::sync::Count { done, total };
     let stage = |key: &str, done: usize, total: usize| t_with("settings.sync.progress", &[("stage", &t(key)), ("done", &done.to_string()), ("total", &total.to_string())]);
@@ -109,6 +105,7 @@ fn sync_is_turned_on_per_vault_after_connecting() {
     assert_eq!(description(&ctx), Some(stage("settings.sync.downloading", 1, 2)));
     ctx.clouds[0].status = SyncStatus::Running(aquilum_core::sync::Progress { done: 2, total: 4, down: count(2, 2), up: count(0, 1) });
     assert_eq!(description(&ctx), Some(stage("settings.sync.uploading", 0, 1)));
+    assert_eq!(hint(&ctx), Some(t("settings.sync.mainRunning")));
 }
 
 #[test]

@@ -42,13 +42,13 @@ impl Lang {
         let name = info.split_whitespace().next().unwrap_or_default().to_ascii_lowercase();
         Some(match name.as_str() {
             "rust" | "rs" => Lang::Rust,
-            "js" | "javascript" | "jsx" | "ts" | "typescript" | "tsx" | "mjs" => Lang::Script,
+            "js" | "javascript" | "jsx" | "ts" | "typescript" | "tsx" | "mjs" | "dataviewjs" => Lang::Script,
             "py" | "python" => Lang::Python,
             "go" | "golang" => Lang::Go,
             "c" | "cpp" | "c++" | "h" | "hpp" | "java" | "kotlin" | "kt" | "cs" | "csharp" | "c#" | "swift" | "dart" | "php" => Lang::CLike,
             "sh" | "bash" | "zsh" | "shell" | "ps1" | "powershell" | "bat" => Lang::Shell,
             "sql" => Lang::Sql,
-            "dataview" | "dataviewjs" => Lang::Dataview,
+            "dataview" => Lang::Dataview,
             "css" | "scss" | "less" => Lang::Css,
             "json" | "jsonc" => Lang::Json,
             "yaml" | "yml" | "toml" | "ini" => Lang::Yaml,

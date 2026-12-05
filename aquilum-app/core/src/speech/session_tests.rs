@@ -1,50 +1,4 @@
-use super::{polish, quietest, voiced, Session, Update};
-
-#[test]
-fn the_cut_lands_in_the_quiet_gap_before_the_pause() {
-    let rate = 16_000;
-    let mut audio = vec![0.5_f32; rate];
-    audio.extend(vec![0.0; rate / 5]);
-    audio.extend(vec![0.5; rate / 2]);
-    let cut = quietest(&audio, rate, 1.7);
-    assert!((rate..rate + rate / 5).contains(&cut), "cut {cut}");
-}
-
-#[test]
-fn a_forced_cut_finds_a_breath_further_back() {
-    let rate = 16_000;
-    let mut audio = vec![0.5_f32; rate * 10];
-    audio.extend(vec![0.0; rate / 5]);
-    audio.extend(vec![0.5; rate * 4]);
-    assert!(quietest(&audio, rate, 1.7) > rate * 12);
-    let cut = quietest(&audio, rate, 6.0);
-    assert!((rate * 10..rate * 10 + rate / 5).contains(&cut), "cut {cut}");
-}
-
-#[test]
-fn a_short_buffer_is_cut_at_its_end() {
-    assert_eq!(quietest(&[0.1; 100], 16_000, 1.7), 100);
-}
-
-#[test]
-fn quiet_edges_are_trimmed_with_a_margin() {
-    let rate = 16_000;
-    let mut audio = vec![0.0001_f32; rate];
-    audio.extend((0..rate / 2).map(|i| 0.3 * (i as f32 * 0.07).sin()));
-    audio.extend(vec![0.0001; rate * 2]);
-    assert_eq!(voiced(&audio, rate), rate - rate / 5..rate + rate / 2 + rate * 3 / 10);
-}
-
-#[test]
-fn silence_alone_is_left_whole() {
-    assert_eq!(voiced(&[0.0; 16_000], 16_000), 0..16_000);
-}
-
-#[test]
-fn light_text_gets_a_capital_and_a_period() {
-    assert_eq!(polish("ничьих не требуя похвал"), "Ничьих не требуя похвал.");
-    assert_eq!(polish("правда?"), "Правда?");
-}
+use super::{Session, Update};
 
 #[test]
 #[ignore = "downloads ~260 MB: AQUILUM_SPEECH_ROOT=<папка> AQUILUM_SPEECH_WAV=<16-bit mono wav>"]
@@ -190,5 +144,32 @@ fn quiet_and_loud_inputs_are_heard_alike() {
             let wanted: &[&str] = if level >= 0.001 { &["Здравствуйте", "неделя", "тревожиться", "помогло"] } else { &["неделя", "тревожиться", "помогло"] };
             assert!(wanted.iter().all(|word| text.contains(word)), "{level}: {text}");
         }
+    }
+}
+
+/// Запись — восемь фраз синтезатора Windows (голос Irina, 16 кГц) с паузами 1,3–3,4 с, каждая с короткого слова:
+/// «И ещё одно замечание по тексту. А теперь поговорим про сроки. Так, давайте посмотрим на график. Ну вот, почти всё готово.
+/// Я думаю, что мы успеем. В целом получилось хорошо. Он сказал, что придёт завтра. Но это ещё не всё.»
+/// К ней подмешан шум −60 дБ, а первые 5 с приходят разом — как при записи, начатой до загрузки моделей.
+#[test]
+#[ignore = "requires AQUILUM_SPEECH_ROOT with the accurate tier and AQUILUM_SPEECH_WAV (16 kHz mono, 16-bit)"]
+fn no_phrase_loses_its_first_or_last_word() {
+    let mut seed = 7_u32;
+    let input: Vec<f32> = samples(&std::fs::read(std::env::var("AQUILUM_SPEECH_WAV").unwrap()).unwrap()).iter().map(|sample| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        sample + ((seed >> 8) as f32 / (1 << 24) as f32 - 0.5) * 0.002
+    }).collect();
+    let mut session = Session::open(std::path::Path::new(&std::env::var("AQUILUM_SPEECH_ROOT").unwrap()), 2, false).unwrap();
+    session.start(&[vec![16_000]]).unwrap();
+    let (mut out, late) = (Vec::new(), 80_000);
+    session.push(0, 0, &input[..late]);
+    for (index, part) in input[late..].chunks(1_600).enumerate() {
+        session.push(0, 0, part);
+        session.pull(std::time::Duration::from_millis(index as u64 * 100 + 5_220), &mut out);
+    }
+    session.finish(&mut out);
+    let text = out.into_iter().filter_map(|(_, update)| match update { Update::Final(text) => Some(text), _ => None }).collect::<Vec<_>>().join(" ");
+    for edge in ["И ещё", "по тексту", "А теперь", "про сроки", "Так, давайте", "на график", "Ну вот", "готово", "Я думаю", "успеем", "В целом", "хорошо", "Он сказал", "завтра", "Но это", "не всё"] {
+        assert!(text.contains(edge), "нет «{edge}»: {text}");
     }
 }

@@ -75,15 +75,17 @@ pub(super) fn run(root: &Path, inbox: &Receiver<Order>, shared: &Mutex<Heard>, w
         publish(shared, wake, |s| s.phase = Phase::Loading);
         let (sender, signals) = mpsc::channel();
         let prepared = (|| {
+            if sources.contains(&Source::Microphone) && !crate::system::microphone_allowed() {
+                return Err(t("dictation.microphoneDenied"));
+            }
+            // Запись открывается раньше моделей: сказанное, пока они грузятся, ждёт в очереди и распознаётся следом.
+            let live = Live::open(&sources, chosen, sender)?;
+            publish(shared, wake, |s| s.phase = Phase::Listening);
             let mut session = match cached.take() {
                 Some((language, session)) if language == english => session,
                 _ => Session::open(root, threads::count(Work::Burst), english)?,
             };
             session.set_terms(&terms);
-            if sources.contains(&Source::Microphone) && !crate::system::microphone_allowed() {
-                return Err(t("dictation.microphoneDenied"));
-            }
-            let live = Live::open(&sources, chosen, sender)?;
             session.start(&live.rates())?;
             let lane = |wanted: Source| sources.iter().position(|&source| source == wanted);
             if let Some(microphone) = lane(Source::Microphone) {
@@ -99,8 +101,7 @@ pub(super) fn run(root: &Path, inbox: &Receiver<Order>, shared: &Mutex<Heard>, w
                 continue;
             }
         };
-        report!("диктовка: начата");
-        publish(shared, wake, |s| s.phase = Phase::Listening);
+        report!("диктовка: начата, модели готовы через {} мс после начала записи", live.started.elapsed().as_millis());
         let mut out = Vec::new();
         let ended = listen(session, &mut live, inbox, &signals, &mut out, shared, wake);
         report!("диктовка: {}", match ended { End::Stop => "остановлена", End::Pause => "на паузе", End::Closed => "завершена вместе с окном" });
@@ -127,7 +128,7 @@ pub(super) fn run(root: &Path, inbox: &Receiver<Order>, shared: &Mutex<Heard>, w
 enum End { Stop, Pause, Closed }
 
 fn listen(session: &mut Session, live: &mut Live, inbox: &Receiver<Order>, signals: &Receiver<Signal>, out: &mut Vec<(usize, Update)>, shared: &Mutex<Heard>, wake: &Wake) -> End {
-    let started = Instant::now();
+    let started = live.started;
     let microphone = live.sources.iter().position(|&source| source == Source::Microphone);
     let mut warned = false;
     let mut followed = Instant::now();

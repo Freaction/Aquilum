@@ -3,8 +3,6 @@ use aquilum_core::settings::models::SyncSettings;
 use aquilum_core::sync::{Cloud, Large, Progress, Stage};
 use crate::ui::icons::logos;
 
-const INTERVALS: [u64; 5] = [0, 30, 60, 300, 600];
-
 fn button(key: &str, action: Action) -> Button {
     Button::new(t(&format!("settings.sync.{key}")), action)
 }
@@ -13,30 +11,12 @@ fn vault_row(key: &str, control: Control, setter: fn(&mut SyncSettings, &Value))
     bound(t(&format!("settings.sync.{key}")), None, control, Setter::VaultSync(setter))
 }
 
-fn set_interval(sync: &mut SyncSettings, value: &Value) {
-    let seconds = INTERVALS[index(value).min(INTERVALS.len() - 1)];
-    sync.enabled = seconds > 0;
-    if seconds > 0 {
-        sync.interval = seconds;
-    }
-}
-
 fn clock(key: &str, seconds: u64) -> String {
     t_with(key, &[("time", &crate::dates::clock(seconds as f64))])
 }
 
-fn next_sync(seconds: u64) -> String {
-    clock("settings.sync.next", seconds)
-}
-
 fn offline_retry(seconds: u64) -> String {
     clock("settings.sync.offlineRetry", seconds)
-}
-
-fn intervals(vault: SyncSettings) -> Control {
-    let options = INTERVALS.iter().map(|seconds| t(&format!("settings.sync.every.{seconds}"))).collect();
-    let selected = if vault.enabled { position(&INTERVALS, &vault.interval) } else { 0 };
-    Control::Dropdown { options, selected }
 }
 
 fn large_row(large: &Large) -> Row {
@@ -60,6 +40,7 @@ fn status(state: &CloudState) -> String {
         SyncStatus::Deletions { planned, synced } => t_with("settings.sync.deletions", &[("planned", &planned.to_string()), ("synced", &synced.to_string())]),
         SyncStatus::Offline => t("settings.sync.offline"),
         SyncStatus::Unsynced { files, first } => t_with("settings.sync.unsynced", &[("files", &plural("settings.trash.files", *files as u64)), ("error", first)]),
+        SyncStatus::Running(progress) if progress.total == 0 => t("settings.sync.checking"),
         SyncStatus::Running(_) => t(&role(state, "Running")),
         SyncStatus::Ready => match state.last {
             Some(at) => t_with(&role(state, "Done"), &[("time", &crate::dates::date_time(at))]),
@@ -79,7 +60,7 @@ pub fn stage(progress: &Progress) -> (String, usize, usize) {
 
 fn running(progress: &Progress) -> String {
     match stage(progress) {
-        (_, _, 0) => t("settings.sync.running"),
+        (_, _, 0) => t("settings.sync.checking"),
         (stage, done, total) => t_with("settings.sync.progress", &[("stage", &stage), ("done", &done.to_string()), ("total", &total.to_string())]),
     }
 }
@@ -142,8 +123,7 @@ pub(super) fn sync(_config: &AppConfig, ctx: &Context) -> Vec<Block> {
     let mut blocks = vec![Block { title: t("settings.sync.providers"), rows: clouds.into_iter().map(|state| cloud_row(state, main)).collect() }];
     let connected: Vec<&CloudState> = ctx.clouds.iter().filter(|state| state.status.connected()).collect();
     let Some(vault) = ctx.vault_sync.filter(|_| !connected.is_empty()) else { return blocks };
-    let mut schedule = vault_row("enabled", intervals(vault), set_interval);
-    schedule.countdown = connected.iter().filter_map(|state| state.due).min().map(|at| (at, next_sync as fn(u64) -> String));
+    let mut schedule = vault_row("enabled", Control::Switch(vault.enabled), |sync, value| sync.enabled = flag(value));
     let progress = connected.iter().find_map(|state| match &state.status {
         SyncStatus::Running(progress) => Some(progress),
         _ => None,
