@@ -1,10 +1,10 @@
 use masonry::kurbo::Size;
-use masonry::parley::{FontContext, LayoutContext};
+use masonry::parley::LayoutContext;
 
 use super::{Session, Spot, Target};
 use crate::reader::tests::{book_file, sample_fb2, settings};
 
-const VIEW: Size = Size::new(1200.0, 800.0);
+const VIEW: Size = Size::new(1600.0, 800.0);
 
 mod cache;
 
@@ -22,7 +22,7 @@ fn assert_only_screen(session: &Session) {
 
 #[test]
 fn only_the_page_on_screen_keeps_its_layout() {
-    let (mut fcx, mut lcx) = (FontContext::new(), LayoutContext::new());
+    let (mut fcx, mut lcx) = (crate::ui::theme::font_context(), LayoutContext::new());
     for scrolled in [false, true] {
         let (mut session, _dir) = open();
         for _ in 0..30 {
@@ -39,7 +39,7 @@ fn only_the_page_on_screen_keeps_its_layout() {
 
 #[test]
 fn a_new_font_size_keeps_the_reading_place() {
-    let (mut fcx, mut lcx) = (FontContext::new(), LayoutContext::new());
+    let (mut fcx, mut lcx) = (crate::ui::theme::font_context(), LayoutContext::new());
     let (mut session, _dir) = open();
     session.ensure(VIEW, &settings(18.0, false), &mut fcx, &mut lcx);
     for _ in 0..12 {
@@ -57,7 +57,7 @@ fn a_new_font_size_keeps_the_reading_place() {
 
 #[test]
 fn a_selection_over_both_columns_and_beyond_the_screen_makes_a_whole_quote() {
-    let (mut fcx, mut lcx) = (FontContext::new(), LayoutContext::new());
+    let (mut fcx, mut lcx) = (crate::ui::theme::font_context(), LayoutContext::new());
     let (mut session, _dir) = open();
     session.ensure(VIEW, &settings(18.0, false), &mut fcx, &mut lcx);
     let shown = session.on_screen();

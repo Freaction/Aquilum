@@ -36,12 +36,9 @@ fn has_table(data: &[u8], index: u32, tag: &[u8; 4]) -> bool {
 #[cfg(target_os = "windows")]
 #[test]
 fn symbols_and_emoji_find_a_font() {
-    use super::{editor_font, ui_font};
-    use masonry::parley::{FontContext, LayoutContext, PositionedLayoutItem, StyleProperty};
-    let mut fcx = FontContext::default();
-    for data in bundled::FONTS {
-        fcx.collection.register_fonts(Blob::new(Arc::new(*data)), None);
-    }
+    use super::{editor_font, font_context, ui_font};
+    use masonry::parley::{LayoutContext, PositionedLayoutItem, StyleProperty};
+    let mut fcx = font_context();
     let mut lcx = LayoutContext::<masonry::core::BrushIndex>::new();
     for family in [editor_font("iA Writer Mono"), editor_font("iA Writer Quattro"), ui_font("Inter")] {
         for text in ["∈ ∉ ⊂ ∪ ⇒ ⇔ ∑ ∏ ∫", "😀🚀❤️👍"] {

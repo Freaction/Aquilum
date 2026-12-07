@@ -1,4 +1,4 @@
-use masonry::parley::{FontContext, LayoutContext};
+use masonry::parley::LayoutContext;
 
 use super::layout::lines as laid_lines;
 use super::{Item, dash_width, layout_blocks, text_layout};
@@ -11,7 +11,7 @@ fn a_chapter_laid_out_in_parallel_matches_one_laid_out_block_by_block() {
     let book = Book::open(&file).unwrap();
     let blocks = flow::blocks(book.document(0).unwrap());
     let settings = settings(18.0, false);
-    let (mut fcx, mut lcx) = (FontContext::new(), LayoutContext::new());
+    let (mut fcx, mut lcx) = (crate::ui::theme::font_context(), LayoutContext::new());
     let items = layout_blocks(&blocks, &mut |_| None, &mut fcx, &mut lcx, &settings, 300.0, 800.0);
     let dash = dash_width(&mut fcx, &mut lcx, &settings);
     assert_eq!(items.len(), blocks.len());

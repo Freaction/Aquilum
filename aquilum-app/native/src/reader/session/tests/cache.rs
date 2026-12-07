@@ -13,7 +13,7 @@ fn epub() -> (Session, tempfile::TempDir) {
 fn epub_chapters_are_released_and_reloaded_scroll_audit() {
     let (mut session, _dir) = epub();
     assert!(session.book.sections.len() >= 2);
-    let (mut fcx, mut lcx) = (FontContext::new(), LayoutContext::new());
+    let (mut fcx, mut lcx) = (crate::ui::theme::font_context(), LayoutContext::new());
     for index in [0, 1, 0, 1, 0] {
         session.enter(index, Anchor::Start);
         session.ensure(VIEW, &settings(18.0, false), &mut fcx, &mut lcx);

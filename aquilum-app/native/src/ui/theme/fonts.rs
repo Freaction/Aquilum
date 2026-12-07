@@ -42,6 +42,15 @@ pub fn bundled_fonts() -> &'static [FontData] {
     &BUNDLED
 }
 
+#[cfg(test)]
+pub fn font_context() -> masonry::parley::FontContext {
+    let mut fcx = masonry::parley::FontContext::new();
+    for font in bundled_fonts() {
+        fcx.collection.register_fonts(font.data.clone(), None);
+    }
+    fcx
+}
+
 pub fn inter_upright() -> [&'static [u8]; 2] {
     [bundled::FONTS[0], bundled::FONTS[2]]
 }
