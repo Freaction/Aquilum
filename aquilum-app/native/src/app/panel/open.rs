@@ -7,13 +7,14 @@ use aquilum_core::search::wiki::target::split;
 use masonry::app::RenderRoot;
 
 use crate::app::App;
+use crate::app::tabs::open::Reveal;
 use crate::links::{self, Target};
 use crate::system;
 
 impl App {
     pub(in crate::app) fn open_target(&mut self, root: &mut RenderRoot, target: Target, new_tab: bool) -> bool {
         match target {
-            Target::Note(path, offset) => self.open_in_with_offset(root, path, new_tab, offset),
+            Target::Note(path, offset) => self.open_at(root, path, new_tab, offset.map(Reveal::At)),
             Target::Url(url) if crate::links::reader::is_reader(&url) => {
                 self.open_reader_link(root, &url);
                 false
@@ -39,7 +40,7 @@ impl App {
         }
         let Some(path) = self.wiki_note(root, raw) else { return false };
         let offset = split(raw).anchor.and_then(|anchor| self.anchor_offset(&path, anchor));
-        self.open_in_with_offset(root, path, new_tab, offset)
+        self.open_at(root, path, new_tab, offset.map(Reveal::At))
     }
 
     fn wiki_note(&mut self, root: &mut RenderRoot, raw: &str) -> Option<PathBuf> {

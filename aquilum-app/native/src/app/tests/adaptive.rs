@@ -139,7 +139,7 @@ fn back_closes_the_top_element_then_walks_history() {
     back(&mut h);
     assert_eq!(h.app.interface.screen().drawer, None, "потом шторка");
     back(&mut h);
-    assert_eq!(h.app.tabs.active().path.as_deref(), Some(a.as_path()), "потом история заметок");
+    assert_eq!(h.app.tabs.active().path(), Some(a.as_path()), "потом история заметок");
     h.app.open_settings(&mut h.root);
     back(&mut h);
     assert!(h.app.popup.is_none(), "настройки закрываются «Назад»");

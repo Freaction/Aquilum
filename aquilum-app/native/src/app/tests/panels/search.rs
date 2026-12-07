@@ -9,7 +9,7 @@ impl Harness {
         self.send(field, crate::ui::editor::TextAction::Changed(text.into()));
     }
 
-    fn wait_indexed(&mut self, documents: u64) {
+    pub(in crate::app::tests) fn wait_indexed(&mut self, documents: u64) {
         let vault = self.vault.path().to_string_lossy().into_owned();
         self.app.start_index();
         wait_until(250, 20, || {
@@ -49,13 +49,13 @@ fn search_finds_opens_and_creates_notes() {
     };
     h.app.search_key(&mut h.root, &Key::Named(NamedKey::Enter), Modifiers::empty());
     assert!(h.app.popup.is_none());
-    assert_eq!(h.app.tabs.active().path.as_ref(), Some(&second));
+    assert_eq!(h.app.tabs.active().path(), Some(second.as_path()));
 
     h.app.open_search(&mut h.root);
     h.type_search("Новая идея");
     h.app.search_key(&mut h.root, &Key::Named(NamedKey::Enter), Modifiers::SHIFT);
     assert!(vault.join("Новая идея.md").exists());
-    assert_eq!(h.app.tabs.active().path.as_ref(), Some(&vault.join("Новая идея.md")));
+    assert_eq!(h.app.tabs.active().path(), Some(vault.join("Новая идея.md").as_path()));
 }
 
 #[test]

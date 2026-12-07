@@ -52,8 +52,8 @@ fn the_tab_list_button_sits_next_to_the_plus_and_the_list_picks_a_tab() {
     let choice = masonry::core::ErasedAction::from(Box::new(MenuChoice::Item(1)));
     h.app.on_action(&mut h.root, layer, choice);
     assert!(h.app.popup.is_none(), "список не закрылся после выбора");
-    assert_eq!(h.app.tabs.active().path.as_deref(), h.app.tabs.tabs()[1].path.as_deref());
-    assert!(paths.iter().any(|p| h.app.tabs.active().path.as_deref() == Some(p.as_path())), "выбрана не вкладка с заметкой");
+    assert_eq!(h.app.tabs.active().path(), h.app.tabs.tabs()[1].path());
+    assert!(paths.iter().any(|p| h.app.tabs.active().path() == Some(p.as_path())), "выбрана не вкладка с заметкой");
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn on_a_phone_the_tab_field_lists_the_tabs_and_names_the_active_one() {
     let chrome = h.app.chrome.as_ref().unwrap();
     let (select, plus, panel) = (rect(&h, field), rect(&h, chrome.new_tab), rect(&h, chrome.panel_toggle));
     assert!(select.width() > 0.0 && select.x1 <= plus.x0 && plus.x1 <= panel.x0, "кнопки шапки наезжают на поле: {select:?} {plus:?} {panel:?}");
-    let name = h.app.note_ids.as_ref().unwrap().name.id();
+    let name = h.app.note_ids.as_ref().unwrap().bar.name.id();
     assert!(h.root.get_widget(name).unwrap().ctx().is_stashed(), "название заметки повторяется в полоске под шапкой");
     let center = select.center();
     h.click(center.x, center.y);

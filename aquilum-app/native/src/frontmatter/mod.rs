@@ -48,7 +48,7 @@ fn aliases(key: &str) -> &'static [&'static str] {
     }
 }
 
-fn names(key: &str) -> impl Iterator<Item = String> {
+pub(crate) fn names(key: &str) -> impl Iterator<Item = String> {
     std::iter::once(key).chain(aliases(key).iter().copied()).map(str::to_lowercase)
 }
 

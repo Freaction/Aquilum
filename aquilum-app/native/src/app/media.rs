@@ -97,7 +97,7 @@ impl App {
 
     /// Файлы — в папку вложений базы, в заметку — строки: картинки и видео встраиваются (не шире колонки, если она известна), остальное — ссылкой.
     pub(in crate::app) fn note_folder(&self) -> Option<&Path> {
-        self.tabs.active().path.as_deref().and_then(Path::parent)
+        self.tabs.active().path().and_then(Path::parent)
     }
 
     fn attachments(&self, sources: &[Source<'_>], column: Option<f64>, beside: Option<&Path>) -> Vec<String> {

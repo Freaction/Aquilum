@@ -10,6 +10,7 @@ pub mod pdf;
 pub mod quotes;
 pub mod session;
 mod text;
+mod title;
 mod zip;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -20,6 +21,7 @@ use std::path::Path;
 
 pub use cfi::Point;
 pub use dom::{Dom, NodeId};
+pub use title::title;
 
 pub struct Section {
     pub base: String,

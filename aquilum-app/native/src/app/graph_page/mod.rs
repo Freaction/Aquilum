@@ -135,7 +135,7 @@ impl App {
     }
 
     pub(super) fn graph_active(&self) -> bool {
-        self.tabs.active().graph
+        self.tabs.active().is_graph()
     }
 
     pub fn graph_shown(&self) -> bool {

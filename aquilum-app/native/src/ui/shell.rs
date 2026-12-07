@@ -18,6 +18,16 @@ use super::{backlinks, style, workspaces};
 use crate::interface::Screen;
 use stage::Stage;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Note,
+    Empty,
+    Version,
+    NoVault,
+    Graph,
+    Reader,
+}
+
 pub struct Chrome {
     pub toggle_sidebar: WidgetId,
     pub settings: WidgetId,
@@ -45,6 +55,7 @@ pub struct Chrome {
     pub home_slot: Handle<Slot>,
     pub home_button: Option<WidgetId>,
     pub graph_page: Handle<Slot>,
+    pub reader_page: Handle<Slot>,
     pub notice: Handle<Slot>,
     pub graph_button: Option<WidgetId>,
     pub focus_hidden: Vec<Handle<Slot>>,
@@ -76,8 +87,7 @@ pub struct RootParts<'a> {
     pub tabs: Vec<NewWidget<dyn Widget>>,
     pub active_tab: usize,
     pub tab_title: &'a str,
-    pub empty_tab: bool,
-    pub vault_open: bool,
+    pub page: Page,
     pub vault_error: Option<&'a str>,
     pub panel_open: bool,
     pub panel_from: bool,
@@ -86,12 +96,11 @@ pub struct RootParts<'a> {
     pub focus_mode: bool,
     pub home: bool,
     pub graph: Option<NewWidget<dyn Widget>>,
-    pub graph_active: bool,
     pub screen: Screen,
 }
 
 pub fn root(tree: NewWidget<impl Widget>, parts: RootParts<'_>) -> (NewWidget<impl Widget>, Chrome) {
-    let RootParts { workspace_name, note, sidebar_open, sidebar_from, sidebar_width, panel_width, tabs, active_tab, tab_title, empty_tab, vault_open, vault_error, panel_open, panel_from, panel_mode, has_analysis, focus_mode, home, graph, graph_active, screen } = parts;
+    let RootParts { workspace_name, note, sidebar_open, sidebar_from, sidebar_width, panel_width, tabs, active_tab, tab_title, page, vault_error, panel_open, panel_from, panel_mode, has_analysis, focus_mode, home, graph, screen } = parts;
 
     let rail = rail(sidebar_open, home, focus_mode);
     let sidebar = sidebar(tree, workspace_name, sidebar_width, sidebar_open && !focus_mode, sidebar_from);
@@ -105,16 +114,11 @@ pub fn root(tree: NewWidget<impl Widget>, parts: RootParts<'_>) -> (NewWidget<im
     let version_page = Slot::new(NewWidget::new(Flex::column()).erased());
     let version_handle = Handle::of(&version_page);
     let (no_vault, vault_buttons) = workspaces::no_vault(vault_error);
-    let active = if !vault_open {
-        3
-    } else if graph_active {
-        4
-    } else {
-        usize::from(empty_tab)
-    };
     let graph_page = Slot::new(graph.unwrap_or_else(|| NewWidget::new(SizedBox::empty()).erased()));
     let graph_handle = Handle::of(&graph_page);
-    let pages = IndexedStack::new().with(note_page).with(empty).with(version_page).with(no_vault).with(graph_page).with_active_child(active);
+    let reader_page = Slot::new(NewWidget::new(SizedBox::empty()).erased());
+    let reader_handle = Handle::of(&reader_page);
+    let pages = IndexedStack::new().with(note_page).with(empty).with(version_page).with(no_vault).with(graph_page).with(reader_page).with_active_child(page as usize);
     let pages = NewWidget::new(pages);
     let pages_handle = Handle::of(&pages);
     let notice = Slot::fit(NewWidget::new(SizedBox::empty()).erased());
@@ -156,6 +160,7 @@ pub fn root(tree: NewWidget<impl Widget>, parts: RootParts<'_>) -> (NewWidget<im
         home_slot: rail.home_slot,
         home_button: rail.home_button,
         graph_page: graph_handle,
+        reader_page: reader_handle,
         notice: notice_handle,
         graph_button: rail.graph_button,
         focus_hidden,

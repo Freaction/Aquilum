@@ -9,11 +9,11 @@ impl App {
         if self.on_suggest_pick(root, &action) || self.on_editor_menu(root, id, &action) || self.on_find_action(root, id, &action) || self.on_sash(root, id, &action) {
             return Outcome::default();
         }
+        if self.owns_reader_widget(id) {
+            return self.on_reader_action(root, id, &action);
+        }
         if matches!(self.popup, Some(Popup::Settings { .. })) {
             return self.on_settings_action(root, id, &action);
-        }
-        if matches!(self.popup, Some(Popup::Reader(_))) {
-            return self.on_reader_action(root, id, &action);
         }
         if self.lookup_layer() == Some(id) && action.downcast_ref::<DialogAnswer>() == Some(&DialogAnswer::Cancel) {
             self.close_lookup(root);
@@ -102,7 +102,7 @@ impl App {
         self.create_note_titled(root, None, "")
     }
 
-    fn made(&mut self, root: &mut RenderRoot, path: &Path) {
+    pub(in crate::app) fn made(&mut self, root: &mut RenderRoot, path: &Path) {
         self.files_undo.record(vec![file_ops::Step::Made(path.to_path_buf())]);
         self.tree.paths_changed(root, &[path.to_path_buf()]);
     }

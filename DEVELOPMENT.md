@@ -125,7 +125,7 @@ cargo test --workspace
 
 Все пакеты собирает workflow `Release` в публичном репозитории (Actions → Release, запуск руками):
 
-- Windows — установщик NSIS `Aquilum_<версия>_x64-setup.exe`;
+- Windows — установщики NSIS `Aquilum_<версия>_x64-setup.exe` и `Aquilum_<версия>_arm64-setup.exe` (Windows на ARM);
 - macOS — DMG и архивы `.app.tar.gz` для автообновления (Apple Silicon и Intel);
 - Linux — AppImage, `.deb` и `.rpm`;
 - `latest.json` для автообновления, все файлы подписаны тем же ключом minisign.

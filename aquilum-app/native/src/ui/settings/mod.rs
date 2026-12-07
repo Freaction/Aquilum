@@ -28,9 +28,9 @@ use crate::ui::scroll::ScrollArea;
 use crate::ui::text::label;
 use crate::ui::tokens::size;
 use crate::ui::widgets::{IconButton, ItemButton, Label, Leading, spaced};
-use layout::{block_widget, rows_column};
+use layout::block_widget;
 pub use panes::{Pane, Panes};
-use schema::{Action, Context, Number, Row, Section, Setter};
+use schema::{Action, Context, Number, Section, Setter};
 
 pub enum Binding {
     Switch(Setter),
@@ -174,10 +174,4 @@ pub fn content(config: &AppConfig, ctx: &Context, section: Section) -> (NewWidge
         right: Length::px(size::GAP_XL),
     }));
     (column, bindings)
-}
-
-pub fn rows(rows: Vec<Row>) -> (NewWidget<Flex>, HashMap<WidgetId, Binding>) {
-    let mut bindings = HashMap::new();
-    let column = rows_column(rows, &mut bindings);
-    (NewWidget::new(column), bindings)
 }

@@ -1,49 +1,39 @@
 use super::*;
 
 impl ReaderView {
-    pub fn new(session: Session, settings: Settings, title: String, total: u32, can_quote: bool, active: Option<String>) -> (NewWidget<Self>, ReaderIds) {
-        Self::build(Content::Flow(Box::new(session)), settings, title, total, can_quote, active)
+    pub fn new(session: Session, settings: Settings, total: u32, active: Option<String>) -> (NewWidget<Self>, ReaderIds) {
+        Self::build(Content::Flow(Box::new(session)), settings, total, true, active)
     }
 
-    pub fn new_pdf(session: crate::reader::pdf::Session, settings: Settings, title: String, total: u32) -> (NewWidget<Self>, ReaderIds) {
-        Self::build(Content::Pdf(Box::new(session)), settings, title, total, false, None)
+    pub fn new_pdf(session: crate::reader::pdf::Session, settings: Settings, total: u32) -> (NewWidget<Self>, ReaderIds) {
+        Self::build(Content::Pdf(Box::new(session)), settings, total, false, None)
     }
 
-    fn build(session: Content, settings: Settings, title: String, total: u32, can_quote: bool, active: Option<String>) -> (NewWidget<Self>, ReaderIds) {
+    fn build(session: Content, settings: Settings, total: u32, can_quote: bool, active: Option<String>) -> (NewWidget<Self>, ReaderIds) {
         let pdf_controls: Vec<_> = if session.pdf().is_some() {
             [(icons::CHEVRON_LEFT, "previousPage"), (icons::CHEVRON_RIGHT, "nextPage"), (icons::MINUS, "zoomOut"), (icons::PLUS, "zoomIn"), (icons::MOVE_HORIZONTAL, "fitWidth"), (icons::FILE, "fitPage")]
                 .into_iter().map(|(icon, key)| NewWidget::new(IconButton::new(icon, t(&format!("reader.pdf.{key}"))))).collect()
         } else { Vec::new() };
-        let settings_button = NewWidget::new(IconButton::new(icons::SETTINGS_2, t("reader.settings")));
-        let close = NewWidget::new(IconButton::new(icons::X, t("reader.close")));
         let quote_button = can_quote.then(|| NewWidget::new(TextButton::new(t("reader.quote"), Variant::Primary).size(ControlSize::S)));
-        let ids = ReaderIds { settings: settings_button.id(), close: close.id(), quote: quote_button.as_ref().map(NewWidget::id), pdf: pdf_controls.iter().map(NewWidget::id).collect() };
+        let ids = ReaderIds { quote: quote_button.as_ref().map(NewWidget::id), pdf: pdf_controls.iter().map(NewWidget::id).collect() };
         let view = ReaderView {
-            layer: Default::default(),
-            intro: crate::ui::widgets::Intro::new(crate::ui::widgets::NORMAL),
             session,
             pdf_controls: pdf_controls.into_iter().map(NewWidget::to_pod).collect(),
             pdf_drag: None,
             pdf_bar: Rect::ZERO,
             settings,
-            title,
             total: total.max(1),
             fraction: 0.0,
             report: true,
             wheel: 0.0,
             swipe: None,
-            settings_button: settings_button.to_pod(),
-            close: close.to_pod(),
-            popover: None,
-            title_line: Line::default(),
-            pages_line: Line::default(),
-            header: size::SPACE_48,
-            insets: Insets::ZERO,
             room: Rect::ZERO,
+            pages_line: Line::default(),
+            area: Size::ZERO,
+            laid: Size::ZERO,
+            resized: None,
             body: Rect::ZERO,
-            popover_rect: Rect::ZERO,
             hover: None,
-            bar: crate::ui::widgets::Tween::new(0.0, crate::ui::widgets::FAST, crate::ui::motion::EASE_LINEAR),
             zones: std::array::from_fn(|_| crate::ui::widgets::Tween::new(0.0, crate::ui::widgets::FAST, crate::ui::motion::EASE_DEFAULT)),
             selection: None,
             selecting: false,
@@ -68,23 +58,6 @@ impl ReaderView {
             this.widget.report = true;
             this.ctx.request_layout();
         }
-    }
-
-    pub fn set_insets(this: &mut WidgetMut<'_, Self>, insets: Insets) {
-        if this.widget.insets != insets {
-            this.widget.insets = insets;
-            this.widget.report = true;
-            this.ctx.request_layout();
-        }
-    }
-
-    pub fn set_popover(this: &mut WidgetMut<'_, Self>, popover: Option<NewWidget<dyn Widget>>) {
-        if let Some(old) = this.widget.popover.take() {
-            this.ctx.remove_child(old);
-        }
-        this.widget.popover = popover.map(NewWidget::to_pod);
-        this.ctx.children_changed();
-        this.ctx.request_layout();
     }
 
     pub fn set_quotes(this: &mut WidgetMut<'_, Self>, quotes: Vec<(String, String)>) {
@@ -149,6 +122,11 @@ impl ReaderView {
     }
 
     #[cfg(test)]
+    pub fn laid_width(&self) -> f64 {
+        self.laid.width
+    }
+
+    #[cfg(test)]
     pub fn label_rects(&self) -> Vec<Rect> {
         self.labels.iter().map(|(r, _)| *r).collect()
     }
@@ -159,13 +137,13 @@ impl ReaderView {
         self.quote_rects.iter().map(|(cfi, rects)| (cfi.clone(), rects.iter().map(|r| *r + offset).collect())).collect()
     }
 
-    pub fn has_popover(&self) -> bool {
-        self.popover.is_some()
-    }
-
     pub(super) fn current(&self) -> u32 {
         if let Some(pdf) = self.session.pdf() { return pdf.current().min(pdf.total()); }
         ((self.fraction.clamp(0.0, 1.0) * f64::from(self.total)).round() as u32).min(self.total)
+    }
+
+    pub(super) fn footer() -> f64 {
+        Self::line_height() + size::SPACE_8 * 2.0
     }
 
     pub(super) fn line_height() -> f64 {

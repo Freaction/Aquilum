@@ -9,7 +9,6 @@ pub mod identity;
 pub mod load;
 pub mod migrations;
 pub mod models;
-pub mod reader;
 pub mod service;
 pub mod state;
 #[cfg(test)]

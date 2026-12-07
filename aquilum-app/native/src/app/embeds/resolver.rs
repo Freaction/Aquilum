@@ -104,13 +104,13 @@ impl Resolver for Embeds {
         let asked = Arc::clone(&place);
         crate::disk::run(move || {
             let (core, root, video) = &*asked;
-            let _ = tx.send(core.last_position(root, video).unwrap_or(0.0));
+            let _ = tx.send(aquilum_core::progress::key(video).ok().and_then(|key| core.last_position(root, &key)).map_or(0.0, |(at, _)| at));
         });
         let keep = move |at: f64, settled: bool| {
             let place = Arc::clone(&place);
             crate::disk::run(move || {
                 let (core, root, video) = &*place;
-                if let Err(error) = core.remember_position(root, video, at, settled) {
+                if let Err(error) = aquilum_core::progress::key(video).and_then(|key| core.remember_position(root, &key, at, None, settled)) {
                     report!("место в видео {} не запомнено: {error}", video.display());
                 }
             });

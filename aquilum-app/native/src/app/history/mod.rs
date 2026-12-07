@@ -27,7 +27,7 @@ pub(super) enum VersionCommand {
 
 impl App {
     pub(super) fn load_history(&mut self, root: &mut RenderRoot) {
-        let Some(path) = self.tabs.active().path.clone() else {
+        let Some(path) = self.tabs.active().path().map(ToOwned::to_owned) else {
             self.history = None;
             self.render_history(root);
             return;

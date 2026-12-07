@@ -85,7 +85,7 @@ fn reader_frames_match_and_an_opaque_reader_stops_hidden_covers_scroll_audit() {
     let mut config = h.config();
     config.reader.flow = "scrolled".into();
     h.app.workspace.core.settings.update_config(config).unwrap();
-    h.app.open_reader(&mut h.root, crate::app::reader::Opening { file, page: None, title: "Книга".into(), initial: None, peek: false });
+    h.app.open_reader(&mut h.root, crate::app::reader::Opening { file, page: None, quote: None });
     h.deliver();
     h.settle();
     let mut frames = Frames::new(&mut h, spec, true);
@@ -100,7 +100,7 @@ fn reader_frames_match_and_an_opaque_reader_stops_hidden_covers_scroll_audit() {
         reports.push(report);
     }
     summary("читалка", &reports);
-    h.escape();
+    h.app.close_active_tab(&mut h.root);
     h.settle();
     assert_eq!(frames.draw(&mut h).differ, 0, "the note did not return after closing the reader");
     assert!(frames.partial.has_live(), "the visible cover did not resume");

@@ -2,27 +2,17 @@ use super::*;
 
 pub(super) trait Submit {
     fn submit(&mut self, action: ReaderAction);
-    fn animate(&mut self) -> bool;
 }
 
 impl Submit for EventCtx<'_> {
     fn submit(&mut self, action: ReaderAction) {
         self.submit_action::<ReaderAction>(action);
     }
-
-    fn animate(&mut self) -> bool {
-        self.request_anim_frame();
-        true
-    }
 }
 
 impl Submit for LayoutCtx<'_> {
     fn submit(&mut self, action: ReaderAction) {
         self.submit_action::<ReaderAction>(action);
-    }
-
-    fn animate(&mut self) -> bool {
-        false
     }
 }
 
@@ -50,9 +40,6 @@ impl ReaderView {
         }
         if let Some((cfi, fraction)) = self.session.location() {
             self.fraction = fraction;
-            if self.bar.set(f64::from(self.current()) / f64::from(self.total.max(1))) && !ctx.animate() {
-                self.bar.finish();
-            }
             ctx.submit(ReaderAction::Moved { cfi, fraction });
         }
     }
@@ -76,9 +63,6 @@ impl ReaderView {
             Side::Prev => self.session.prev(),
             Side::Next => self.session.next(),
         };
-        if self.set_hover(None) {
-            ctx.request_anim_frame();
-        }
         self.moved(ctx, changed);
     }
 

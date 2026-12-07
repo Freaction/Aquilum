@@ -8,6 +8,8 @@ fn a_video_reopened_at_once_starts_where_it_was_just_left() {
     h.open(note);
     let embeds = h.app.embeds.clone().unwrap();
     let video = h.vault.path().join("Видео").join("Урок 1.mp4");
+    std::fs::create_dir_all(video.parent().unwrap()).unwrap();
+    std::fs::write(&video, "кадры").unwrap();
     let (release, held) = std::sync::mpsc::channel::<()>();
     crate::disk::run(move || {
         let _ = held.recv();
@@ -18,7 +20,7 @@ fn a_video_reopened_at_once_starts_where_it_was_just_left() {
     release.send(()).unwrap();
     assert_eq!(again.start.recv().unwrap(), 812.7, "чтение встаёт в очередь после записи");
     let own = h.vault.path().join(".aquilum").join("progress").join(format!("{}.json", h.app.workspace.core.history.device()));
-    assert!(std::fs::read_to_string(own).unwrap().contains("\"видео/урок 1.mp4\""));
+    assert!(std::fs::read_to_string(own).unwrap().contains(&aquilum_core::progress::key(&video).unwrap()));
 }
 
 #[test]

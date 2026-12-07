@@ -6,6 +6,7 @@ pub mod entries;
 pub mod error;
 pub mod gate;
 pub mod models;
+mod references;
 pub mod rename;
 pub mod relocate;
 pub mod trash;
@@ -15,8 +16,8 @@ pub mod workspace;
 #[cfg(test)]
 mod tests;
 
-pub(crate) fn rebase(path: &std::path::Path, from: &std::path::Path, to: &std::path::Path) -> Option<std::path::PathBuf> {
-    let inside = path.strip_prefix(from).ok()?;
+pub fn rebase(path: &std::path::Path, from: &std::path::Path, to: &std::path::Path) -> Option<std::path::PathBuf> {
+    let inside = crate::search::paths::strip_root(from, path)?;
     Some(if inside.as_os_str().is_empty() { to.to_path_buf() } else { to.join(inside) })
 }
 

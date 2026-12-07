@@ -59,13 +59,4 @@ pub const SCHEMA: &str = "CREATE TABLE workspaces (
          PRIMARY KEY(workspace_id, window_id, document_id, pane_id),
          FOREIGN KEY(workspace_id, document_id)
              REFERENCES documents(workspace_id, id) ON DELETE CASCADE
-     );
-     CREATE TABLE reader_states (
-         workspace_id TEXT NOT NULL,
-         book_file TEXT NOT NULL,
-         current INTEGER NOT NULL,
-         cfi TEXT,
-         updated_at_ms INTEGER NOT NULL,
-         PRIMARY KEY(workspace_id, book_file),
-         FOREIGN KEY(workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
      );";

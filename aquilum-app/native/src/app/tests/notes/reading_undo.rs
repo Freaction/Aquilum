@@ -2,11 +2,11 @@ use super::*;
 use crate::app::note_page::menu::NoteCommand;
 use aquilum_core::history::Source;
 
-const READ: &str = "---\ntype: book\nreader_position: epubcfi(/6/4!/4/2)\n---\nЗаметки";
+const READ: &str = "---\ntype: book\npages: 12/80\n---\nЗаметки";
 
 fn typed_then_read(expanded: bool) -> Harness {
     let mut h = Harness::new();
-    let note = h.write_note("Книга.md", "---\ntype: book\nreader_position: start\n---\nЗаметки");
+    let note = h.write_note("Книга.md", "---\ntype: book\npages: 0/80\n---\nЗаметки");
     h.app.interface.set_metadata_expanded(&note, expanded);
     h.open(note.clone());
     h.settle();
@@ -17,7 +17,7 @@ fn typed_then_read(expanded: bool) -> Harness {
         crate::ui::editor::TextEditor::select_byte_range(&mut editor, end, end);
     });
     h.type_text("!");
-    h.app.write_fields(&mut h.root, &note, Source::Reading, &[(crate::frontmatter::READER_POSITION, "epubcfi(/6/4!/4/2)".into())]);
+    h.app.write_fields(&mut h.root, &note, Source::Reading, &[(crate::frontmatter::PAGES, "12/80".into())]);
     h
 }
 

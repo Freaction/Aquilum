@@ -22,9 +22,10 @@ pub struct Settings {
     pub max_width_ch: u32,
     pub margin: f64,
     pub scrolled: bool,
+    pub wide: bool,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Line {
     pub top: f64,
     pub bottom: f64,

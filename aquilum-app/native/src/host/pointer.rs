@@ -1,6 +1,29 @@
 use super::*;
-use crate::ui::keymap::gesture::{DOUBLE_CLICK, DOUBLE_CLICK_SLOP};
+use crate::ui::keymap::gesture::{DOUBLE_CLICK, DOUBLE_CLICK_SLOP, MOMENTUM_GAP};
 use crate::ui::keymap::{self, Command, Gesture, Scope};
+
+#[derive(Clone, Copy)]
+pub(super) enum Wheel {
+    Idle,
+    Finger,
+    Lifted(Instant),
+    Momentum,
+}
+
+impl Wheel {
+    pub(super) fn next(self, phase: TouchPhase, now: Instant) -> Wheel {
+        match (phase, self) {
+            (TouchPhase::Started, Wheel::Lifted(at)) if now.saturating_duration_since(at) < MOMENTUM_GAP => Wheel::Momentum,
+            (TouchPhase::Started, _) => {
+                crate::ui::scroll::touched();
+                Wheel::Finger
+            }
+            (TouchPhase::Ended | TouchPhase::Cancelled, Wheel::Finger) => Wheel::Lifted(now),
+            (TouchPhase::Ended | TouchPhase::Cancelled, _) => Wheel::Idle,
+            (TouchPhase::Moved, wheel) => wheel,
+        }
+    }
+}
 
 impl Host {
     pub(super) fn time_ns(&self) -> u64 {

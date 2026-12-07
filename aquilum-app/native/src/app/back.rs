@@ -4,7 +4,6 @@ use masonry::core::{ErasedAction, WidgetId};
 use super::{App, Outcome, Popup};
 use crate::ui::dialog::DialogAnswer;
 use crate::ui::menu::MenuChoice;
-use crate::ui::reader::ReaderAction;
 use crate::ui::settings::Pane;
 use crate::ui::viewer::ViewerClosed;
 use crate::ui::widgets::Pressed;
@@ -25,7 +24,6 @@ impl Popup {
             Popup::Workspaces(state) => state.cancel(),
             Popup::Search(state) => dialog(state.layer),
             Popup::Templates(state) => dialog(state.layer),
-            Popup::Reader(state) => (state.layer, Box::new(ReaderAction::Close)),
             Popup::Viewer { layer } => (*layer, Box::new(ViewerClosed)),
         }
     }
@@ -49,6 +47,8 @@ impl App {
             self.cancel_tab_rename(root);
         } else if self.find.is_some() {
             self.close_find(root);
+        } else if self.tabs.active().book().is_some() {
+            return self.close_active_tab(root);
         } else {
             let outcome = self.navigate(root, -1);
             if !outcome.title {

@@ -36,7 +36,7 @@ pub(super) enum Item {
 pub enum Action {
     Task { target: String, line: usize },
     Link { target: String },
-    Read { file: std::path::PathBuf, page: Option<std::path::PathBuf>, title: String },
+    Read { file: std::path::PathBuf, page: Option<std::path::PathBuf> },
 }
 
 pub struct Drawing {

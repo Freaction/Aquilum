@@ -31,6 +31,7 @@ impl Host {
         self.touch_due(now);
         let (at, held) = (point(position), self.touch.held());
         if state == ElementState::Pressed {
+            crate::ui::scroll::touched();
             let dp = self.window().scale_factor();
             self.touch.down(finger.into_raw(), at, stamp(), dp);
             if held {

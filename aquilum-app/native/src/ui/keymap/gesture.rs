@@ -30,6 +30,7 @@ pub const TOUCH_EDGE: f64 = 40.0;
 pub const WHEEL_LINE: f64 = 48.0;
 pub const WHEEL_PAGE_TURN: f64 = 120.0;
 pub const PAGE_GESTURE_GAP: Duration = Duration::from_millis(250);
+pub const MOMENTUM_GAP: Duration = Duration::from_millis(50);
 pub const PAGE_ZONE: f64 = 0.08;
 pub const PAGE_ZONE_MIN: f64 = 40.0;
 pub const PAGE_ZONE_MAX: f64 = 72.0;

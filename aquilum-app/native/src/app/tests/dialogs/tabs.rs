@@ -13,7 +13,7 @@ fn tabs_open_new_select_and_close() {
     let outcome = h.click(plus.x, plus.y);
     assert!(outcome.title);
     assert_eq!(h.app.tabs.tabs().len(), 2);
-    assert!(h.app.tabs.active().path.is_none());
+    assert!(h.app.tabs.active().path().is_none());
     assert!(h.app.note.is_none());
 
     let first = h.app.tabs.tabs()[0].id;
@@ -43,7 +43,7 @@ fn ctrl_shift_click_opens_note_in_new_tab_and_tabs_reorder_by_drag() {
     let b = center(&h, "b");
     h.click_with(b.x, b.y, crate::test_dir::command() | Modifiers::SHIFT);
     assert_eq!(h.tab_paths(), [Some("a".to_owned()), Some("b".to_owned())]);
-    assert_eq!(h.app.tabs.active().path.as_deref(), Some(vault.join("b.md").as_path()));
+    assert_eq!(h.app.tabs.active().path(), Some(vault.join("b.md").as_path()));
 
     let first = 266.0 + 40.0;
     h.drag((first, 20.0), (first + 200.0, 20.0));
@@ -71,4 +71,20 @@ fn tab_menu_renames_note_in_tab() {
     wait_until(250, 20, || renamed.exists() && !vault.join("a.md").exists());
     assert!(renamed.exists());
     assert!(!vault.join("a.md").exists());
+}
+
+#[test]
+fn a_note_in_a_renamed_folder_keeps_its_document_in_the_session() {
+    let mut h = Harness::new();
+    std::fs::create_dir(h.vault.path().join("Встречи")).unwrap();
+    let note = h.write_note("Встречи/c.md", "текст");
+    h.open(note.clone());
+    let session = |h: &Harness, path: &std::path::Path| h.app.session.as_ref().expect("сессия базы").document(&h.app.workspace.core, path);
+    let before = session(&h, &note);
+    let folder = h.vault.path().join("Созвоны");
+    h.app.rename_file(&mut h.root, h.vault.path().join("Встречи"), folder.clone());
+    crate::disk::wait();
+    h.deliver();
+    assert_eq!(h.app.tabs.active().path(), Some(folder.join("c.md").as_path()));
+    assert_eq!(session(&h, &folder.join("c.md")), before, "заметка потеряла бы место прокрутки после переноса папки");
 }

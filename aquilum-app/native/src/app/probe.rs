@@ -32,12 +32,11 @@ impl App {
                 }
             }
             Step::Reader(path) => {
-                let title = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                self.open_reader(root, super::reader::Opening { file: path.clone(), page: None, title, initial: None, peek: false });
+                self.open_reader(root, super::reader::Opening { file: path.clone(), page: None, quote: None });
             }
             Step::CloseReader => {
-                if let Some(super::Popup::Reader(state)) = self.popup.take_if(|popup| matches!(popup, super::Popup::Reader(_))) {
-                    root.remove_layer(state.layer);
+                if self.tabs.active().book().is_some() {
+                    self.close_active_tab(root);
                 }
             }
             Step::Scroll(fraction) => {

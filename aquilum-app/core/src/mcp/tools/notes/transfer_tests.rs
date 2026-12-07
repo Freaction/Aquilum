@@ -81,6 +81,43 @@ fn a_batch_moves_its_own_files_copies_shared_ones_and_reports_only_outside_links
 }
 
 #[test]
+fn a_book_note_takes_its_book_along_and_the_place_in_it_is_found_in_the_new_vault() {
+    let vaults = vaults();
+    write(&vaults.from, "Files/Война и мир.epub", "книга");
+    write(&vaults.from, "Война и мир.md", "---\nПуть к файлу: Files/Война и мир.epub\ncover: https://example.com/a.jpg\nrelated: Ретро.md\n---\n");
+    let key = crate::progress::key(&vaults.from.join("Files/Война и мир.epub")).unwrap();
+    vaults.core.remember_position(&vaults.from, &key, 0.4, Some("epubcfi(/6/8)".into()), false).unwrap();
+
+    let moved = move_notes(&vaults, &["Война и мир"]).unwrap();
+
+    assert_eq!(moved["files"], json!({ "moved": ["Files/Война и мир.epub"], "copied": [] }), "заметка из поля не переносится как файл");
+    let book = vaults.to.join("Files/Война и мир.epub");
+    assert!(book.is_file() && !vaults.from.join("Files/Война и мир.epub").exists());
+    assert!(vaults.from.join("Ретро.md").is_file());
+    let key = crate::progress::key(&book).unwrap();
+    assert_eq!(vaults.core.last_position(&vaults.to, &key), Some((0.4, Some("epubcfi(/6/8)".into()))));
+    let own = vaults.to.join(".aquilum").join("progress").join(format!("{}.json", vaults.core.history.device()));
+    assert!(fs::read_to_string(own).unwrap().contains(&key), "место уехало бы на другие устройства только после первого чтения в новой базе");
+}
+
+#[test]
+fn a_different_file_under_the_same_path_in_the_target_stops_the_move_and_the_same_one_is_reused() {
+    let vaults = vaults();
+    write(&vaults.from, "Files/Война и мир.epub", "книга");
+    write(&vaults.from, "Война и мир.md", "---\nПуть к файлу: Files/Война и мир.epub\n---\n");
+    write(&vaults.to, "Files/Война и мир.epub", "другое издание");
+
+    let error = move_notes(&vaults, &["Война и мир"]).unwrap_err();
+
+    assert!(error.contains("Files/Война и мир.epub"), "{error}");
+    assert!(vaults.from.join("Война и мир.md").is_file(), "заметка указала бы на чужую книгу");
+    write(&vaults.to, "Files/Война и мир.epub", "книга");
+    let moved = move_notes(&vaults, &["Война и мир"]).unwrap();
+    assert_eq!(moved["files"], json!({ "moved": [], "copied": [] }));
+    assert!(vaults.to.join("Война и мир.md").is_file());
+}
+
+#[test]
 fn a_name_taken_in_the_target_stops_the_whole_batch_before_anything_moves() {
     let vaults = vaults();
     write(&vaults.to, "Ретро.md", "уже есть");

@@ -2,11 +2,11 @@ mod mode;
 mod notes;
 mod outline;
 mod panel;
-pub mod reader;
 
 use std::ops::Range;
 use std::path::PathBuf;
 
+pub use aquilum_core::markdown::reader_link as reader;
 pub use mode::{Method, Mode};
 pub use notes::linked_file_path;
 pub use outline::outline;

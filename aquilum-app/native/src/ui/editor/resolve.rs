@@ -62,7 +62,7 @@ pub enum Request {
     View(ImageBrush, Option<std::path::PathBuf>),
     Watch { video: std::path::PathBuf, editor: masonry::core::WidgetId },
     ToggleTask { target: String, line: usize },
-    Read { file: std::path::PathBuf, page: Option<std::path::PathBuf>, title: String },
+    Read { file: std::path::PathBuf, page: Option<std::path::PathBuf> },
     Suggest(Option<Suggestions>),
     LinkTitle { editor: masonry::core::WidgetId, placeholder: String, url: String },
 }

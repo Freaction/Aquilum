@@ -58,7 +58,7 @@ impl App {
 
     pub(super) fn request_panel(&mut self, root: &mut RenderRoot) {
         self.panel_generation += 1;
-        let key = self.tabs.active().path.clone().map(|path| (path, self.panel_mode(), self.panel_method()));
+        let key = self.tabs.active().path().map(ToOwned::to_owned).map(|path| (path, self.panel_mode(), self.panel_method()));
         let refresh = self.listing.is_some() && key.is_some() && key == self.panel_key && self.panel_visible();
         self.panel_key = key;
         if !refresh {
@@ -71,7 +71,7 @@ impl App {
             }
             return;
         }
-        let document = self.tabs.active().path.clone();
+        let document = self.tabs.active().path().map(ToOwned::to_owned);
         if self.panel_mode() == Mode::Outline {
             self.request_outline();
         } else if let (true, Some(workspace), Some(document)) = (self.panel_visible(), self.tree.root(), document) {

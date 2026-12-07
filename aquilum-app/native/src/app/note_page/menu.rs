@@ -13,6 +13,8 @@ pub(in crate::app) enum NoteCommand {
     Undo,
     Redo,
     Wide,
+    Reading,
+    BookNote,
     ExportPdf,
     Reveal,
     CopyPath,
@@ -34,11 +36,13 @@ const NOTE_COMMANDS: [NoteCommand; 9] = [
 ];
 
 impl NoteCommand {
-    fn entry(self, wide: bool) -> (String, icons::Icon) {
+    fn entry(self, wide: bool, noted: bool) -> (String, icons::Icon) {
         match self {
             NoteCommand::Undo => (t("settings.shortcuts.undo"), icons::UNDO),
             NoteCommand::Redo => (t("settings.shortcuts.redo"), icons::REDO),
             NoteCommand::Wide => (t(if wide { "editor.normalWidth" } else { "editor.wideMode" }), icons::MOVE_HORIZONTAL),
+            NoteCommand::Reading => (t("reader.settings"), icons::SETTINGS_2),
+            NoteCommand::BookNote => (t(if noted { "reader.openNote" } else { "reader.createNote" }), icons::FILE_TEXT),
             NoteCommand::ExportPdf => (t("editor.exportPdf"), icons::FILE_TEXT),
             NoteCommand::Reveal => (t("editor.revealFile"), icons::FOLDER),
             NoteCommand::CopyPath => (t("editor.copyPath"), icons::CLIPBOARD),
@@ -64,13 +68,23 @@ impl App {
                 NoteCommand::Redo => !can(true),
                 _ => false,
             };
-            (MenuCommand::Note(command), command.entry(wide), disabled)
+            (MenuCommand::Note(command), command.entry(wide, false), disabled)
         });
         let items: Vec<(MenuCommand, (String, icons::Icon), bool)> = covers.into_iter().map(|action| (MenuCommand::Cover(action), action.entry(), false)).chain(notes).collect();
         let divided = |index: usize| index > 0 && matches!((items[index - 1].0, items[index].0), (MenuCommand::Note(NoteCommand::Redo), _) | (MenuCommand::Cover(_), MenuCommand::Note(_)));
         let entries: Vec<Entry<'_>> = items.iter().enumerate().map(|(index, (_, (label, icon), disabled))| Entry { label, icon: Some(*icon), disabled: *disabled, divided: divided(index) }).collect();
         let menu = Menu::entries(&t("editor.noteActions"), &entries);
         let commands = items.iter().map(|&(command, ..)| command).collect();
+        self.show_menu(root, menu, trigger, |layer| Popup::Menu { layer, commands });
+    }
+
+    pub(in crate::app) fn open_reader_menu(&mut self, root: &mut RenderRoot, trigger: Rect) {
+        let (wide, noted) = (self.interface.wide(), self.reader_has_note());
+        let commands: Vec<NoteCommand> = [NoteCommand::BookNote, NoteCommand::Wide, NoteCommand::Reading].into_iter().filter(|&command| !(self.compact() && command == NoteCommand::Wide)).collect();
+        let labels: Vec<_> = commands.iter().map(|command| command.entry(wide, noted)).collect();
+        let entries: Vec<Entry<'_>> = labels.iter().enumerate().map(|(index, (label, icon))| Entry { label, icon: Some(*icon), disabled: false, divided: index == 1 }).collect();
+        let menu = Menu::entries(&t("reader.actions"), &entries);
+        let commands = commands.into_iter().map(MenuCommand::Note).collect();
         self.show_menu(root, menu, trigger, |layer| Popup::Menu { layer, commands });
     }
 
@@ -83,6 +97,8 @@ impl App {
                 }
             }
             (NoteCommand::Wide, _) => self.toggle_wide_mode(root),
+            (NoteCommand::Reading, _) => self.show_settings(root, crate::ui::settings::schema::Section::Reader),
+            (NoteCommand::BookNote, _) => return self.open_book_note(root),
             (NoteCommand::ExportPdf, _) => self.export_pdf(root),
             (NoteCommand::Reveal, Some(path)) => crate::system::reveal(&path),
             (NoteCommand::CopyPath, Some(path)) => {

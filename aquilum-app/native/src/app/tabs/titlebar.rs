@@ -11,7 +11,7 @@ impl App {
         let window = |command| Outcome { window: Some(command), ..Outcome::default() };
         match action {
             TitlebarAction::Menu(id, at) => {
-                let Some(path) = self.tabs.tabs().iter().find(|t| t.id == *id).and_then(|t| t.path.clone()) else {
+                let Some(path) = self.tabs.tabs().iter().find(|t| t.id == *id).and_then(|t| t.path().map(ToOwned::to_owned)) else {
                     return Outcome::default();
                 };
                 self.open_file_menu(root, vec![path.clone()], path, false, *at, Some(*id));

@@ -19,7 +19,7 @@ impl App {
         match request {
             Request::TableMenu { at, commands } => self.open_table_menu(root, at, commands),
             Request::Suggest(view) => self.show_suggest(root, view),
-            Request::Read { file, page, title } => self.open_reader(root, super::reader::Opening { file, page, title, initial: None, peek: false }),
+            Request::Read { file, page } => self.open_reader(root, super::reader::Opening { file, page, quote: None }),
             Request::ToggleTask { target, line } => self.toggle_task_in_file(root, &target, line),
             Request::View(image, path) => {
                 let sharp = path.and_then(|p| std::fs::read(p).ok()).and_then(|bytes| crate::images::decode(&bytes));

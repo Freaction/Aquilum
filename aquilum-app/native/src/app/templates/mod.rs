@@ -20,7 +20,7 @@ use crate::ui::search::{self, Placeholder};
 use crate::ui::widgets::Slot;
 
 pub use scan::NoteTemplate;
-pub use starters::write_starters;
+pub use starters::{book_note_text, write_starters};
 use starters::template_text;
 
 pub struct TemplatesState {

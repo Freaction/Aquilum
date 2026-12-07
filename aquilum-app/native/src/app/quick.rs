@@ -23,7 +23,7 @@ impl App {
             self.show_settings(root, crate::ui::settings::schema::Section::Dictation);
             return;
         }
-        if self.new_note(root) && let Some(path) = self.tabs.active().path.clone() {
+        if self.new_note(root) && let Some(path) = self.tabs.active().path().map(ToOwned::to_owned) {
             self.quick.start = Some((path, dictate));
             self.start_quick(root);
         }

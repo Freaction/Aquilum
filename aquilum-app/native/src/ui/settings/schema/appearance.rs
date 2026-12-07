@@ -179,20 +179,3 @@ pub(super) fn reader(config: &AppConfig) -> Vec<Block> {
         },
     ]
 }
-
-pub fn reader_quick(config: &AppConfig) -> Vec<Row> {
-    let r = &config.reader;
-    vec![
-        row(
-            t("reader.flow"),
-            None,
-            Control::Segmented { options: vec![t("reader.flowPaginated"), t("reader.flowScrolled")], selected: position(&READER_FLOWS, &r.flow.as_str()) },
-            |c, v| c.reader.flow = pick(&READER_FLOWS, v).to_owned(),
-        ),
-        row(t("reader.fontSize"), None, Control::Number(Number::font_size(r.font.font_size_base)), |c, v| {
-            c.reader.font.font_size_base = font_size(v, 18)
-        }),
-        row(t("reader.lineHeight"), None, Control::Number(Number::new(f64::from(r.line_height), 1.2, 2.4, 0.05)), |c, v| c.reader.line_height = number(v) as f32),
-        row(t("reader.columnWidth"), None, Control::Number(Number::new(f64::from(r.max_width_ch), 30.0, 120.0, 1.0)), |c, v| c.reader.max_width_ch = number(v) as u32),
-    ]
-}

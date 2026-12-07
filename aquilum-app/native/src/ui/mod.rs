@@ -43,7 +43,7 @@ use masonry::core::WidgetTag;
 
 pub use header::{controls_width, panel_label};
 pub use rail::{home_widget, sidebar_label};
-pub use shell::{Chrome, RootParts, root};
+pub use shell::{Chrome, Page, RootParts, root};
 
 pub const ROOT_TAG: WidgetTag<widgets::Slot> = WidgetTag::named("root");
 

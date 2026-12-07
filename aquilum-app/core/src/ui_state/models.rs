@@ -37,6 +37,7 @@ pub enum TabKind {
     Document,
     Empty,
     Graph,
+    Book,
 }
 
 impl TabKind {
@@ -45,6 +46,7 @@ impl TabKind {
             Self::Document => "document",
             Self::Empty => "empty",
             Self::Graph => "graph",
+            Self::Book => "book",
         }
     }
 
@@ -53,6 +55,7 @@ impl TabKind {
             "document" => Ok(Self::Document),
             "empty" => Ok(Self::Empty),
             "graph" => Ok(Self::Graph),
+            "book" => Ok(Self::Book),
             value => Err(rusqlite::Error::FromSqlConversionFailure(
                 index,
                 rusqlite::types::Type::Text,
@@ -152,21 +155,4 @@ pub struct LoadedSession {
     pub tabs: Vec<LoadedTabState>,
     pub views: Vec<LoadedViewState>,
     pub graph_camera: Option<GraphCameraState>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LoadedReaderState {
-    pub current: i64,
-    pub cfi: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SaveReaderStateInput {
-    pub workspace_id: Uuid,
-    pub book_file: String,
-    pub current: i64,
-    pub cfi: Option<String>,
-    pub now_ms: i64,
 }

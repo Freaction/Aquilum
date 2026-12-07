@@ -9,7 +9,7 @@ fn reader_snapshot() {
     let note = h.vault.path().join("a.md");
     h.open(note);
     let _ = h.root.redraw();
-    open_book(&mut h, &book, None, &book.file_stem().unwrap().to_string_lossy());
+    open_book(&mut h, &book, None);
     let size = h.root.size();
     let (w, hh) = (size.width as u16, size.height as u16);
     for i in 0..4 {
@@ -55,6 +55,7 @@ fn quote_links_open_reader_at_quote() {
         assert!(h.reader(), "читалка не открылась");
         h.settle();
         h.settle();
-        std::fs::write(out.join(format!("quote-{n}.png")), h.frame(W as u16, H as u16, 1.0).png()).unwrap();        h.escape();
+        std::fs::write(out.join(format!("quote-{n}.png")), h.frame(W as u16, H as u16, 1.0).png()).unwrap();
+        close_book(&mut h);
     }
 }

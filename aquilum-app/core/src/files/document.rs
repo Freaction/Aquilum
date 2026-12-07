@@ -114,13 +114,28 @@ pub fn write_spliced_atomic(path: &Path, changes: &[(Range<usize>, String)], exp
             }
             out.put_range(&page.text, cursor..page.text.len())?;
         }
+        for (_, appended) in changes {
+            out.put(appended)?;
+        }
         Ok(())
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{head, HEAD_LIMIT};
+    use super::{head, write_spliced_atomic, HEAD_LIMIT};
+
+    #[test]
+    fn a_splice_at_the_end_of_the_file_is_appended() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("note.md");
+        std::fs::write(&path, "текст").unwrap();
+        let end = "текст".len();
+        write_spliced_atomic(&path, &[(end..end, "
+> [!quote] цитата".to_owned())], None).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "текст
+> [!quote] цитата");
+    }
 
     #[test]
     fn the_head_ends_at_the_last_whole_line_or_char() {

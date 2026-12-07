@@ -117,7 +117,7 @@ fn menu(h: &mut Harness) -> (WidgetId, Vec<CoverAction>) {
 }
 
 fn note_menu(h: &mut Harness) -> (WidgetId, Vec<CoverAction>) {
-    h.act(h.app.note_ids.as_ref().unwrap().more, Pressed);
+    h.act(h.app.note_ids.as_ref().unwrap().bar.more, Pressed);
     let Some(Popup::Menu { layer, commands }) = &h.app.popup else { panic!("меню заметки не открыто") };
     let frame = bounds(h, *layer);
     assert!(frame.x0 >= size::SPACE_8 && frame.x1 <= h.app.window.width - size::SPACE_8 + 0.5, "меню «⋯» вышло за край экрана: {frame:?}");

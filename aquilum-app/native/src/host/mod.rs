@@ -12,7 +12,7 @@ use masonry::core::{
 };
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize, Position, Size};
-use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::event_loop::run_on_demand::EventLoopExtRunOnDemand;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{self as wk, ModifiersState, PhysicalKey};
@@ -109,6 +109,7 @@ struct Host {
     live_at: Option<Instant>,
     drop_at: winit::dpi::LogicalPosition<f64>,
     click: Option<(PointerButton, Instant, winit::dpi::PhysicalPosition<f64>, u8)>,
+    wheel: pointer::Wheel,
     touch: touch::Touch,
     ime_text: Option<winit::window::ImeSurroundingText>,
     system_theme: theme::SystemTheme,

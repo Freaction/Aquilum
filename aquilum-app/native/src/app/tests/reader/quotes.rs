@@ -3,13 +3,10 @@ use crate::ui::reader::ReaderView;
 use masonry::kurbo::Rect;
 
 fn quote_selection(h: &mut Harness, from: (f64, f64), to: (f64, f64)) {
-    h.drag(from, to);
+    h.drag(spot(h, from.0, from.1), spot(h, to.0, to.1));
     let _ = h.root.redraw();
     h.deliver();
-    let quote = match &h.app.popup {
-        Some(Popup::Reader(state)) => state.ids.quote.unwrap(),
-        _ => panic!("читалка закрылась"),
-    };
+    let quote = h.app.reader.as_ref().expect("читалка закрылась").ids.quote.unwrap();
     let button = h.root.get_widget(quote).unwrap().ctx().bounding_box();
     assert!(button.width() > 0.0, "нет кнопки цитаты");
     h.click(button.center().x, button.center().y);
@@ -19,10 +16,8 @@ fn quote_selection(h: &mut Harness, from: (f64, f64), to: (f64, f64)) {
 
 fn quote_boxes(h: &mut Harness) -> Vec<(String, Vec<Rect>)> {
     let _ = h.root.redraw();
-    match &h.app.popup {
-        Some(Popup::Reader(state)) => h.root.get_widget(state.layer).and_then(|w| w.downcast::<ReaderView>().map(|v| v.inner().quote_boxes())).unwrap(),
-        _ => panic!("читалка закрылась"),
-    }
+    let origin: masonry::kurbo::Vec2 = spot(h, 0.0, 0.0).into();
+    reading(h, ReaderView::quote_boxes).into_iter().map(|(cfi, rects)| (cfi, rects.into_iter().map(|r| r + origin).collect())).collect()
 }
 
 #[test]
@@ -31,27 +26,28 @@ fn reader_quotes_round_trip() {
     let (file, page) = book_note(&h, "Заметки о книге");
     h.open(page.clone());
     let _ = h.root.redraw();
-    open_book(&mut h, &file, Some(&page), "Книга");
-    quote_selection(&mut h, (120.0, 160.0), (420.0, 220.0));
-    let text = h.app.text.to_string();
+    open_book(&mut h, &file, Some(&page));
+    quote_selection(&mut h, (0.6, 0.37), (0.05, 0.27));
+    let text = std::fs::read_to_string(&page).unwrap();
     let found = crate::reader::quotes::find(&text);
-    assert_eq!(found.len(), 1, "{text}");
+    assert_eq!(found.len(), 1, "цитата не дописана в закрытую страницу книги: {text}");
     assert_eq!(found[0].label, "1");
     assert_eq!(found[0].book.as_deref(), Some("Files/книга.fb2"));
     assert!(found[0].cfi.starts_with("epubcfi(/6/2!"), "{}", found[0].cfi);
     assert!(text[found[0].text.clone()].contains("Абзац номер"), "{text}");
-    h.save_now();
-    assert!(std::fs::read_to_string(&page).unwrap().contains("[!quote]"), "цитата не сохранена в файл");
     let _ = h.root.redraw();
-    let label = match &h.app.popup {
-        Some(Popup::Reader(state)) => h.root.get_widget(state.layer).and_then(|w| w.downcast::<ReaderView>().map(|v| v.inner().label_rects())).unwrap(),
-        _ => panic!("читалка закрылась"),
-    };
+    let label = reading(&h, ReaderView::label_rects);
     assert_eq!(label.len(), 1, "метка цитаты не нарисована");
-    h.click(label[0].center().x, label[0].center().y);
-    assert!(!h.reader(), "щелчок по метке не закрыл читалку");
-    let selected = h.root.get_widget(h.app.editor_id().unwrap()).and_then(|w| w.downcast::<crate::ui::editor::TextEditor>()).unwrap().inner().selected();
-    assert_eq!(selected, text[found[0].text.clone()]);
+    let (x, y) = spot(&h, 0.0, 0.0);
+    h.click(label[0].center().x + x, label[0].center().y + y);
+    h.deliver();
+    let _ = h.root.redraw();
+    assert!(!h.reader(), "щелчок по метке не увёл со вкладки книги");
+    assert_eq!(h.app.tabs.active().path(), Some(page.as_path()), "щелчок по метке не вернул на страницу книги");
+    assert_eq!(h.app.tabs.tabs().len(), 2, "страница книги открылась второй вкладкой");
+    let flashed = h.root.get_widget(h.app.editor_id().unwrap()).and_then(|w| w.downcast::<crate::ui::editor::TextEditor>()).unwrap().inner().flashed().unwrap();
+    let lit = h.app.text.byte_slice(flashed.start + h.app.hidden..flashed.end + h.app.hidden).to_string();
+    assert_eq!(lit, text[found[0].text.clone()], "цитата в заметке не подсвечена");
     let url = format!("aquilum-reader:cfi={}", found[0].cfi.replace('(', "%28").replace(')', "%29"));
     h.app.open_target(&mut h.root, crate::links::Target::Url(url), false);
     h.deliver();
@@ -63,9 +59,9 @@ fn two_quotes(h: &mut Harness) {
     let (file, page) = book_note(h, "Заметки о книге");
     h.open(page.clone());
     let _ = h.root.redraw();
-    open_book(h, &file, Some(&page), "Книга");
-    quote_selection(h, (300.0, 150.0), (500.0, 330.0));
-    quote_selection(h, (200.0, 380.0), (600.0, 470.0));
+    open_book(h, &file, Some(&page));
+    quote_selection(h, (0.3, 0.25), (0.5, 0.55));
+    quote_selection(h, (0.2, 0.63), (0.6, 0.78));
 }
 
 fn distance(shot: &crate::render::Renderer, x: f64, y: f64) -> i32 {
@@ -93,7 +89,7 @@ fn a_quote_hugs_its_lines_without_gaps_or_trailing_spaces() {
 fn the_quote_you_came_from_is_brightest_and_hovering_deepens_the_others() {
     let mut h = Harness::new();
     two_quotes(&mut h);
-    h.escape();
+    close_book(&mut h);
     let found = crate::reader::quotes::find(&crate::rope::Text(&h.app.text));
     let url = format!("aquilum-reader:cfi={}", found[1].cfi.replace('(', "%28").replace(')', "%29"));
     h.app.open_target(&mut h.root, crate::links::Target::Url(url), false);
@@ -114,4 +110,18 @@ fn the_quote_you_came_from_is_brightest_and_hovering_deepens_the_others() {
     let hovered = distance(&h.frame(W as u16, H as u16, 1.0), ax, ay);
     assert!(hovered > plain, "при наведении цитата не стала насыщеннее: {hovered} против {plain}");
     assert!(hovered < active, "наведённая цитата ярче той, на которую перешли: {hovered} против {active}");
+}
+
+
+#[test]
+fn a_quote_from_a_book_without_a_note_makes_the_note() {
+    let mut h = Harness::new();
+    let (file, _) = book_note(&h, "");
+    std::fs::remove_file(h.vault.path().join("📖 Книга.md")).unwrap();
+    super::loose::read_from_tree(&mut h, &file);
+    quote_selection(&mut h, (0.6, 0.37), (0.05, 0.27));
+    let page = h.app.tabs.active().book().and_then(|book| book.page.clone()).expect("заметка книги не создалась");
+    let found = crate::reader::quotes::find(&std::fs::read_to_string(&page).unwrap());
+    assert_eq!(found.len(), 1, "цитата не попала в новую заметку");
+    assert_eq!(found[0].book.as_deref(), Some("Files/книга.fb2"));
 }

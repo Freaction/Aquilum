@@ -23,7 +23,6 @@ mod tests;
 mod trash;
 mod types;
 
-pub use appearance::reader_quick;
 pub use data::templates_path;
 pub use dictation::DictationState;
 pub use mcp::new_token;

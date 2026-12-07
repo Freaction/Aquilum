@@ -65,6 +65,7 @@ pub fn run(args: Args, mut event_loop: EventLoop) -> Result<(), String> {
         live_at: None,
         drop_at: winit::dpi::LogicalPosition::new(0.0, 0.0),
         click: None,
+        wheel: super::pointer::Wheel::Idle,
         touch: touch::Touch::default(),
         ime_text: None,
     };

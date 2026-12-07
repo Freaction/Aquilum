@@ -9,15 +9,13 @@ fn pdf_note(h: &Harness) -> (std::path::PathBuf, std::path::PathBuf) {
 }
 
 fn pdf_state(h: &Harness) -> Option<(u32, String, f64)> {
-    let Some(Popup::Reader(s)) = &h.app.popup else { return None };
-    h.root.get_widget(s.layer)?.downcast::<ReaderView>()?.inner().position()
+    h.reader().then(|| reading(h, ReaderView::position)).flatten()
 }
 
 pub(super) fn wait_pdf(h: &mut Harness) {
     assert!(
         h.wait_for(|h| {
-            let Some(Popup::Reader(s)) = &h.app.popup else { return false };
-            h.root.get_widget(s.layer).unwrap().downcast::<ReaderView>().unwrap().inner().pdf_rendered()
+            h.reader() && reading(h, ReaderView::pdf_rendered)
         }),
         "PDF did not render"
     );
@@ -30,7 +28,7 @@ pub(super) fn wait_pdf(h: &mut Harness) {
 fn pdf_progress_survives_close_reopen_and_application_restart() {
     let mut h = Harness::new();
     let (file, page) = pdf_note(&h);
-    open_book(&mut h, &file, Some(&page), "PDF");
+    open_book(&mut h, &file, Some(&page));
     wait_pdf(&mut h);
     assert_eq!(pdf_state(&h).unwrap().0, 3);
     turn_pages(&mut h, 1);
@@ -43,14 +41,14 @@ fn pdf_progress_survives_close_reopen_and_application_restart() {
     h.app.save_reader(&mut h.root);
     let saved = std::fs::read_to_string(&page).unwrap();
     assert!(saved.contains("pages: 2/3"), "{saved}");
-    assert!(saved.contains(&before.1), "exact PDF position is missing: {saved}");
-    h.escape();
-    open_book(&mut h, &file, Some(&page), "PDF");
+    assert_eq!(saved_place(&h, &file), Some(before.1.clone()), "exact PDF position is missing");
+    close_book(&mut h);
+    open_book(&mut h, &file, Some(&page));
     wait_pdf(&mut h);
     assert_eq!(pdf_state(&h).unwrap(), before);
-    h.escape();
+    close_book(&mut h);
     let mut h = h.restarted(1.0);
-    open_book(&mut h, &file, Some(&page), "PDF");
+    open_book(&mut h, &file, Some(&page));
     wait_pdf(&mut h);
     assert_eq!(pdf_state(&h).unwrap(), before);
     h.snapshot("pdf-reader.png");
@@ -60,16 +58,16 @@ fn pdf_progress_survives_close_reopen_and_application_restart() {
 fn pdf_can_resume_without_a_book_note_and_zoom_does_not_scale_the_interface() {
     let mut h = Harness::new();
     let (file, _) = pdf_note(&h);
-    open_book(&mut h, &file, None, "PDF");
+    open_book(&mut h, &file, None);
     wait_pdf(&mut h);
     turn_pages(&mut h, 2);
     let ui_scale = h.app.scale();
     let command = crate::ui::keymap::Command::ZoomIn;
     assert!(h.app.command(&mut h.root, command).is_some());
     let before = pdf_state(&h).unwrap();
-    h.escape();
+    close_book(&mut h);
     assert_eq!(h.app.scale(), ui_scale);
-    open_book(&mut h, &file, None, "PDF");
+    open_book(&mut h, &file, None);
     wait_pdf(&mut h);
     assert_eq!(pdf_state(&h).unwrap(), before);
 }
@@ -79,7 +77,7 @@ fn pdf_can_resume_without_a_book_note_and_zoom_does_not_scale_the_interface() {
 fn real_pdf_partial_redraw_matches_full_redraw_during_zoom_and_pan() {
     let mut h = Harness::new();
     let file = std::path::PathBuf::from(std::env::var_os("AQUILUM_PDF_FIXTURE").expect("PDF fixture path"));
-    open_book(&mut h, &file, None, "PDF");
+    open_book(&mut h, &file, None);
     wait_pdf(&mut h);
     let mut renderer = crate::render::Renderer::new(2);
     for index in 0..6 {

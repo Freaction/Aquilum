@@ -135,6 +135,13 @@ pub(super) const ENGINE: Option<Engine> = Some(Engine {
     library: Library { name: "sherpa-onnx-c-api.dll", bytes: 4_888_064 },
 });
 
+#[cfg(all(windows, target_arch = "aarch64"))]
+pub(super) const ENGINE: Option<Engine> = Some(Engine {
+    archive: Archive { name: "sherpa-onnx-v2.0.3-win-arm64-shared-MT-Release-no-tts-lib.tar.bz2", folder: "", sha256: "a23808658d58808a2e47e8dbc82484b15c8b0833c524fcff9cc44546c1e52f1f", bytes: 7_910_776 },
+    runtime: Library { name: "onnxruntime.dll", bytes: 17_635_328 },
+    library: Library { name: "sherpa-onnx-c-api.dll", bytes: 5_007_360 },
+});
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(super) const ENGINE: Option<Engine> = Some(Engine {
     archive: Archive { name: "sherpa-onnx-v2.0.3-linux-x64-shared-no-tts-lib.tar.bz2", folder: "", sha256: "7e8dcc277dfab8efdb4a3461df46983fa565a95313732ecb4ae1682f0b3ff58d", bytes: 9_754_798 },
@@ -171,7 +178,7 @@ pub(super) const ENGINE: Option<Engine> = Some(Engine {
 });
 
 #[cfg(not(any(
-    all(windows, target_arch = "x86_64"),
+    all(windows, any(target_arch = "x86_64", target_arch = "aarch64")),
     all(target_os = "linux", target_arch = "x86_64"),
     all(target_os = "macos", any(target_arch = "aarch64", target_arch = "x86_64")),
     all(target_os = "android", any(target_arch = "aarch64", target_arch = "x86_64")),

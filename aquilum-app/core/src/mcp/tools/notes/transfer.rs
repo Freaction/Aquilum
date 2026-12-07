@@ -1,6 +1,10 @@
 use super::*;
 use super::moves::free;
 use crate::files::attachments::resolve_attachments_impl;
+use crate::progress;
+use crate::search::fields::note_fields;
+use crate::search::fields::value::FieldKind;
+use crate::search::paths::{is_note, slash_path, strip_root};
 use crate::search::wiki::parser::attachments;
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
@@ -17,6 +21,13 @@ pub(super) fn across(core: &Core, vault: &Vault, destination: &Vault, notes: &[P
         .filter(|path| !moving.contains(path))
         .collect();
     let files = embedded(vault, notes);
+    let taken = |file: &&String| {
+        let (from, to) = (vault.root.join(file), destination.root.join(file));
+        to.exists() && progress::key(&from).ok() != progress::key(&to).ok()
+    };
+    if let Some(file) = files.iter().find(taken) {
+        return Err(format!("В базе назначения уже есть другой файл: {file}"));
+    }
     let shared = shared(vault, &moving, &files);
     for (note, target) in notes.iter().zip(targets) {
         gate::move_across(core, note, target).map_err(|error| error.to_string())?;
@@ -24,17 +35,17 @@ pub(super) fn across(core: &Core, vault: &Vault, destination: &Vault, notes: &[P
     let (mut moved, mut copied) = (Vec::new(), Vec::new());
     for file in files {
         let (from, to) = (vault.root.join(&file), destination.root.join(&file));
-        if to.exists() {
-            continue;
+        if !to.exists() {
+            free(destination, &to)?;
+            if shared.contains(&file) {
+                gate::copy(core, &from, &to).map_err(|error| error.to_string())?;
+                copied.push(file);
+            } else {
+                gate::move_across(core, &from, &to).map_err(|error| error.to_string())?;
+                moved.push(file);
+            }
         }
-        free(destination, &to)?;
-        if shared.contains(&file) {
-            gate::copy(core, &from, &to).map_err(|error| error.to_string())?;
-            copied.push(file);
-        } else {
-            gate::move_across(core, &from, &to).map_err(|error| error.to_string())?;
-            moved.push(file);
-        }
+        core.carry_position(&destination.root, &to).map_err(|error| error.to_string())?;
     }
     Ok(json!({
         "moved": targets.iter().map(|target| destination.relative(target)).collect::<Vec<_>>(),
@@ -48,9 +59,17 @@ fn embedded(vault: &Vault, notes: &[PathBuf]) -> BTreeSet<String> {
     notes
         .iter()
         .flat_map(|note| {
-            let names = std::fs::read_to_string(note).map(|text| attachments(&text)).unwrap_or_default();
+            let text = std::fs::read_to_string(note).unwrap_or_default();
+            let names = attachments(&text);
             let found = resolve_attachments_impl(&vault.root, note.parent().unwrap_or(&vault.root), names.clone());
-            names.into_iter().zip(found).filter_map(|(name, found)| found.or_else(|| vault.root.join(&name).is_file().then(|| name.replace('\\', "/"))))
+            let embeds = names.into_iter().zip(found).filter_map(|(name, found)| found.or_else(|| vault.root.join(&name).is_file().then(|| name.replace('\\', "/"))));
+            let fields = note_fields(&text)
+                .into_iter()
+                .filter(|field| field.kind == FieldKind::Text)
+                .map(|field| vault.root.join(field.text.trim()))
+                .filter(|path| path.is_file() && !is_note(path))
+                .filter_map(|path| strip_root(&vault.root, &path).map(slash_path));
+            embeds.chain(fields).collect::<Vec<_>>()
         })
         .collect()
 }

@@ -63,7 +63,7 @@ impl TextEditor {
         resolver.request(match action {
             crate::ui::editor::embed::Action::Task { target, line } => Request::ToggleTask { target, line },
             crate::ui::editor::embed::Action::Link { target } => Request::Open { target, wiki: true, new_tab },
-            crate::ui::editor::embed::Action::Read { file, page, title } => Request::Read { file, page, title },
+            crate::ui::editor::embed::Action::Read { file, page } => Request::Read { file, page },
         });
         ctx.set_handled();
         true

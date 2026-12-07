@@ -83,7 +83,7 @@ fn workspace_dialog_switches_vaults() {
     assert!(h.app.popup.is_none());
     assert!(same_path(h.app.tree.root().unwrap(), second.path()));
     assert!(h.app.note.is_none());
-    assert!(h.app.tabs.active().path.is_none());
+    assert!(h.app.tabs.active().path().is_none());
 
     open_dialog(&mut h);
     h.act(row(&h, &first), RowAction::Open);

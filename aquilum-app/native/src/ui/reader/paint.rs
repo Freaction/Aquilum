@@ -3,29 +3,11 @@ use super::*;
 impl ReaderView {
     pub(super) fn draw(&mut self, ctx: &mut PaintCtx<'_>, painter: &mut Painter<'_>) {
         let tm = theme::current();
-        let window = ctx.content_box();
-        painter.fill(window, tm.bg_canvas).draw();
-        let room = self.room;
-        let header = Rect::new(0.0, 0.0, window.width(), room.y0 + self.header);
-        painter.fill(header, tm.bg_surface).draw();
-        let border = header.y1 + size::BORDER_1 / 2.0;
-        painter.stroke(&Segment::new((0.0, border), (window.width(), border)), &Stroke::new(size::BORDER_1), tm.border_subtle).draw();
-
         let line = Self::line_height();
-        let side = size::SPACE_12 + size::SIZE_32 * 2.0 + size::SPACE_4 + size::SPACE_12;
-        let inner = (room.width() - side * 2.0).max(1.0);
-        let top = room.y0 + ((self.header - line * 2.0 - size::SPACE_2) / 2.0).round();
-        let centered = |width: f32| room.x0 + (room.width() - f64::from(width)) / 2.0;
-        let title = if self.title.is_empty() { t("reader.book") } else { self.title.clone() };
-        let layout = self.title_line.layout(ctx, &title, inner, Style::ui(line));
-        render_text(painter, Affine::translate((centered(layout.width()), top)), layout, &[tm.text_primary.into()], true);
-        let pages = match self.session.pdf() {
-            Some(pdf) => format!("{}/{} · {:.0}%", self.current(), self.total, pdf.scale() * 100.0),
-            None => format!("{}/{}", self.current(), self.total),
-        };
-        let layout = self.pages_line.layout(ctx, &pages, inner, Style::ui(line));
-        render_text(painter, Affine::translate((centered(layout.width()), top + line + size::SPACE_2)), layout, &[tm.text_secondary.into()], true);
-
+        let pages = format!("{} / {}", self.current(), self.total);
+        let layout = self.pages_line.layout(ctx, &pages, self.room.width(), Style::ui(line));
+        let at = (self.room.center().x - f64::from(layout.width()) / 2.0, self.room.y1 - Self::footer() + size::SPACE_8);
+        render_text(painter, Affine::translate(at), layout, &[tm.text_tertiary.into()], true);
         if self.is_pdf() {
             self.draw_pdf(ctx, painter);
         } else {
@@ -109,13 +91,6 @@ impl ReaderView {
 
         }
 
-        let footer = room.y1 - PROGRESS - size::BORDER_1;
-        painter.fill(Rect::new(0.0, footer, window.width(), window.height()), tm.bg_surface).draw();
-        painter.stroke(&Segment::new((0.0, footer + 0.5), (window.width(), footer + 0.5)), &Stroke::new(size::BORDER_1), tm.border_subtle).draw();
-        let bar = Rect::new(room.x0, room.y1 - PROGRESS, room.x1, room.y1);
-        painter.fill(bar, tm.bg_surface_subtle).draw();
-        painter.fill(Rect::new(bar.x0, bar.y0, bar.x0 + bar.width() * self.bar.value(), bar.y1), tm.text_primary.multiply_alpha(0.45)).draw();
-
         if self.quote_button.is_some() && self.ordered().is_some() && !self.selecting {
             let shape = RoundedRect::from_rect(self.toolbar, size::RADIUS_XL);
             box_shadow(painter, shape, tm.elevation_md);
@@ -126,13 +101,6 @@ impl ReaderView {
             let line = Self::line_height();
             let layout = self.preview_line.layout(ctx, &text, self.preview.width().max(1.0), Style::ui(line));
             render_text(painter, Affine::translate((self.preview.x0, self.preview.y0 + ((self.preview.height() - line) / 2.0).round())), layout, &[tm.text_secondary.into()], true);
-        }
-
-        if self.popover.is_some() {
-            let shape = RoundedRect::from_rect(self.popover_rect, size::RADIUS_XL);
-            box_shadow(painter, shape, tm.elevation_float);
-            box_shadow(painter, shape, tm.shadow_ring);
-            painter.fill(shape, tm.dialog_bg).draw();
         }
     }
 }

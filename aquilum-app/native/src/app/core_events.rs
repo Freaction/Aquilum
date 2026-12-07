@@ -57,7 +57,7 @@ impl App {
                 CoreEvent::ContentChanged(paths) => edited.extend(paths.into_iter().map(PathBuf::from)),
                 CoreEvent::LinksChanged => links_changed = true,
                 CoreEvent::NoteHistoryChanged(changed) => {
-                    history_changed |= self.tabs.active().path.as_deref() == Some(Path::new(&changed.path));
+                    history_changed |= self.tabs.active().path() == Some(Path::new(&changed.path));
                 }
                 CoreEvent::NotesRelocated(relocation) => {
                     for moved in &relocation.moves {

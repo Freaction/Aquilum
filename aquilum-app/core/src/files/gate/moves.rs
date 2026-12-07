@@ -5,12 +5,13 @@ use crate::files::error::FileCommandError;
 use crate::files::models::FileRenameResult;
 use crate::files::rename::rename_with_links;
 use crate::history::Source;
-use crate::search::paths::is_note;
+use crate::search::paths::{is_note, strip_root};
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
 pub fn rename(core: &Core, from: &Path, to: &Path) -> Result<FileRenameResult, FileCommandError> {
-    let (rewrites, relocation) = relocating(core, from, to, || rename_with_links(&core.search, from, to))?;
+    let root = core.known_roots().into_iter().filter(|root| strip_root(root, from).is_some()).max_by_key(|root| root.components().count());
+    let (rewrites, relocation) = relocating(core, from, to, || rename_with_links(&core.search, root.as_deref(), from, to))?;
     let rewritten: Vec<PathBuf> = rewrites
         .into_iter()
         .filter(|rewrite| {

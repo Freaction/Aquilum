@@ -26,12 +26,17 @@ impl App {
     }
 
     pub(in crate::app) fn replace_root(&mut self, root: &mut RenderRoot) {
+        let reading = self.reader.is_some();
+        self.close_reader(root);
         let widget = self.build_ui();
         root.set_default_properties(Arc::new(theme::default_properties()));
         root.edit_widget_with_tag(ROOT_TAG, |mut slot| Slot::set_child(&mut slot, widget));
         self.render_panel(root);
         self.update.bar = None;
         self.show_update_bar(root);
+        if reading {
+            self.show_active(root);
+        }
     }
 
     pub(in crate::app) fn restyle(&mut self, root: &mut RenderRoot, fonts: bool, primary: Option<&str>) {
@@ -74,7 +79,6 @@ impl App {
         let tab_title = self.tabs.active().label();
         let note = self.note_widget();
         let graph = self.graph_widget();
-        let graph_active = self.tabs.active().graph && self.tree.root().is_some();
         let target = self.visible_panels();
         let from = self.shown.replace(target).unwrap_or(target);
         let parts = ui::RootParts {
@@ -89,15 +93,13 @@ impl App {
             tabs,
             active_tab: self.tabs.active_index(),
             tab_title: &tab_title,
-            empty_tab: self.tabs.active().path.is_none() && self.note.is_none() && self.tree.root().is_some(),
-            vault_open: self.tree.root().is_some(),
+            page: self.page(),
             vault_error: self.vault_error.as_deref(),
             panel_open: target.1,
             panel_from: from.1,
             panel_mode: self.panel_mode(),
             has_analysis: !self.panel_methods().is_empty(),
             graph,
-            graph_active,
             screen: self.interface.screen(),
         };
         let (widget, chrome) = ui::root(self.tree.widget(), parts);

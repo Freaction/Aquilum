@@ -105,7 +105,8 @@ impl App {
         self.finish(root, effect)
     }
 
-    fn finish(&mut self, root: &mut RenderRoot, effect: Effect) -> Outcome {
+    pub(in crate::app) fn finish(&mut self, root: &mut RenderRoot, effect: Effect) -> Outcome {
+        self.apply_reader_settings(root);
         match effect {
             Effect::None => Outcome::default(),
             Effect::Dictation => {
@@ -159,17 +160,12 @@ impl App {
         if let Some(slot) = self.popup_bindings() {
             *slot = bindings;
         }
-        if let Some(Popup::Reader(state)) = &self.popup {
-            let settings = crate::app::reader::reader_settings(&self.workspace.core.settings.get_config());
-            root.edit_widget(state.layer, |mut w| crate::ui::reader::ReaderView::set_settings(&mut w.downcast(), settings));
-        }
         Some(self.finish(root, effect))
     }
 
     fn popup_bindings(&mut self) -> Option<&mut HashMap<WidgetId, Binding>> {
         match &mut self.popup {
             Some(Popup::Settings { dialog, menu: None }) => Some(&mut dialog.bindings),
-            Some(Popup::Reader(state)) => Some(&mut state.bindings),
             _ => None,
         }
     }

@@ -18,7 +18,7 @@ pub(crate) fn sample_book(extension: &str) -> Vec<u8> {
 }
 
 pub(crate) fn settings(size: f32, scrolled: bool) -> super::page::Settings {
-    super::page::Settings { family: "iA Writer Quattro".into(), size, weight: 400.0, line_height: 1.6, justify: true, hyphenate: true, max_width_ch: 65, margin: 48.0, scrolled }
+    super::page::Settings { family: "iA Writer Quattro".into(), size, weight: 400.0, line_height: 1.6, justify: true, hyphenate: true, max_width_ch: 65, margin: 48.0, scrolled, wide: false }
 }
 
 pub(crate) fn book_file(content: String) -> (tempfile::TempDir, PathBuf) {

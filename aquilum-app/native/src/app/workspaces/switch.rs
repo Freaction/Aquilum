@@ -36,6 +36,7 @@ impl App {
     }
 
     pub(in crate::app) fn load_vault(&mut self, root: &mut RenderRoot, path: Option<PathBuf>) {
+        self.close_reader(root);
         self.leave_note();
         if let Some(session) = &mut self.session {
             session.save(&self.workspace.core, &mut self.tabs);

@@ -8,6 +8,7 @@ use super::zip::Zip;
 pub struct Epub {
     zip: Zip,
     pub sections: Vec<(String, String)>,
+    pub title: Option<String>,
 }
 
 
@@ -69,7 +70,8 @@ impl Epub {
                 (href, Cfi::Point(vec![element_path(&opf, itemref)]).to_string())
             })
             .collect();
-        Some(Epub { zip, sections })
+        let title = descendants(&opf, Dom::ROOT, "title").next().map(|title| opf.node(title).children.iter().filter_map(|&text| opf.text_of(text)).collect());
+        Some(Epub { zip, sections, title })
     }
 
     pub fn size(&self, index: usize) -> usize {

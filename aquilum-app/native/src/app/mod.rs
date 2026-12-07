@@ -78,7 +78,6 @@ pub(in crate::app) enum Popup {
     SortMenu { layer: WidgetId, button: WidgetId },
     TabsMenu { layer: WidgetId, button: WidgetId },
     Viewer { layer: WidgetId },
-    Reader(Box<reader::ReaderState>),
     Search(search::SearchState),
     Templates(templates::TemplatesState),
     Workspaces(workspaces::WorkspacesState),
@@ -120,6 +119,7 @@ pub struct App {
     popup: Option<Popup>,
     typing: Option<(crate::ui::settings::schema::Setter, String, usize)>,
     graph: graph_page::GraphState,
+    reader: Option<Box<reader::ReaderState>>,
     suggest_layer: Option<(WidgetId, WidgetId)>,
     editor_menu: Option<(WidgetId, WidgetId, &'static [editor_requests::EditorCommand])>,
     find: Option<crate::ui::find::FindBar>,
@@ -181,5 +181,5 @@ pub struct App {
     pub open_error: Option<(PathBuf, String)>,
     pub open_error_ids: Option<crate::ui::note::OpenErrorIds>,
     pub save_error_ids: Option<crate::ui::note::SaveErrorIds>,
-    pub pending_reveal: Option<(PathBuf, usize)>,
+    pending_reveal: Option<(PathBuf, tabs::open::Reveal)>,
 }

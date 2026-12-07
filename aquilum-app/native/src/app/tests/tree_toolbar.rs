@@ -51,7 +51,7 @@ fn new_note_goes_into_clicked_folder_and_starts_rename() {
     press(&mut h, new_note);
     let created = folder.join("Без названия.md");
     assert!(created.is_file(), "заметка не создана в выбранной папке");
-    assert_eq!(h.app.tabs.active().path.as_deref(), Some(created.as_path()), "новая заметка не открылась");
+    assert_eq!(h.app.tabs.active().path(), Some(created.as_path()), "новая заметка не открылась");
     assert_eq!(h.app.tree.renaming(), Some(created), "строка новой заметки не перешла в переименование");
 }
 

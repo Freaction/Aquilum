@@ -10,5 +10,6 @@ impl App {
         if let Some(ids) = &self.note_ids {
             ids.column.edit(root, |mut column| EditorColumn::set_wide(&mut column, wide));
         }
+        self.apply_reader_settings(root);
     }
 }

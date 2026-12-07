@@ -3,7 +3,7 @@ use super::*;
 impl ReaderView {
     pub(super) fn key_event(&mut self, ctx: &mut EventCtx<'_>, event: &TextEvent) {
         let command = keymap::pressed(&[Scope::Text, Scope::Reader, Scope::Global], event);
-        if command == Some(Command::Copy) && self.popover.is_none() {
+        if command == Some(Command::Copy) {
             if let Some((from, to)) = self.ordered() {
                 ctx.set_clipboard(self.session.text(from, to));
                 ctx.set_handled();
@@ -11,10 +11,10 @@ impl ReaderView {
             return;
         }
         match command {
-            Some(Command::Close) => {
-                ctx.submit_action::<ReaderAction>(if self.popover.is_some() { ReaderAction::Settings } else { ReaderAction::Close });
+            Some(Command::Close) if self.selection.is_some() => {
+                self.selection = None;
+                ctx.request_layout();
             }
-            _ if self.popover.is_some() => return,
             Some(command @ (Command::ZoomIn | Command::ZoomOut | Command::ZoomReset)) if self.is_pdf() => {
                 self.zoom_pdf(command);
                 ctx.request_layout();
@@ -47,17 +47,11 @@ impl ReaderView {
                     ctx.request_anim_frame();
                 }
                 let local = p - self.body.origin().to_vec2();
-                let quote = if self.popover.is_some() { None } else { self.quote_rects.iter().position(|(_, rects)| rects.iter().any(|r| r.contains(local))) };
+                let quote = self.quote_rects.iter().position(|(_, rects)| rects.iter().any(|r| r.contains(local)));
                 self.set_quote_hover(ctx, quote);
             }
             PointerEvent::Down(down) if keymap::pointer::press(down.button) => {
                 let p = ctx.local_position(down.state.position);
-                if self.popover.is_some() {
-                    if self.body.contains(p) && !self.popover_rect.contains(p) {
-                        ctx.submit_action::<ReaderAction>(ReaderAction::Settings);
-                    }
-                    return;
-                }
                 if self.quote_button.is_some() && self.selection.is_some() && self.toolbar.contains(p) {
                     return;
                 }
@@ -91,9 +85,6 @@ impl ReaderView {
                 ctx.request_layout();
             }
             PointerEvent::Scroll(PointerScrollEvent { delta, state, .. }) => {
-                if self.popover.is_some() {
-                    return;
-                }
                 let d = crate::ui::scroll::pixels(delta, ctx.scale_factor(), ctx.content_box().height());
                 let (dx, dy) = (d.x, d.y);
                 if self.settings.scrolled {
@@ -101,7 +92,7 @@ impl ReaderView {
                     self.moved(ctx, changed);
                     return;
                 }
-                let (now, from) = (std::time::Instant::now(), ctx.local_position(state.position));
+                let (now, from) = (std::time::Instant::now(), (ctx.local_position(state.position), crate::ui::scroll::contact()));
                 let ongoing = self.swipe.filter(|&(at, _, start)| start == from && now.saturating_duration_since(at) < keymap::gesture::PAGE_GESTURE_GAP);
                 let turned = ongoing.is_some_and(|(_, turned, _)| turned);
                 self.swipe = Some((now, turned, from));

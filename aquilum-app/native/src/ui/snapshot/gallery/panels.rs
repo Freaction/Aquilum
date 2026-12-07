@@ -52,6 +52,6 @@ fn history(scene: &Scene) {
     );
     let (view, _) = backlinks::version_view("Агент · 8 октября в 14:05", true, true, &lines, None);
     chrome.version_page.edit(&mut root, |mut slot| Slot::set_child(&mut slot, view));
-    chrome.pages.edit(&mut root, |mut pages| masonry::widgets::IndexedStack::set_active_child(&mut pages, 2));
+    chrome.pages.edit(&mut root, |mut pages| masonry::widgets::IndexedStack::set_active_child(&mut pages, crate::ui::Page::Version as usize));
     scene.save(&mut root, "history");
 }

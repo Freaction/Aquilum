@@ -1,3 +1,4 @@
+use masonry::app::RenderRoot;
 use masonry::core::{NewWidget, PropertySet, Widget, WidgetId};
 use masonry::layout::Length;
 use masonry::properties::types::{CrossAxisAlignment, MainAxisAlignment};
@@ -39,15 +40,10 @@ pub struct NoteIds {
     pub dictation: Handle<Slot>,
     pub back: WidgetId,
     pub forward: WidgetId,
-    pub focus: WidgetId,
-    pub focus_button: Handle<TextButton>,
-    pub focus_shown: Handle<Slot>,
+    pub bar: Bar,
     pub focus_hidden: Vec<Handle<Slot>>,
-    pub name_shown: Handle<Slot>,
     pub search: WidgetId,
-    pub more: WidgetId,
     pub error_slot: Handle<Slot>,
-    pub name: Handle<Caption>,
     pub title_box: Handle<TitleField>,
     pub title: Handle<TextEditor>,
     pub metadata: Handle<Slot>,
@@ -68,6 +64,51 @@ pub struct HeroParts {
     pub inset: f64,
 }
 
+pub struct Bar {
+    pub focus: WidgetId,
+    pub focus_button: Handle<TextButton>,
+    pub focus_shown: Handle<Slot>,
+    pub name: Handle<Caption>,
+    pub name_shown: Handle<Slot>,
+    pub more: WidgetId,
+}
+
+impl Bar {
+    pub fn set_focus(&self, root: &mut RenderRoot, focus: bool, compact: bool) {
+        self.focus_button.edit(root, |mut b| TextButton::set_pressed(&mut b, focus));
+        self.focus_shown.edit(root, |mut v| Slot::set_shown(&mut v, !compact));
+        self.name_shown.edit(root, |mut v| Slot::set_shown(&mut v, !focus && !compact));
+    }
+}
+
+pub fn bar(left: Option<NewWidget<Slot>>, name: &str, search: Option<NewWidget<Slot>>, actions: &str, focus_mode: bool, compact: bool) -> (NewWidget<SizedBox>, Bar) {
+    let focus = NewWidget::new(TextButton::new(t("editor.focusMode"), Variant::Ghost).keys(Command::FocusMode).size(ControlSize::Xs).pressed(focus_mode));
+    let focus_id = focus.id();
+    let focus_button = Handle::of(&focus);
+    let focus = Slot::shown(focus, !compact);
+    let focus_shown = Handle::of(&focus);
+    let more = NewWidget::new(IconButton::new(icons::MORE_HORIZONTAL, actions.to_owned()));
+    let more_id = more.id();
+    let caption = NewWidget::new(Caption::new(name));
+    let name = Handle::of(&caption);
+    let caption = Slot::shown(caption, !focus_mode && !compact);
+    let name_shown = Handle::of(&caption);
+    let mut right = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(focus);
+    if let Some(search) = search {
+        right = right.with_fixed(search);
+    }
+    let right = NewWidget::new(right.with_fixed(more)).with_props(PropertySet::new().with(Gap::new(Length::px(size::SPACE_4))));
+    let mut toolbar = Flex::row().main_axis_alignment(MainAxisAlignment::SpaceBetween).cross_axis_alignment(CrossAxisAlignment::Center);
+    if let Some(left) = left {
+        toolbar = toolbar.with_fixed(left);
+    }
+    let toolbar = toolbar.with(caption, 1.0).with_fixed(right);
+    let toolbar = NewWidget::new(SizedBox::new(NewWidget::new(toolbar)).height(Length::px(BAR_HEIGHT)))
+        .with_props(PropertySet::new().with(Padding::all(Length::px(size::SPACE_4))).with(Gap::new(Length::px(size::SPACE_8))))
+        .with_class(style::EDITOR);
+    (toolbar, Bar { focus: focus_id, focus_button, focus_shown, name, name_shown, more: more_id })
+}
+
 pub fn hero_parts(view: crate::ui::book::HeroView) -> HeroParts {
     let bare = view.cover.is_none() && view.book.is_none();
     let (hero, ids) = crate::ui::book::hero(view);
@@ -79,30 +120,13 @@ pub fn page(view: NoteView<'_>) -> (NewWidget<Flex>, NoteIds) {
     let back = NewWidget::new(IconButton::new(icons::ARROW_LEFT, t("editor.back")).keys(Command::Back)).disabled(!view.can_back);
     let forward = NewWidget::new(IconButton::new(icons::ARROW_RIGHT, t("editor.forward")).keys(Command::Forward)).disabled(!view.can_forward);
     let (back_id, forward_id) = (back.id(), forward.id());
-    let focus = NewWidget::new(TextButton::new(t("editor.focusMode"), Variant::Ghost).keys(Command::FocusMode).size(ControlSize::Xs).pressed(view.focus_mode));
-    let focus_id = focus.id();
-    let focus_button = Handle::of(&focus);
-    let focus = Slot::shown(focus, !view.compact);
-    let focus_shown = Handle::of(&focus);
     let search = NewWidget::new(IconButton::new(icons::SEARCH, t("editor.findInNote")).keys(Command::FindInNote));
     let search_id = search.id();
     let search = Slot::shown(search, !view.focus_mode);
-    let more = NewWidget::new(IconButton::new(icons::MORE_HORIZONTAL, t("editor.noteActions")));
-    let more_id = more.id();
-    let name = NewWidget::new(Caption::new(view.file_name));
-    let name_handle = Handle::of(&name);
-    let name = Slot::shown(name, !view.focus_mode && !view.compact);
-    let name_shown = Handle::of(&name);
     let left = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(back).with_fixed(forward);
     let left = Slot::shown(NewWidget::new(left).with_props(PropertySet::new().with(Gap::new(Length::px(size::SPACE_4)))), !view.focus_mode);
     let focus_hidden = vec![Handle::of(&left), Handle::of(&search)];
-    let right = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(focus).with_fixed(search).with_fixed(more);
-    let right = NewWidget::new(right).with_props(PropertySet::new().with(Gap::new(Length::px(size::SPACE_4))));
-    let toolbar = Flex::row().main_axis_alignment(MainAxisAlignment::SpaceBetween).cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(left);
-    let toolbar = toolbar.with(name, 1.0).with_fixed(right);
-    let toolbar = NewWidget::new(SizedBox::new(NewWidget::new(toolbar)).height(Length::px(BAR_HEIGHT)))
-        .with_props(PropertySet::new().with(Padding::all(Length::px(size::SPACE_4))).with(Gap::new(Length::px(size::SPACE_8))))
-        .with_class(style::EDITOR);
+    let (toolbar, bar) = self::bar(Some(left), view.file_name, Some(search), &t("editor.noteActions"), view.focus_mode, view.compact);
 
     let error_slot = Slot::fit(NewWidget::new(SizedBox::empty()).erased());
     let error_slot_handle = Handle::of(&error_slot);
@@ -172,15 +196,10 @@ pub fn page(view: NoteView<'_>) -> (NewWidget<Flex>, NoteIds) {
         dictation: dictation_handle,
         back: back_id,
         forward: forward_id,
-        focus: focus_id,
-        focus_button,
-        focus_shown,
+        bar,
         focus_hidden,
-        name_shown,
         search: search_id,
-        more: more_id,
         error_slot: error_slot_handle,
-        name: name_handle,
         title_box,
         title,
         metadata: metadata_handle,

@@ -37,7 +37,7 @@ fn renaming_an_open_note_with_unsaved_text_moves_the_tab_title_and_text() {
         h.save_now();
         assert_eq!(std::fs::read_to_string(&renamed).unwrap(), "начало и правка", "правка потерялась (из дерева: {from_tree})");
         assert!(!old.exists(), "старый файл остался (из дерева: {from_tree})");
-        assert_eq!(h.app.tabs.active().path.as_deref(), Some(renamed.as_path()));
+        assert_eq!(h.app.tabs.active().path(), Some(renamed.as_path()));
         assert!(h.app.title().contains("Новое имя"), "заголовок окна: {} (из дерева: {from_tree})", h.app.title());
     }
 }

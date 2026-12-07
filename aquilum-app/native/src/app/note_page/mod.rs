@@ -136,7 +136,7 @@ impl App {
         let (Some(ids), Some(note)) = (&self.note_ids, &self.note) else { return };
         let name = note.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let stem = note.path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        ids.name.edit(root, |mut caption| Caption::set_text(&mut caption, &name));
+        ids.bar.name.edit(root, |mut caption| Caption::set_text(&mut caption, &name));
         ids.title.edit(root, |mut title| {
             if title.widget.text() != stem {
                 TextEditor::reset_text(&mut title, &stem);

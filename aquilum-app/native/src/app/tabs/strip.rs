@@ -20,8 +20,12 @@ impl App {
                 self.rename_field = Some(field);
                 widgets.push(widget.erased());
             } else {
-                let icon = tab.graph.then_some(crate::ui::icons::NETWORK);
-                widgets.push(TabButton::new(tab.id, &title, tab.id == active, tab.path.is_some(), icon).erased());
+                let icon = match tab.content {
+                    crate::tabs::Content::Graph => Some(crate::ui::icons::NETWORK),
+                    crate::tabs::Content::Book(_) => Some(crate::ui::icons::BOOK_OPEN),
+                    _ => None,
+                };
+                widgets.push(TabButton::new(tab.id, &title, tab.id == active, tab.path().is_some(), icon).erased());
             }
         }
         widgets
@@ -43,7 +47,7 @@ impl App {
     }
 
     pub(in crate::app) fn start_tab_rename(&mut self, root: &mut RenderRoot, path: &Path) {
-        let Some(tab) = self.tabs.tabs().iter().find(|t| t.path.as_deref() == Some(path)) else { return };
+        let Some(tab) = self.tabs.tabs().iter().find(|t| t.path() == Some(path)) else { return };
         self.renaming_tab = Some(tab.id);
         self.refresh_tabs(root);
     }
@@ -52,7 +56,7 @@ impl App {
         let Some(id) = self.renaming_tab.take() else { return };
         let field = self.rename_field.take();
         let input = input.map(str::to_owned).or_else(|| field.and_then(|f| f.get(root)).map(|f| f.inner().text()));
-        let path = self.tabs.tabs().iter().find(|t| t.id == id).and_then(|t| t.path.clone());
+        let path = self.tabs.tabs().iter().find(|t| t.id == id).and_then(|t| t.path().map(ToOwned::to_owned));
         if let (Some(input), Some(from)) = (input, path)
             && let Some((to, _)) = file_ops::rename_target(&from, &input)
         {

@@ -161,7 +161,7 @@ impl Harness {
             .tabs
             .tabs()
             .iter()
-            .map(|t| t.path.as_ref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()))
+            .map(|t| t.path().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()))
             .collect()
     }
 

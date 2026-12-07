@@ -10,10 +10,10 @@ fn graph_tab_loads_opens_notes_and_unloads() {
     let button = h.app.chrome.as_ref().unwrap().graph_button.expect("кнопка графа");
     let rect = h.root.get_widget(button).unwrap().ctx().bounding_box();
     h.click(rect.center().x, rect.center().y);
-    assert!(h.app.tabs.active().graph, "вкладка графа не открылась");
+    assert!(h.app.tabs.active().is_graph(), "вкладка графа не открылась");
     assert!(h.wait_for(|h| h.app.graph_loaded() == Some(3)), "граф не загрузился: {:?}", h.app.graph_loaded());
     h.click(rect.center().x, rect.center().y);
-    assert_eq!(h.app.tabs.tabs().iter().filter(|t| t.graph).count(), 1, "второй граф");
+    assert_eq!(h.app.tabs.tabs().iter().filter(|t| t.is_graph()).count(), 1, "второй граф");
     let view = h.app.graph_view().unwrap();
     let area = h.root.get_widget(view).unwrap().ctx().bounding_box();
     let mut opened = false;
@@ -28,13 +28,13 @@ fn graph_tab_loads_opens_notes_and_unloads() {
         }
     }
     assert!(opened, "под курсором не нашлось ни одного узла");
-    assert!(!h.app.tabs.active().graph && h.app.tabs.active().path.is_some(), "щелчок по узлу не открыл заметку");
+    assert!(!h.app.tabs.active().is_graph() && h.app.tabs.active().path().is_some(), "щелчок по узлу не открыл заметку");
     assert!(h.app.tabs.has_graph() && h.app.graph_released(), "граф остался в памяти на соседней вкладке");
-    let graph = h.app.tabs.tabs().iter().find(|t| t.graph).unwrap().id;
+    let graph = h.app.tabs.tabs().iter().find(|t| t.is_graph()).unwrap().id;
     assert!(h.app.tabs.select(graph));
     h.app.show_active(&mut h.root);
     assert!(h.wait_for(|h| h.app.graph_loaded() == Some(3)), "граф не загрузился заново");
-    let note = h.app.tabs.tabs().iter().find(|t| !t.graph).unwrap().id;
+    let note = h.app.tabs.tabs().iter().find(|t| !t.is_graph()).unwrap().id;
     assert!(h.app.tabs.select(note));
     h.app.show_active(&mut h.root);
     h.app.tabs.close(graph);

@@ -56,6 +56,19 @@ pub fn dash_width(fcx: &mut FontContext, lcx: &mut LayoutContext<BrushIndex>, se
     glyph_width(fcx, lcx, "-", crate::ui::theme::editor_font(&settings.family), settings.size, settings.weight)
 }
 
+pub(super) fn lines(layout: &Layout<BrushIndex>) -> Vec<Line> {
+    let mut above = f64::NEG_INFINITY;
+    layout
+        .lines()
+        .map(|line| {
+            let (metrics, range) = (line.metrics(), line.text_range());
+            let top = f64::from(metrics.block_min_coord).max(above);
+            above = f64::from(metrics.block_max_coord);
+            Line { top, bottom: above, start: range.start, end: range.end }
+        })
+        .collect()
+}
+
 pub fn text_layout(block: &Block, fcx: &mut FontContext, lcx: &mut LayoutContext<BrushIndex>, settings: &Settings, width: f64, dash: f32) -> Option<(Layout<BrushIndex>, Vec<(usize, char)>, f64)> {
     let Block::Text { text, spans, role, depth, indent, align, .. } = block else { return None };
     let mono = crate::ui::theme::editor_font("iA Writer Mono");
@@ -89,13 +102,7 @@ pub fn layout_blocks(
     let (em, dash) = (f64::from(settings.size), dash_width(fcx, lcx, settings));
     let item = |block: &Block, natural: Option<(u32, u32)>, fcx: &mut FontContext, lcx: &mut LayoutContext<BrushIndex>| match (block, text_layout(block, fcx, lcx, settings, width, dash)) {
         (Block::Text { role, .. }, Some((layout, breaks, x))) => {
-            let lines = layout
-                .lines()
-                .map(|line| {
-                    let (metrics, range) = (line.metrics(), line.text_range());
-                    Line { top: f64::from(metrics.block_min_coord), bottom: f64::from(metrics.block_max_coord), start: range.start, end: range.end }
-                })
-                .collect();
+            let lines = lines(&layout);
             let (before, after) = spacing(*role, font_size(*role, settings), em);
             Item::Text { lines, x, before, after, breaks }
         }

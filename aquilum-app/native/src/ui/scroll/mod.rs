@@ -13,6 +13,18 @@ pub use pan::{HScroll, Pan};
 
 pub const PAGE: f64 = 0.875;
 
+thread_local! {
+    static CONTACT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+pub fn touched() {
+    CONTACT.with(|contact| contact.set(contact.get().wrapping_add(1)));
+}
+
+pub fn contact() -> u32 {
+    CONTACT.with(std::cell::Cell::get)
+}
+
 pub fn pixels(delta: &masonry::core::ScrollDelta, scale: f64, page: f64) -> masonry::kurbo::Vec2 {
     use masonry::core::ScrollDelta;
     use masonry::kurbo::Vec2;

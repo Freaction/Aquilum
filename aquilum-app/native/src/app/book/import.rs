@@ -40,8 +40,7 @@ impl App {
             if let Some(path) = vault_files::resolve(self.tree.root(), &file)
                 && let Some(note) = self.note.as_ref().map(|n| n.path.clone())
             {
-                let title = note.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-                self.open_reader(root, super::super::reader::Opening { file: path, page: Some(note), title, initial: None, peek: false });
+                self.open_reader(root, super::super::reader::Opening { file: path, page: Some(note), quote: None });
             }
             return;
         }
@@ -74,7 +73,6 @@ impl App {
         match vault_files::import(&self.workspace.core, &workspace, self.note_folder(), Source::Path(file), "book", "epub") {
             Ok(relative) => {
                 let bytes = std::fs::metadata(file).map_or(0, |m| m.len());
-                self.reset_book_position();
                 let pages = if crate::reader::pdf::is_pdf(file) { String::new() } else { synthetic_pages(None, bytes) };
                 self.set_fields(root, &[(BOOK_FILE, relative), (PAGES, pages), (READER_POSITION, String::new()), (READ_PERCENT, "0".into())]);
             }

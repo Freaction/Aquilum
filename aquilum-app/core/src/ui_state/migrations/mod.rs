@@ -8,6 +8,7 @@ pub mod v6_to_v7;
 pub mod v7_to_v8;
 pub mod v8_to_v9;
 pub mod v9_to_v10;
+pub mod v10_to_v11;
 
 use super::error::UiStateError;
 use rusqlite::Connection;
@@ -15,7 +16,7 @@ use schema::SCHEMA;
 
 type Step = fn(&Connection) -> Result<(), UiStateError>;
 
-const STEPS: [Step; 9] = [
+const STEPS: [Step; 10] = [
     v1_to_v2::migrate_v1_to_v2,
     v2_to_v3::migrate_v2_to_v3,
     v3_to_v4::migrate_v3_to_v4,
@@ -25,6 +26,7 @@ const STEPS: [Step; 9] = [
     v7_to_v8::migrate_v7_to_v8,
     v8_to_v9::migrate_v8_to_v9,
     v9_to_v10::migrate_v9_to_v10,
+    v10_to_v11::migrate_v10_to_v11,
 ];
 
 const LATEST_VERSION: i64 = STEPS.len() as i64 + 1;

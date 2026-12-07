@@ -7,6 +7,7 @@ use masonry::core::{ErasedAction, WidgetId};
 
 use super::{App, Popup, select_card};
 use crate::app::Outcome;
+use crate::app::tabs::open::Reveal;
 use crate::ui::editor::{TextAction, TextEditor};
 use crate::ui::search::CardAction;
 use crate::ui::widgets::Pressed;
@@ -23,7 +24,7 @@ impl App {
         let path = PathBuf::from(&result.path);
         let offset = result.match_offset;
         self.close_lookup(root);
-        let title = self.open_in_with_offset(root, path, new_tab, Some(offset));
+        let title = self.open_at(root, path, new_tab, Some(Reveal::At(offset)));
         Outcome { title, ..Outcome::default() }
     }
 

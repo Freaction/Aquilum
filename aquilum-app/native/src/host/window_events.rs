@@ -113,14 +113,15 @@ impl Host {
                 self.pointer_button(state, position, button);
             }
             WindowEvent::PinchGesture { delta, .. } => self.pinch(delta),
-            WindowEvent::MouseWheel { delta, .. } if still(delta) => {}
-            WindowEvent::MouseWheel { delta, .. } if crate::ui::keymap::pointer::zoom(self.modifiers) && !self.app.graph_shown() => {
-                let Some(up) = wheel_up(delta) else { return };
-                self.wheel_zoom(up);
-            }
-            WindowEvent::MouseWheel { delta, .. } => {
-                let Some(delta) = self.wheel_delta(delta) else { return };
-                self.scroll(delta);
+            WindowEvent::MouseWheel { delta, phase, .. } => {
+                self.wheel = self.wheel.next(phase, Instant::now());
+                if still(delta) {
+                } else if crate::ui::keymap::pointer::zoom(self.modifiers) && !self.app.graph_shown() {
+                    let Some(up) = wheel_up(delta) else { return };
+                    self.wheel_zoom(up);
+                } else if let Some(delta) = self.wheel_delta(delta) {
+                    self.scroll(delta);
+                }
             }
             _ => {}
         }
@@ -154,6 +155,25 @@ fn wheel_up(delta: MouseScrollDelta) -> Option<bool> {
         MouseScrollDelta::PixelDelta(p) => Some(p.y > 0.0),
         _ => None,
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_trackpad_momentum_is_not_a_new_touch_but_the_next_swipe_is() {
+    use super::pointer::Wheel;
+    let start = Instant::now();
+    let mut wheel = Wheel::Idle;
+    let mut touches = |phases: &[(TouchPhase, u64)]| {
+        let before = crate::ui::scroll::contact();
+        for &(phase, ms) in phases {
+            wheel = wheel.next(phase, start + std::time::Duration::from_millis(ms));
+        }
+        crate::ui::scroll::contact().wrapping_sub(before)
+    };
+    assert_eq!(touches(&[(TouchPhase::Started, 0), (TouchPhase::Moved, 10), (TouchPhase::Ended, 100)]), 1, "касание пальцами");
+    assert_eq!(touches(&[(TouchPhase::Started, 105), (TouchPhase::Moved, 120)]), 0, "инерция macOS посчитана новым касанием");
+    assert_eq!(touches(&[(TouchPhase::Ended, 400), (TouchPhase::Started, 401)]), 1, "свайп поверх инерции не начал новый жест");
+    assert_eq!(touches(&[(TouchPhase::Ended, 500), (TouchPhase::Started, 900)]), 1, "следующий свайп Wayland не начал новый жест");
 }
 
 #[cfg(test)]

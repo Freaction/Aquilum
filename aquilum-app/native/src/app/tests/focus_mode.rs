@@ -8,7 +8,7 @@ fn focus_mode_sits_out_a_narrow_screen_and_comes_back() {
     h.settle();
     h.app.toggle_focus_mode(&mut h.root);
     h.settle();
-    let button_hidden = |h: &Harness| h.root.get_widget(h.app.note_ids.as_ref().unwrap().focus).unwrap().ctx().is_stashed();
+    let button_hidden = |h: &Harness| h.root.get_widget(h.app.note_ids.as_ref().unwrap().bar.focus).unwrap().ctx().is_stashed();
     assert!(h.app.interface.focus_mode() && !button_hidden(&h));
 
     resize(&mut h, 360.0);
@@ -103,7 +103,7 @@ fn note_search_button_sits_left_of_the_menu_opens_the_find_bar_and_hides_in_focu
     h.settle();
     let (search, more) = {
         let ids = h.app.note_ids.as_ref().unwrap();
-        (ids.search, ids.more)
+        (ids.search, ids.bar.more)
     };
     let bounds = |h: &Harness, id| h.root.get_widget(id).unwrap().ctx().bounding_box();
     assert!(bounds(&h, search).x1 <= bounds(&h, more).x0, "поиск не слева от троеточия");

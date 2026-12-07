@@ -63,7 +63,7 @@ fn a_new_note_renamed_from_its_title_stays_open_with_the_caret_in_the_body() {
         h.app.on_core_events(&mut h.root);
     }
     assert_eq!(h.app.tabs.tabs().len(), tabs, "вкладка закрылась");
-    assert_eq!(h.app.tabs.active().path.as_deref(), Some(renamed.as_path()));
+    assert_eq!(h.app.tabs.active().path(), Some(renamed.as_path()));
     assert!(h.app.shows(&renamed));
     assert_eq!(h.root.focused_widget(), Some(body), "каретка не в тексте заметки");
 }

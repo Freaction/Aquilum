@@ -13,30 +13,24 @@ impl Widget for ReaderView {
     }
 
     fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, interval: u64) {
-        let mut running = self.intro.advance(interval);
+        self.resize_settled(ctx);
+        let mut running = false;
         for zone in &mut self.zones {
             running |= zone.advance(interval);
         }
-        running |= self.bar.advance(interval);
         if running {
             ctx.request_anim_frame();
         }
-        ctx.set_opacity(self.intro.value() as f32);
         ctx.request_paint_only();
     }
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
-        if matches!(event, Update::WidgetAdded) {
-            ctx.set_opacity(0.0);
-            ctx.request_anim_frame();
-        }
         if matches!(event, Update::HoveredChanged(false)) && (self.set_hover(None) | self.hovered.take().is_some()) {
             ctx.request_anim_frame();
         }
         if matches!(event, Update::FontsChanged) {
-            self.title_line.clear();
             self.pages_line.clear();
-            ctx.request_layout();
+            ctx.request_paint_only();
         }
     }
 
@@ -45,12 +39,7 @@ impl Widget for ReaderView {
     }
 
     fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
-        ctx.register_child(&mut self.settings_button);
-        ctx.register_child(&mut self.close);
         for control in &mut self.pdf_controls { ctx.register_child(control); }
-        if let Some(popover) = &mut self.popover {
-            ctx.register_child(popover);
-        }
         if let Some(button) = &mut self.quote_button {
             ctx.register_child(button);
         }
@@ -65,7 +54,6 @@ impl Widget for ReaderView {
     }
 
     fn paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
-        self.layer.covers(ctx.widget_id().to_raw(), self.intro.value() >= 1.0);
         self.draw(ctx, painter);
     }
 
@@ -79,27 +67,16 @@ impl Widget for ReaderView {
     }
 
     fn accessibility_role(&self) -> Role {
-        Role::Dialog
+        Role::Document
     }
 
     fn accessibility(&mut self, _ctx: &mut AccessCtx<'_>, _props: &PropertiesRef<'_>, node: &mut Node) {
-        node.set_label(if self.title.is_empty() { t("reader.title") } else { self.title.clone() });
-        node.set_modal();
+        node.set_label(t("reader.title"));
     }
 
     fn children_ids(&self) -> ChildrenIds {
-        let mut ids = vec![self.settings_button.id(), self.close.id()];
-        ids.extend(self.pdf_controls.iter().map(WidgetPod::id));
-        ids.extend(self.popover.as_ref().map(WidgetPod::id));
+        let mut ids: Vec<_> = self.pdf_controls.iter().map(WidgetPod::id).collect();
         ids.extend(self.quote_button.as_ref().map(WidgetPod::id));
         ChildrenIds::from_slice(&ids)
     }
-
-    fn as_layer(&mut self) -> Option<&mut dyn Layer> {
-        Some(self)
-    }
-}
-
-impl Layer for ReaderView {
-    fn capture_pointer_event(&mut self, _ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, _event: &PointerEvent) {}
 }

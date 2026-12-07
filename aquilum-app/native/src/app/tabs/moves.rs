@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use aquilum_core::search::paths::same_path;
+use aquilum_core::search::paths::{same_path, strip_root};
 use masonry::app::RenderRoot;
 
 use super::super::App;
@@ -39,8 +39,9 @@ impl App {
         if !self.tabs.rename(from, to) {
             return;
         }
+        self.reader_follows_tab();
         if let Some(session) = &self.session {
-            for tab in self.tabs.tabs().iter().filter(|t| t.path.as_deref() == Some(to)) {
+            for tab in self.tabs.tabs().iter().filter(|t| t.document().is_some_and(|path| strip_root(to, path).is_some())) {
                 session.renamed(&self.workspace.core, tab);
             }
         }
@@ -48,14 +49,16 @@ impl App {
     }
 
     pub(in crate::app) fn close_missing_tabs(&mut self, root: &mut RenderRoot, removed: &[PathBuf]) -> bool {
-        let inside = |path: &Path| path.ancestors().any(|ancestor| removed.iter().any(|gone| same_path(ancestor, gone)));
-        let gone: Vec<_> = self.tabs.tabs().iter().filter(|tab| tab.path.as_ref().is_some_and(|p| !p.exists() && inside(p))).map(|tab| tab.id).collect();
-        for id in &gone {
+        let gone = |path: &Path| !path.exists() && path.ancestors().any(|ancestor| removed.iter().any(|gone| same_path(ancestor, gone)));
+        let closed: Vec<_> = self.tabs.tabs().iter().filter(|tab| tab.path().or_else(|| tab.book().map(|book| book.file.as_path())).is_some_and(gone)).map(|tab| tab.id).collect();
+        for id in &closed {
             self.tabs.close(*id);
         }
-        if !gone.is_empty() {
+        self.tabs.forget(gone);
+        self.reader_follows_tab();
+        if !closed.is_empty() {
             self.show_active(root);
         }
-        !gone.is_empty()
+        !closed.is_empty()
     }
 }

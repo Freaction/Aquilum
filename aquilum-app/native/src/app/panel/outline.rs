@@ -6,7 +6,7 @@ use crate::ui::widgets::DocumentItem;
 
 impl App {
     pub(super) fn request_outline(&self) {
-        let shown = self.tabs.active().path.as_deref().is_some_and(|path| self.shows(path));
+        let shown = self.tabs.active().path().is_some_and(|path| self.shows(path));
         if !shown || !self.panel_visible() {
             return;
         }

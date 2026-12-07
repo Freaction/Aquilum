@@ -23,7 +23,7 @@ pub(super) fn snapshots(scene: &Scene) {
     root.add_layer(layer, Point::ORIGIN);
     scene.save(&mut root, "workspaces-empty");
     let mut p = parts("");
-    p.vault_open = false;
+    p.page = crate::ui::Page::NoVault;
     let (mut root, _) = open_parts(None, scene.data, p);
     scene.save(&mut root, "no-vault");
 }

@@ -20,6 +20,10 @@ pub(super) use import::{Picked, synthetic_pages};
 
 pub(super) const BOOK_EXTENSIONS: [&str; 7] = ["epub", "fb2", "mobi", "azw3", "azw", "prc", "pdf"];
 
+pub(in crate::app) fn is_book(path: &Path) -> bool {
+    path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| BOOK_EXTENSIONS.iter().any(|known| extension.eq_ignore_ascii_case(known)))
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::app) enum BookCommand {
     Upload,
@@ -93,19 +97,8 @@ impl App {
     pub(super) fn book_command(&mut self, root: &mut RenderRoot, command: BookCommand) {
         match command {
             BookCommand::Upload => self.pick_book(root),
-            BookCommand::Remove => {
-                self.reset_book_position();
-                self.set_fields(root, &[(BOOK_FILE, String::new()), (PAGES, String::new()), (READER_POSITION, String::new()), (READ_PERCENT, String::new())]);
-            }
+            BookCommand::Remove => self.set_fields(root, &[(BOOK_FILE, String::new()), (PAGES, String::new()), (READER_POSITION, String::new()), (READ_PERCENT, String::new())]),
         }
-    }
-
-    fn reset_book_position(&self) {
-        let Some(workspace) = self.tree.root() else { return };
-        let Some(key) = self.fields().and_then(|f| f.text(BOOK_FILE).map(str::to_owned)) else { return };
-        let ui = &self.workspace.core.ui_state;
-        let outcome = ui.resolve_workspace(&workspace.to_string_lossy(), crate::dates::now_ms()).and_then(|workspace_id| ui.delete_reader_state(workspace_id, &key));
-        if let Err(error) = outcome { report!("позиция книги не сброшена: {error:?}"); }
     }
 
     pub(in crate::app) fn cover_action(&mut self, root: &mut RenderRoot, action: CoverAction) {

@@ -1,16 +1,26 @@
 use super::document::hash_file;
 use super::entries::rename_file_impl;
 use super::error::FileCommandError;
+use super::{rebase, references};
 use crate::search::paths::same_path;
 use crate::search::wiki::LinkRewrite;
 use crate::search::SearchService;
 use std::path::Path;
 
-pub fn rename_with_links(service: &SearchService, old_path: &Path, new_path: &Path) -> Result<Vec<LinkRewrite>, FileCommandError> {
-    let rewrites = match old_path.is_dir() {
+pub fn rename_with_links(service: &SearchService, root: Option<&Path>, old_path: &Path, new_path: &Path) -> Result<Vec<LinkRewrite>, FileCommandError> {
+    let mut rewrites = match old_path.is_dir() {
         true => Vec::new(),
         false => service.plan_links_for_rename(old_path, new_path).map_err(|error| FileCommandError::Task { message: error.to_string() })?,
     };
+    for found in root.map_or_else(Vec::new, |root| references::plan(root, old_path, new_path)) {
+        match rewrites.iter_mut().find(|rewrite| same_path(&rewrite.path, &found.path)) {
+            Some(rewrite) => {
+                rewrite.changes.extend(found.changes);
+                rewrite.changes.sort_by_key(|(range, _)| range.start);
+            }
+            None => rewrites.push(found),
+        }
+    }
     renamed(old_path, new_path, rewrites)
 }
 
@@ -24,9 +34,9 @@ fn renamed(old_path: &Path, new_path: &Path, rewrites: Vec<LinkRewrite>) -> Resu
     rename_file_impl(old_path, new_path)?;
     Ok(rewrites
         .into_iter()
-        .map(|rewrite| match same_path(&rewrite.path, old_path) {
-            true => LinkRewrite { path: new_path.to_path_buf(), ..rewrite },
-            false => rewrite,
+        .map(|rewrite| match rebase(&rewrite.path, old_path, new_path) {
+            Some(path) => LinkRewrite { path, ..rewrite },
+            None => rewrite,
         })
         .collect())
 }

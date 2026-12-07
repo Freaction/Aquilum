@@ -1,13 +1,13 @@
 use std::time::Instant;
 
 use aquilum_core::history::Source;
-use aquilum_core::ui_state::models::SaveReaderStateInput;
 use masonry::app::RenderRoot;
 
 use super::ReaderState;
+use crate::app::App;
 use crate::app::note_page::view::VIEW_SAVE_DELAY;
-use crate::app::{App, Popup};
 use crate::frontmatter::{PAGES, READ_PERCENT, READER_POSITION};
+use crate::ui::widgets::Slot;
 
 pub(super) struct Moved {
     cfi: String,
@@ -17,7 +17,7 @@ pub(super) struct Moved {
 
 impl ReaderState {
     pub(super) fn moved(&mut self, cfi: &str, fraction: f64) {
-        if !self.peek {
+        if self.book.quote.is_none() {
             self.moved = Some(Moved { cfi: cfi.to_owned(), fraction, due: Instant::now() + VIEW_SAVE_DELAY });
         }
     }
@@ -25,10 +25,7 @@ impl ReaderState {
 
 impl App {
     pub(in crate::app) fn reader_due(&self) -> Option<Instant> {
-        match &self.popup {
-            Some(Popup::Reader(state)) => state.moved.as_ref().map(|moved| moved.due),
-            _ => None,
-        }
+        self.reader.as_ref()?.moved.as_ref().map(|moved| moved.due)
     }
 
     pub(in crate::app) fn settle_reader(&mut self, root: &mut RenderRoot, now: Instant) {
@@ -38,35 +35,35 @@ impl App {
     }
 
     pub fn save_reader(&mut self, root: &mut RenderRoot) {
-        if let Some(Popup::Reader(mut state)) = self.popup.take_if(|popup| matches!(popup, Popup::Reader(_))) {
+        if let Some(mut state) = self.reader.take() {
             self.save_position(root, &mut state);
-            self.popup = Some(Popup::Reader(state));
+            self.reader = Some(state);
         }
     }
 
-    pub(super) fn close_reader(&mut self, root: &mut RenderRoot, mut state: Box<ReaderState>) {
+    pub(in crate::app) fn close_reader(&mut self, root: &mut RenderRoot) {
+        let Some(mut state) = self.reader.take() else { return };
         self.save_position(root, &mut state);
-        root.remove_layer(state.layer);
+        if let Some(chrome) = &self.chrome {
+            chrome.reader_page.edit(root, |mut slot| Slot::clear(&mut slot));
+        }
     }
 
     fn save_position(&mut self, root: &mut RenderRoot, state: &mut ReaderState) {
-        if !state.peek
-            && let Some((total, position, fraction)) = root.get_widget(state.layer)
-                .and_then(|w| w.downcast::<crate::ui::reader::ReaderView>().and_then(|v| v.inner().position()))
-        {
+        if let Some((total, position, fraction)) = state.view.get(root).and_then(|v| v.inner().position()) {
             state.total = total;
             state.moved(&position, fraction);
         }
         let Some(Moved { cfi, fraction, .. }) = state.moved.take() else { return };
         let current = ((fraction.clamp(0.0, 1.0) * f64::from(state.total)).round() as u32).min(state.total);
-        if let Some(workspace_id) = state.workspace {
-            let input = SaveReaderStateInput { workspace_id, book_file: state.key.clone(), current: i64::from(current), cfi: Some(cfi.clone()), now_ms: crate::dates::now_ms() };
-            if let Err(error) = self.workspace.core.ui_state.save_reader_state(&input) {
-                report!("позиция чтения не сохранена: {error:?}");
+        let (core, vault, key, file, place) = (std::sync::Arc::clone(&self.workspace.core), state.vault.clone(), state.key.clone(), state.book.file.clone(), cfi);
+        crate::disk::run(move || {
+            if let Err(error) = core.remember_position(&vault, &key, fraction, Some(place), true) {
+                report!("место в книге {} не запомнено: {error}", file.display());
             }
-        }
-        let Some(page) = state.page.clone() else { return };
+        });
+        let Some(page) = state.book.page.clone() else { return };
         let percent = ((f64::from(current) / f64::from(state.total)) * 100.0).round().clamp(0.0, 100.0);
-        self.write_fields(root, &page, Source::Reading, &[(PAGES, format!("{current}/{}", state.total)), (READER_POSITION, cfi), (READ_PERCENT, format!("{percent}"))]);
+        self.write_fields(root, &page, Source::Reading, &[(PAGES, format!("{current}/{}", state.total)), (READER_POSITION, String::new()), (READ_PERCENT, format!("{percent}"))]);
     }
 }

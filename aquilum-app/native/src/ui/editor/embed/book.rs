@@ -80,7 +80,7 @@ fn row(items: &mut Vec<Item>, hits: &mut Vec<(Rect, super::Action, Option<f64>)>
         let label_y = rect.y0 + (size::BUTTON_XS_HEIGHT - f64::from(button.height())) / 2.0;
         items.push(Item::Button(rect.to_rounded_rect(size::BUTTON_XS_RADIUS), book.file.is_some()));
         if let Some(file) = &book.file {
-            hits.push((rect, super::Action::Read { file: file.clone(), page: book.page.clone(), title: book.title.clone() }, None));
+            hits.push((rect, super::Action::Read { file: file.clone(), page: book.page.clone() }, None));
         }
         let text = Item::Text(Point::new(rect.x0 + inset, label_y), button, label);
         items.push(if book.file.is_some() { text } else { Item::Dim(Box::new(text)) });

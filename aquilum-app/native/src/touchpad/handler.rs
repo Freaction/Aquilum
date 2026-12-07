@@ -37,6 +37,7 @@ impl IDirectManipulationViewportEventHandler_Impl for Handler_Impl {
             let mut gesture = self.0.borrow_mut();
             gesture.running = current == DIRECTMANIPULATION_RUNNING || current == DIRECTMANIPULATION_INERTIA;
             if current == DIRECTMANIPULATION_RUNNING {
+                crate::ui::scroll::touched();
                 gesture.inertia = false;
                 gesture.fling = None;
                 gesture.trail.clear();

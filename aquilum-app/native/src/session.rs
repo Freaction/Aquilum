@@ -4,7 +4,7 @@ use aquilum_core::Core;
 use aquilum_core::ui_state::models::{GraphCameraState, OpenSessionInput, SaveStateBatchInput, SessionStateInput, TabKind, TabState, ViewStateInput};
 use uuid::Uuid;
 
-use crate::tabs::{Tab, Tabs};
+use crate::tabs::{Book, Content, Tab, Tabs};
 
 const WINDOW_ID: &str = "main";
 const PANE_ID: &str = "main";
@@ -33,13 +33,15 @@ impl Session {
         stored.sort_by_key(|tab| tab.position);
         let tabs = stored
             .into_iter()
-            .filter_map(|tab| match tab.kind {
-                TabKind::Empty => Some(Tab { id: tab.tab_id, path: None, document_id: None, graph: false }),
-                TabKind::Document => {
-                    let path = crate::paths::absolute(&root, &tab.relative_path?);
-                    path.is_file().then_some(Tab { id: tab.tab_id, path: Some(path), document_id: tab.document_id, graph: false })
-                }
-                TabKind::Graph => Some(Tab { id: tab.tab_id, path: None, document_id: None, graph: true }),
+            .filter_map(|tab| {
+                let document = tab.relative_path.as_deref().map(|relative| crate::paths::absolute(root, relative)).filter(|path| path.is_file());
+                let content = match tab.kind {
+                    TabKind::Empty => Content::Empty,
+                    TabKind::Document => Content::Note(document?),
+                    TabKind::Graph => Content::Graph,
+                    TabKind::Book => Content::Book(Box::new(stored_book(root, document?)?)),
+                };
+                Some(Tab { id: tab.tab_id, content, document_id: tab.document_id })
             })
             .collect();
         let camera = loaded.graph_camera.map(|c| (c.center_x, c.center_y, c.scale));
@@ -54,7 +56,7 @@ impl Session {
             if tab.document_id.is_some() {
                 continue;
             }
-            let Some(relative) = tab.path.as_deref().and_then(|p| crate::paths::relative(&self.root, p)) else { continue };
+            let Some(relative) = tab.document().and_then(|p| crate::paths::relative(&self.root, p)) else { continue };
             match core.ui_state.resolve_document(self.workspace_id, &relative) {
                 Ok(document) => tab.document_id = Some(document),
                 Err(error) => report!("заметка {relative} не записана в сессию: {error:?}"),
@@ -65,20 +67,20 @@ impl Session {
             .iter()
             .enumerate()
             .filter_map(|(position, tab)| {
-                let kind = if tab.graph {
-                    TabKind::Graph
-                } else if tab.path.is_some() {
-                    TabKind::Document
-                } else {
-                    TabKind::Empty
+                let kind = match &tab.content {
+                    Content::Empty => TabKind::Empty,
+                    Content::Graph => TabKind::Graph,
+                    Content::Note(_) => TabKind::Document,
+                    Content::Book(_) => TabKind::Book,
                 };
-                if kind == TabKind::Document && tab.document_id.is_none() {
+                if matches!(kind, TabKind::Document | TabKind::Book) && tab.document_id.is_none() {
                     return None;
                 }
                 Some(TabState { tab_id: tab.id, document_id: tab.document_id, kind, position: position as i64 })
             })
-            .collect();
-        let session = SessionStateInput { active_tab_id: Some(tabs.active_id()), tabs: Some(stored) };
+            .collect::<Vec<_>>();
+        let active = Some(tabs.active_id()).filter(|active| stored.iter().any(|tab| tab.tab_id == *active));
+        let session = SessionStateInput { active_tab_id: active, tabs: Some(stored) };
         self.store(core, "сессия вкладок", Some(session), Vec::new(), None);
     }
 
@@ -133,12 +135,21 @@ impl Session {
     }
 
     pub fn renamed(&self, core: &Core, tab: &Tab) {
-        let (Some(document), Some(path)) = (tab.document_id, tab.path.as_deref()) else { return };
+        let (Some(document), Some(path)) = (tab.document_id, tab.document()) else { return };
         let Some(relative) = crate::paths::relative(&self.root, path) else { return };
         if let Err(error) = core.ui_state.rename_document(document, &relative) {
             report!("переименование {relative} не записано в сессию: {error:?}");
         }
     }
+}
+
+fn stored_book(root: &Path, page: PathBuf) -> Option<Book> {
+    if !aquilum_core::search::paths::is_markdown(&page) {
+        return Some(Book { file: page, page: None, target: None, quote: None });
+    }
+    let head = aquilum_core::files::document::read_head(&page).ok()?;
+    let file = crate::vault_files::resolve(Some(root), crate::frontmatter::parse(&head)?.text(crate::frontmatter::BOOK_FILE)?).filter(|file| file.is_file())?;
+    Some(Book { file, page: Some(page.clone()), target: Some(page), quote: None })
 }
 
 #[cfg(test)]
@@ -152,6 +163,12 @@ mod tests {
         std::fs::create_dir(vault.path().join("Папка")).unwrap();
         std::fs::write(vault.path().join("Папка").join("a.md"), "").unwrap();
         std::fs::write(vault.path().join("b.md"), "").unwrap();
+        std::fs::write(vault.path().join("книга.fb2"), "").unwrap();
+        std::fs::write(vault.path().join("без заметки.pdf"), "").unwrap();
+        std::fs::write(vault.path().join("Книга.md"), "---
+Путь к файлу: книга.fb2
+---
+").unwrap();
         let core = Core::open(data.path(), std::sync::Arc::new(|_| {}));
         let (mut session, mut tabs) = Session::open(&core, vault.path()).unwrap();
         tabs.open(vault.path().join("Папка").join("a.md"));
@@ -160,15 +177,21 @@ mod tests {
         tabs.new_tab();
         let active = tabs.active_id();
         tabs.open_graph();
+        let book = stored_book(vault.path(), vault.path().join("Книга.md")).unwrap();
+        tabs.open_book(Book { quote: Some("epubcfi(/6/2)".into()), ..book.clone() }, true);
+        tabs.open_book(book.clone(), true);
+        tabs.open_book(Book { file: vault.path().join("без заметки.pdf"), page: None, target: None, quote: None }, true);
         tabs.select(active);
         session.save(&core, &mut tabs);
         session.save_camera(&core, (1.5, -2.0, 30.0));
         drop(session);
 
         let (reopened, restored) = Session::open(&core, vault.path()).unwrap();
-        let paths: Vec<_> = restored.tabs().iter().map(|t| t.path.clone()).collect();
-        assert_eq!(paths, [Some(vault.path().join("Папка").join("a.md")), Some(vault.path().join("b.md")), None, None]);
-        assert!(restored.tabs()[3].graph);
+        let paths: Vec<_> = restored.tabs().iter().map(|t| t.path().map(Path::to_path_buf)).collect();
+        assert_eq!(paths, [Some(vault.path().join("Папка").join("a.md")), Some(vault.path().join("b.md")), None, None, None, None]);
+        assert!(restored.tabs()[3].is_graph());
+        assert_eq!(restored.tabs()[4].book(), Some(&book), "вкладка книги не пережила перезапуск, а цитата не должна");
+        assert_eq!(restored.tabs()[5].book().map(|book| (book.file.clone(), book.page.clone())), Some((vault.path().join("без заметки.pdf"), None)), "книга без заметки не пережила перезапуск");
         assert_eq!(reopened.camera, Some((1.5, -2.0, 30.0)));
         assert_eq!(restored.active_id(), active);
         core.shutdown();

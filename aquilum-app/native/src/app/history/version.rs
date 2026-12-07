@@ -17,7 +17,7 @@ impl App {
 
     pub(in crate::app) fn show_version(&mut self, root: &mut RenderRoot) -> bool {
         let Some(version) = self.opened_versions.get(&self.tabs.active_id()).cloned() else { return false };
-        let Some(path) = self.tabs.active().path.clone() else { return false };
+        let Some(path) = self.tabs.active().path().map(ToOwned::to_owned) else { return false };
         let shown = history::view(&self.workspace.core, &path, &version.id);
         let (lines, notice, previous) = match &shown {
             Some(VersionView::Full(texts)) => (history::diff(texts.previous.as_deref(), &texts.text), self.version_notice.clone(), texts.previous.is_some()),
@@ -30,7 +30,7 @@ impl App {
         let Some(chrome) = &self.chrome else { return false };
         chrome.version_page.edit(root, |mut slot| Slot::set_child(&mut slot, view));
         self.version_view = Some(ids);
-        self.show_page(root, 2);
+        self.show_page(root, crate::ui::Page::Version);
         true
     }
 
@@ -44,12 +44,12 @@ impl App {
     pub(super) fn close_version(&mut self, root: &mut RenderRoot) {
         self.opened_versions.remove(&self.tabs.active_id());
         self.drop_version(root);
-        self.show_page(root, 0);
+        self.show_page(root, crate::ui::Page::Note);
         self.render_history(root);
     }
 
     pub(super) fn run_version_command(&mut self, root: &mut RenderRoot, version: &Version, command: VersionCommand) {
-        let Some(path) = self.tabs.active().path.clone() else { return };
+        let Some(path) = self.tabs.active().path().map(ToOwned::to_owned) else { return };
         if let Some(note) = &mut self.note {
             note.flush(&self.workspace.core, &self.text);
         }
