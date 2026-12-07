@@ -180,7 +180,7 @@ Aquilum exposes an optional local MCP server. Compatible AI tools can search and
 ## Installation
 
 1. Open the [latest release](https://github.com/Freaction/Aquilum/releases/latest).
-2. Download `Aquilum_<version>_x64-setup.exe`.
+2. Download `Aquilum_<version>_x64-setup.exe`, or `Aquilum_<version>_arm64-setup.exe` for Windows on ARM (Snapdragon and other ARM laptops).
 3. Run the installer and choose a new or existing folder for your vault.
 
 Aquilum installs for the current user and does not require administrator rights. The installer is not currently signed with a Windows code-signing certificate, so SmartScreen may show a warning. Choose **More info → Run anyway** if you downloaded it from this repository.
@@ -232,7 +232,7 @@ Aquilum checks this public repository for updates at launch. When a newer versio
 
 ## Requirements
 
-- Windows 10 or Windows 11, 64-bit.
+- Windows 10 or Windows 11, 64-bit, on x64 or ARM64.
 - macOS 12 or later on Apple Silicon (arm64) or Intel (x86_64).
 - Ubuntu 22.04 or later, x86_64, with the GStreamer 1.0 libraries (used for video; present on most desktop installs).
 - Android 8.0 or later on a 64-bit ARM device (arm64-v8a).

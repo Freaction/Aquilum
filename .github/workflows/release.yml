@@ -23,7 +23,15 @@ env:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
@@ -35,7 +43,7 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: aquilum-app -> ../.artifacts/cargo-native
-          key: release
+          key: release-${{ matrix.arch }}
           cache-on-failure: true
 
       - name: cargo-packager
@@ -127,7 +135,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: packages-windows
+          name: packages-windows-${{ matrix.arch }}
           path: |
             dist/*-setup.exe
             dist/*-setup.exe.sig
@@ -135,7 +143,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: smoke-windows
+          name: smoke-windows-${{ matrix.arch }}
           path: shots/
           retention-days: 7
 
@@ -519,11 +527,12 @@ jobs:
           url="https://github.com/Freaction/Aquilum/releases/download/v$version"
           entry() { printf '{"signature":"%s","url":"%s/%s"}' "$(cat "$1.sig")" "$url" "$1"; }
           setup="Aquilum_${version}_x64-setup.exe"
+          setup_arm="Aquilum_${version}_arm64-setup.exe"
           appimage="Aquilum_${version}_amd64.AppImage"
           deb="Aquilum_${version}_amd64.deb"
           rpm="Aquilum-${version}-1.x86_64.rpm"
           apk="Aquilum_${version}_arm64.apk"
-          for f in "$setup" "$apk" Aquilum_aarch64.app.tar.gz Aquilum_x64.app.tar.gz "$appimage" "$deb" "$rpm" "Aquilum_${version}_aarch64.dmg" "Aquilum_${version}_x64.dmg"; do
+          for f in "$setup" "$setup_arm" "$apk" Aquilum_aarch64.app.tar.gz Aquilum_x64.app.tar.gz "$appimage" "$deb" "$rpm" "Aquilum_${version}_aarch64.dmg" "Aquilum_${version}_x64.dmg"; do
             test -f "$f" || { echo "missing $f"; exit 1; }
           done
           cat > latest.json <<EOF
@@ -534,6 +543,8 @@ jobs:
             "platforms": {
               "windows-x86_64": $(entry "$setup"),
               "windows-x86_64-nsis": $(entry "$setup"),
+              "windows-aarch64": $(entry "$setup_arm"),
+              "windows-aarch64-nsis": $(entry "$setup_arm"),
               "darwin-aarch64": $(entry Aquilum_aarch64.app.tar.gz),
               "darwin-aarch64-app": $(entry Aquilum_aarch64.app.tar.gz),
               "darwin-x86_64": $(entry Aquilum_x64.app.tar.gz),
