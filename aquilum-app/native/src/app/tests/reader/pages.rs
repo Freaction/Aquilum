@@ -120,4 +120,3 @@ fn a_new_touch_turns_the_next_page_without_moving_the_cursor() {
     let read = std::fs::read_to_string(&page).unwrap();
     assert!(!read.contains("pages: 0/"), "второе касание тачпада не перелистнуло страницу: {read}");
 }
-
