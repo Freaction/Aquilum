@@ -24,7 +24,7 @@ impl Laptop {
 }
 
 fn erase(remote: &FakeRemote, path: &str) {
-    let file = remote.list().unwrap().into_iter().find(|file| file.path == path).unwrap();
+    let file = remote.snapshot().unwrap().1.into_iter().find(|file| file.path == path).unwrap();
     remote.delete(&file).unwrap();
 }
 

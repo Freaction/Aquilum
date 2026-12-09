@@ -7,7 +7,6 @@ use super::App;
 #[derive(Default)]
 pub(super) struct Quick {
     start: Option<(PathBuf, bool)>,
-    keyboard: bool,
 }
 
 impl App {
@@ -29,19 +28,13 @@ impl App {
         }
     }
 
-    #[cfg(any(target_os = "android", test))]
-    pub fn take_keyboard(&mut self) -> bool {
-        std::mem::take(&mut self.quick.keyboard)
-    }
-
     pub(in crate::app) fn start_quick(&mut self, root: &mut RenderRoot) {
         let Some(note) = &self.note else { return };
         let Some((_, dictate)) = self.quick.start.take_if(|(path, _)| note.is(path)) else { return };
         if dictate {
             self.toggle_dictation(root, "ярлык");
         } else if let Some(ids) = &self.note_ids {
-            root.focus_on(Some(ids.body.id()));
-            self.quick.keyboard = true;
+            self.keyboard = root.focus_on(Some(ids.body.id()));
         }
     }
 }

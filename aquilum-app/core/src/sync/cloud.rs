@@ -55,6 +55,14 @@ impl Cloud {
         })
     }
 
+    pub(super) fn owner(self, folder: &Path) -> Result<String, SyncError> {
+        let account = self.account(folder)?;
+        Ok(match self {
+            Self::Dropbox => dropbox::owner(account, web_agent("sync"))?,
+            Self::Yandex => yandex::owner(account, web_agent("sync"))?,
+        })
+    }
+
     pub(super) fn vaults(self, folder: &Path) -> Result<Vec<String>, SyncError> {
         let account = self.account(folder)?;
         let names = match self {

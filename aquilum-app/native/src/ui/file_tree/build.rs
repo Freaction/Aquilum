@@ -8,7 +8,7 @@ use masonry::widgets::{ChildAlignment, Flex, ZStack};
 
 use aquilum_core::search::paths::identity;
 use super::pinned::Pinned;
-use super::pins::pins;
+use super::pins::{Pin, pins};
 use super::parts::{empty_state, rename_field, toolbar};
 use super::row::TreeRow;
 use super::window::spacer;
@@ -84,7 +84,7 @@ impl FileTree {
         )
     }
 
-    fn pins(&self) -> Vec<usize> {
+    fn pins(&self) -> Vec<Pin> {
         pins(self.model.rows(), self.offset, step())
     }
 

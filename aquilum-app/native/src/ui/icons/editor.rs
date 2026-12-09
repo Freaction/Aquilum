@@ -5,7 +5,6 @@ pub const TYPE: Icon = Icon::named("type");
 pub const TABLE_MERGE: Icon = Icon::named("table-cells-merge");
 pub const TABLE_SPLIT: Icon = Icon::named("table-cells-split");
 pub const TABLE: Icon = Icon::named("table");
-pub const IMAGE: Icon = Icon::named("image");
 pub const ROWS: Icon = Icon::named("rows-3");
 pub const COLUMNS: Icon = Icon::named("columns-3");
 pub const ALIGN_LEFT: Icon = Icon::named("text-align-start");

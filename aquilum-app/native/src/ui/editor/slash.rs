@@ -9,7 +9,7 @@ enum Body {
 
 pub struct Slash {
     id: &'static str,
-    inline: bool,
+    pub inline: bool,
     body: Body,
 }
 
@@ -52,15 +52,6 @@ impl Slash {
         let caret = before.len();
         (before + &after, caret)
     }
-}
-
-pub fn matching(query: &str, block: bool) -> Vec<String> {
-    let names: Vec<String> = ALL.iter().filter(|slash| block || slash.inline).map(Slash::name).collect();
-    crate::rank::rank(&names, query)
-}
-
-pub fn named(name: &str) -> Option<&'static Slash> {
-    ALL.iter().find(|slash| slash.name() == name)
 }
 
 #[cfg(test)]

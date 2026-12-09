@@ -30,6 +30,7 @@ impl FileTree {
             toolbar.placeholder.edit(root, |mut placeholder| Placeholder::set_empty(&mut placeholder, query.is_empty()));
             toolbar.clear_slot.edit(root, |mut slot| Slot::set_shown(&mut slot, !query.is_empty()));
         }
+        self.keep_offset();
         self.model.set_filter(query);
         if !self.model.filtering() {
             self.indexing = None;

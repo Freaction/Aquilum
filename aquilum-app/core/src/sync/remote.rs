@@ -58,8 +58,7 @@ impl From<io::Error> for RemoteError {
 pub type RemoteResult<T> = Result<T, RemoteError>;
 
 pub trait Remote: Sync {
-    fn cursor(&self) -> RemoteResult<String>;
-    fn list(&self) -> RemoteResult<Vec<RemoteFile>>;
+    fn snapshot(&self) -> RemoteResult<(String, Vec<RemoteFile>)>;
     fn delta(&self, cursor: &str) -> RemoteResult<Option<Delta>>;
     fn changed(&self, cursor: &str) -> RemoteResult<bool>;
     fn download(&self, file: &RemoteFile, out: &mut dyn Write) -> RemoteResult<()>;

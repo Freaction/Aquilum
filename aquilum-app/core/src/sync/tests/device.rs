@@ -107,12 +107,17 @@ impl Device {
             allowed: &self.allowed.borrow(),
             backup: self.backup.get(),
             alone: self.alone.get(),
+            log: &self.log(),
         };
         run(&vault)
     }
 
     pub fn staging(&self) -> PathBuf {
         self.directory.path().join("staging")
+    }
+
+    pub fn log(&self) -> PathBuf {
+        self.directory.path().join("data").join(crate::log::FILE)
     }
 
     pub fn write(&self, path: &str, text: &str) {
@@ -178,6 +183,10 @@ impl Device {
             .collect();
         files.sort();
         files
+    }
+
+    pub fn files_under(&self, folder: &str) -> Vec<String> {
+        WalkDir::new(self.root.join(folder)).into_iter().filter_map(Result::ok).filter(|entry| entry.file_type().is_file()).map(|entry| relative(&self.root, entry.path())).collect()
     }
 
     pub fn trashed(&self) -> bool {

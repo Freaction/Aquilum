@@ -1,6 +1,6 @@
 use super::capture::{self, Capture, Chosen, Feed, Signal, Source};
 use crate::i18n::{t, t_with};
-use crate::ui::widgets::SEGMENTS;
+use crate::ui::dictation::LOUDEST;
 use aquilum_core::speech::Session;
 use cpal::DeviceId;
 use cpal::traits::DeviceTrait;
@@ -158,7 +158,7 @@ impl<'a> Live<'a> {
 
 fn step(peak: f32) -> u8 {
     let db = 20.0 * peak.max(1e-6).log10();
-    ((db - FLOOR_DB) / -FLOOR_DB * f32::from(SEGMENTS)).round().clamp(0.0, f32::from(SEGMENTS)) as u8
+    ((db - FLOOR_DB) / -FLOOR_DB * f32::from(LOUDEST)).round().clamp(0.0, f32::from(LOUDEST)) as u8
 }
 
 #[cfg(test)]
@@ -167,7 +167,7 @@ mod tests {
     fn levels_span_sixty_decibels() {
         assert_eq!(super::step(0.0), 0);
         assert_eq!(super::step(0.001), 0);
-        assert_eq!(super::step(0.03), 3);
-        assert_eq!(super::step(1.0), super::SEGMENTS);
+        assert_eq!(super::step(0.03), super::LOUDEST / 2);
+        assert_eq!(super::step(1.0), super::LOUDEST);
     }
 }

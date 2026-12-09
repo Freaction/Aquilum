@@ -82,6 +82,7 @@ impl App {
             dictation: crate::dictation::Dictation::new(&data_dir, Arc::clone(&workspace_wake)),
             spoken: Default::default(),
             quick: Default::default(),
+            keyboard: false,
             updater: crate::updater::Updater::new(data_dir, Arc::clone(&workspace_wake)),
             update: Default::default(),
             open_error: None,

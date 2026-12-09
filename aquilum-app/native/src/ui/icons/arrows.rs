@@ -11,6 +11,7 @@ pub const CORNER_DOWN_LEFT: Icon = Icon::named("corner-down-left");
 pub const COMMAND: Icon = Icon::named("command");
 pub const OPTION: Icon = Icon::named("option");
 pub const ARROW_UP: Icon = Icon::named("arrow-up");
+pub const ARROW_BIG_UP: Icon = Icon::named("arrow-big-up");
 pub const ARROW_DOWN: Icon = Icon::named("arrow-down");
 pub const ARROW_LEFT: Icon = Icon::named("arrow-left");
 pub const ARROW_RIGHT: Icon = Icon::named("arrow-right");

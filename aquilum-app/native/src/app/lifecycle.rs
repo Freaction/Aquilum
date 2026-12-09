@@ -45,6 +45,7 @@ impl App {
     }
 
     pub fn persist(&mut self) {
+        self.tree.keep_offset();
         self.flush_view();
         self.flush_away();
         match &mut self.note {
@@ -92,6 +93,11 @@ impl App {
     #[cfg(target_os = "android")]
     pub fn viewing(&self) -> bool {
         matches!(self.popup, Some(Popup::Viewer { .. }))
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    pub fn take_keyboard(&mut self) -> bool {
+        std::mem::take(&mut self.keyboard)
     }
 
     pub fn restore(&mut self, root: &mut RenderRoot) {

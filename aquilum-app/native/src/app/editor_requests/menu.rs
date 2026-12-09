@@ -5,7 +5,7 @@ use masonry::kurbo::{Point, Rect};
 use super::super::{App, MenuCommand, Popup};
 use crate::frontmatter;
 use crate::i18n::t;
-use crate::ui::editor::{ContextMenu, TableCommand, TextAction, TextEditor};
+use crate::ui::editor::{ContextMenu, TableCommand, TextAction, TextEditor, slash};
 use crate::ui::icons;
 use crate::ui::menu::{Entry, Menu, MenuChoice};
 
@@ -16,7 +16,6 @@ pub enum EditorCommand {
     Paste,
     SelectAll,
     UploadImage,
-    PasteImage,
     InsertBook,
     InsertTable,
     InsertFrontmatter,
@@ -27,12 +26,11 @@ const CARET: &[EditorCommand] = &[
     EditorCommand::Paste,
     EditorCommand::SelectAll,
     EditorCommand::UploadImage,
-    EditorCommand::PasteImage,
     EditorCommand::InsertBook,
     EditorCommand::InsertTable,
     EditorCommand::InsertFrontmatter,
 ];
-const MEDIA: &[EditorCommand] = &[EditorCommand::Paste, EditorCommand::SelectAll, EditorCommand::UploadImage, EditorCommand::PasteImage];
+const MEDIA: &[EditorCommand] = &[EditorCommand::Paste, EditorCommand::SelectAll, EditorCommand::UploadImage];
 const PLAIN: &[EditorCommand] = &[EditorCommand::Paste, EditorCommand::SelectAll];
 
 impl EditorCommand {
@@ -43,7 +41,6 @@ impl EditorCommand {
             EditorCommand::Paste => (t("common.paste"), icons::CLIPBOARD),
             EditorCommand::SelectAll => (t("common.selectAll"), icons::TEXT_SELECT),
             EditorCommand::UploadImage => (t("editor.uploadImage"), icons::UPLOAD),
-            EditorCommand::PasteImage => (t("editor.pasteImage"), icons::IMAGE),
             EditorCommand::InsertBook => (t("editor.insertBook"), icons::BOOK_OPEN),
             EditorCommand::InsertTable => (t("editor.insertTable"), icons::TABLE),
             EditorCommand::InsertFrontmatter => (t("editor.insertFrontmatter"), icons::TAG),
@@ -58,6 +55,56 @@ impl App {
         let menu = Menu::entries(&t("editor.table.menuAria"), &entries);
         let commands = commands.into_iter().map(|(c, _)| MenuCommand::Table(c)).collect();
         self.show_menu(root, menu, Rect::from_points(at, at), |layer| Popup::Menu { layer, commands });
+    }
+
+    pub(in crate::app) fn open_commands(&mut self, root: &mut RenderRoot, editor: WidgetId, caret: Rect, slash: usize) {
+        let Some(widget) = root.get_widget(editor).and_then(|w| w.downcast::<TextEditor>()).filter(|w| w.inner().slash_waits(slash)) else { return };
+        let transform = widget.ctx().window_transform();
+        let labels: Vec<String> = slash::ALL.iter().map(slash::Slash::name).collect();
+        let entries: Vec<Entry<'_>> = labels.iter().map(|label| Entry { label, icon: None, disabled: false, divided: false }).collect();
+        let menu = Menu::searchable(&t("editor.commands"), &entries, &t("editor.findCommand"));
+        let field = menu.widget.search_field();
+        let commands = (0..labels.len()).map(|index| MenuCommand::Slash { editor, slash, index }).collect();
+        self.show_menu(root, menu, transform.transform_rect_bbox(caret), |layer| Popup::Menu { layer, commands });
+        root.focus_on(field);
+    }
+
+    pub(in crate::app) fn slash_command(&mut self, root: &mut RenderRoot, editor: WidgetId, slash: usize, index: usize) {
+        if root.has_widget(editor) {
+            root.focus_on(Some(editor));
+            root.edit_widget(editor, |mut w| TextEditor::run_command(&mut w.downcast(), slash, &slash::ALL[index]));
+        }
+    }
+
+    pub(in crate::app) fn leave_commands(&mut self, root: &mut RenderRoot, layer: WidgetId, commands: &[MenuCommand], query: &str) {
+        root.remove_layer(layer);
+        if let Some(&MenuCommand::Slash { editor, .. }) = commands.first()
+            && root.has_widget(editor)
+        {
+            root.focus_on(Some(editor));
+            root.edit_widget(editor, |mut w| TextEditor::insert_text(&mut w.downcast(), query));
+        }
+    }
+
+    pub fn menu_key(&mut self, root: &mut RenderRoot, key: &masonry::core::keyboard::Key, modifiers: masonry::core::keyboard::Modifiers) -> Option<super::super::Outcome> {
+        use crate::ui::keymap::{self, Command, Scope};
+        let Some(Popup::Menu { layer, commands }) = &self.popup else { return None };
+        let (layer, slash) = (*layer, matches!(commands.first(), Some(MenuCommand::Slash { .. })));
+        match keymap::command(&[Scope::List, Scope::Dialog], key, modifiers)? {
+            command @ (Command::ListNext | Command::ListPrevious) if Menu::chosen(root, layer).is_some() => Menu::step(root, layer, command == Command::ListNext),
+            Command::ListOpen => {
+                let item = Menu::chosen(root, layer)?;
+                let Some(Popup::Menu { commands, .. }) = self.popup.take() else { return None };
+                return Some(self.menu_choice(root, layer, &commands, item));
+            }
+            Command::Close if slash => {
+                let query = Menu::query(root, layer).unwrap_or_default();
+                let Some(Popup::Menu { commands, .. }) = self.popup.take() else { return None };
+                self.leave_commands(root, layer, &commands, &query);
+            }
+            _ => return None,
+        }
+        Some(super::super::Outcome::default())
     }
 
     pub(in crate::app) fn table_command(&mut self, root: &mut RenderRoot, command: TableCommand) {
@@ -159,11 +206,6 @@ impl App {
             }
             EditorCommand::SelectAll => edit(root, &TextEditor::select_everything),
             EditorCommand::UploadImage => self.pick_image(super::super::book::Picked::NoteImage),
-            EditorCommand::PasteImage => {
-                if let Some(png) = crate::clipboard::png() {
-                    self.paste_image(root, &png);
-                }
-            }
             EditorCommand::InsertBook => edit(root, &|e| TextEditor::insert_text(e, "> [!book] [[Название книги]]\n")),
             EditorCommand::InsertTable => edit(root, &TextEditor::insert_table),
             EditorCommand::InsertFrontmatter => {

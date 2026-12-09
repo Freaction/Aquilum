@@ -4,7 +4,7 @@ mod types;
 
 use self::api::{copy, json, Api, Body, CONTENT};
 use self::hash::content_hash;
-use self::types::{Cursor, Entry, Metadata, Notice, Session};
+use self::types::{Cursor, Entry, Metadata, Notice, Owner, Session};
 use super::scan::key;
 use super::{Account, Client, Delta, Phone, Remote, RemoteError, RemoteFile, RemoteResult};
 use crate::search::note_date::{parse_at, to_civil_at};
@@ -67,23 +67,6 @@ impl Dropbox {
         (!relative.is_empty()).then_some(relative)
     }
 
-    fn upload_parts(&self, content: &dyn Content, commit: Value) -> RemoteResult<Metadata> {
-        let url = |route: &str| format!("{CONTENT}files/upload_session/{route}");
-        let length = content.byte_len();
-        let part = |start: usize| Body::Bytes(content, start..(start + UPLOAD_PART).min(length));
-        let session: Session = json(self.api.call(&url("start"), Some(&json!({ "close": false })), part(0))?)?;
-        let mut offset = UPLOAD_PART;
-        while offset + UPLOAD_PART < length {
-            let cursor = json!({ "cursor": { "session_id": session.session_id, "offset": offset }, "close": false });
-            self.api.call(&url("append_v2"), Some(&cursor), part(offset))?;
-            offset += UPLOAD_PART;
-        }
-        let finish = json!({ "cursor": { "session_id": session.session_id, "offset": offset }, "commit": commit });
-        json(self.api.call(&url("finish"), Some(&finish), part(offset))?)
-    }
-}
-
-impl Remote for Dropbox {
     fn cursor(&self) -> RemoteResult<String> {
         let latest = |api: &Api| api.rpc::<Cursor>("files/list_folder/get_latest_cursor", &json!({ "path": self.root, "recursive": true }));
         let cursor = match latest(&self.api) {
@@ -110,17 +93,30 @@ impl Remote for Dropbox {
         Ok(files)
     }
 
+    fn upload_parts(&self, content: &dyn Content, commit: Value) -> RemoteResult<Metadata> {
+        let url = |route: &str| format!("{CONTENT}files/upload_session/{route}");
+        let length = content.byte_len();
+        let part = |start: usize| Body::Bytes(content, start..(start + UPLOAD_PART).min(length));
+        let session: Session = json(self.api.call(&url("start"), Some(&json!({ "close": false })), part(0))?)?;
+        let mut offset = UPLOAD_PART;
+        while offset + UPLOAD_PART < length {
+            let cursor = json!({ "cursor": { "session_id": session.session_id, "offset": offset }, "close": false });
+            self.api.call(&url("append_v2"), Some(&cursor), part(offset))?;
+            offset += UPLOAD_PART;
+        }
+        let finish = json!({ "cursor": { "session_id": session.session_id, "offset": offset }, "commit": commit });
+        json(self.api.call(&url("finish"), Some(&finish), part(offset))?)
+    }
+}
+
+impl Remote for Dropbox {
+    fn snapshot(&self) -> RemoteResult<(String, Vec<RemoteFile>)> {
+        let cursor = self.cursor()?;
+        Ok((cursor, self.list()?))
+    }
+
     fn changed(&self, cursor: &str) -> RemoteResult<bool> {
-        let agent = crate::web_agent::agent("sync", Duration::from_secs(LISTEN + JITTER + 30));
-        let request = agent.post(NOTIFY).set("Content-Type", "application/json");
-        let notice: Notice = match request.send_string(&json!({ "cursor": cursor, "timeout": LISTEN }).to_string()) {
-            Ok(response) => json(response)?,
-            Err(ureq::Error::Status(400, _)) => return Ok(true),
-            Err(ureq::Error::Status(status, _)) => return Err(RemoteError::Failed(format!("Dropbox ответил {status} на ожидание изменений"))),
-            Err(ureq::Error::Transport(transport)) => return Err(RemoteError::transport(transport)),
-        };
-        thread::sleep(Duration::from_secs(notice.backoff.unwrap_or(0)));
-        Ok(notice.changes)
+        wait_for_changes(NOTIFY, cursor)
     }
 
     fn delta(&self, cursor: &str) -> RemoteResult<Option<Delta>> {
@@ -196,6 +192,27 @@ impl Remote for Dropbox {
 
 pub fn vaults(account: Account, agent: Agent) -> RemoteResult<Vec<String>> {
     folders(&Api::new(account, agent))
+}
+
+fn wait_for_changes(notify: &str, cursor: &str) -> RemoteResult<bool> {
+    let agent = crate::web_agent::agent("sync", Duration::from_secs(LISTEN + JITTER + 30));
+    let request = agent.post(notify).set("Content-Type", "application/json");
+    let notice: Notice = match request.send_string(&json!({ "cursor": cursor, "timeout": LISTEN }).to_string()) {
+        Ok(response) => json(response)?,
+        Err(ureq::Error::Status(400, _)) => return Ok(true),
+        Err(ureq::Error::Status(status, _)) => return Err(RemoteError::Failed(format!("Dropbox ответил {status} на ожидание изменений"))),
+        Err(ureq::Error::Transport(transport)) => return Err(RemoteError::transport(transport)),
+    };
+    thread::sleep(Duration::from_secs(notice.backoff.unwrap_or(0)));
+    Ok(notice.changes)
+}
+
+pub fn owner(account: Account, agent: Agent) -> RemoteResult<String> {
+    account_id(&Api::new(account, agent))
+}
+
+fn account_id(api: &Api) -> RemoteResult<String> {
+    Ok(api.rpc::<Owner>("users/get_current_account", &Value::Null)?.account_id)
 }
 
 fn folders(api: &Api) -> RemoteResult<Vec<String>> {

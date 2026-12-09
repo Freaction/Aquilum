@@ -65,6 +65,11 @@ struct Link {
     href: String,
 }
 
+#[derive(Deserialize)]
+struct Folder {
+    resource_id: String,
+}
+
 #[derive(Deserialize, Default)]
 struct Failure {
     #[serde(default)]
@@ -78,17 +83,18 @@ pub struct Yandex {
     api: &'static str,
     root: String,
     pause: Duration,
+    check: Duration,
     folders: Mutex<HashSet<String>>,
 }
 
 impl Yandex {
     pub fn new(account: Account, agent: Agent, folder: &str) -> Self {
-        Self::at(API, account, agent, folder, FIRST_PAUSE)
+        Self::at(API, account, agent, folder, FIRST_PAUSE, CHECK)
     }
 
-    pub fn at(api: &'static str, account: Account, agent: Agent, folder: &str, pause: Duration) -> Self {
+    pub fn at(api: &'static str, account: Account, agent: Agent, folder: &str, pause: Duration, check: Duration) -> Self {
         let http = Http::new(account, agent, Dialect { scheme: "OAuth", refused }, pause);
-        Self { http, api, root: format!("app:/{folder}"), pause, folders: Mutex::default() }
+        Self { http, api, root: format!("app:/{folder}"), pause, check, folders: Mutex::default() }
     }
 
     fn url(&self, route: &str, params: &[(&str, &str)]) -> String {
@@ -124,6 +130,32 @@ impl Yandex {
 
     fn meta(&self, relative: &str) -> RemoteResult<RemoteFile> {
         Ok(file(relative.to_owned(), self.get("/resources", &[("path", &self.path(relative)), ("fields", ITEM)])?))
+    }
+
+    fn list(&self) -> RemoteResult<Vec<RemoteFile>> {
+        let (mut files, mut level) = (Vec::new(), vec![String::new()]);
+        while !level.is_empty() {
+            let listed = thread::scope(|scope| {
+                let walk = |part: &[String]| -> RemoteResult<Vec<(String, Item)>> {
+                    let mut found = Vec::new();
+                    for folder in part {
+                        self.children(folder, |item| found.push((if folder.is_empty() { item.name.clone() } else { format!("{folder}/{}", item.name) }, item)))?;
+                    }
+                    Ok(found)
+                };
+                let parts: Vec<_> = level.chunks(level.len().div_ceil(LISTS)).map(|part| scope.spawn(move || walk(part))).collect();
+                parts.into_iter().map(|part| part.join().expect("обход папок Яндекс Диска")).collect::<RemoteResult<Vec<_>>>()
+            })?;
+            self.folders.lock().expect("папки Яндекс Диска").extend(level.drain(..));
+            for (path, item) in listed.into_iter().flatten() {
+                if item.kind == "dir" {
+                    level.push(path);
+                } else {
+                    files.push(file(path, item));
+                }
+            }
+        }
+        Ok(files)
     }
 
     fn current(&self, file: &RemoteFile) -> RemoteResult<()> {
@@ -166,47 +198,22 @@ impl Yandex {
 }
 
 impl Remote for Yandex {
-    fn cursor(&self) -> RemoteResult<String> {
+    fn snapshot(&self) -> RemoteResult<(String, Vec<RemoteFile>)> {
         match self.get::<serde_json::Value>("/resources", &[("path", &self.root), ("fields", "type")]) {
             Err(RemoteError::Missing) => self.make_folder("")?,
             found => drop(found?),
         }
-        Ok(String::new())
-    }
-
-    fn list(&self) -> RemoteResult<Vec<RemoteFile>> {
-        let (mut files, mut level) = (Vec::new(), vec![String::new()]);
-        while !level.is_empty() {
-            let listed = thread::scope(|scope| {
-                let walk = |part: &[String]| -> RemoteResult<Vec<(String, Item)>> {
-                    let mut found = Vec::new();
-                    for folder in part {
-                        self.children(folder, |item| found.push((if folder.is_empty() { item.name.clone() } else { format!("{folder}/{}", item.name) }, item)))?;
-                    }
-                    Ok(found)
-                };
-                let parts: Vec<_> = level.chunks(level.len().div_ceil(LISTS)).map(|part| scope.spawn(move || walk(part))).collect();
-                parts.into_iter().map(|part| part.join().expect("обход папок Яндекс Диска")).collect::<RemoteResult<Vec<_>>>()
-            })?;
-            self.folders.lock().expect("папки Яндекс Диска").extend(level.drain(..));
-            for (path, item) in listed.into_iter().flatten() {
-                if item.kind == "dir" {
-                    level.push(path);
-                } else {
-                    files.push(file(path, item));
-                }
-            }
-        }
-        Ok(files)
+        let files = self.list()?;
+        Ok((fingerprint(&files), files))
     }
 
     fn delta(&self, _: &str) -> RemoteResult<Option<Delta>> {
         Ok(None)
     }
 
-    fn changed(&self, _: &str) -> RemoteResult<bool> {
-        thread::sleep(CHECK);
-        Ok(true)
+    fn changed(&self, cursor: &str) -> RemoteResult<bool> {
+        thread::sleep(self.check);
+        Ok(fingerprint(&self.list()?) != cursor)
     }
 
     fn download(&self, file: &RemoteFile, out: &mut dyn Write) -> RemoteResult<()> {
@@ -261,6 +268,14 @@ pub fn vaults(account: Account, agent: Agent) -> RemoteResult<Vec<String>> {
     folders(&Yandex::new(account, agent, ""))
 }
 
+pub fn owner(account: Account, agent: Agent) -> RemoteResult<String> {
+    app_folder(&Yandex::new(account, agent, ""))
+}
+
+fn app_folder(disk: &Yandex) -> RemoteResult<String> {
+    Ok(disk.get::<Folder>("/resources", &[("path", &disk.path("")), ("fields", "resource_id")])?.resource_id)
+}
+
 fn folders(disk: &Yandex) -> RemoteResult<Vec<String>> {
     let mut names = Vec::new();
     let listed = disk.children("", |item| {
@@ -273,6 +288,16 @@ fn folders(disk: &Yandex) -> RemoteResult<Vec<String>> {
         listed => listed?,
     }
     Ok(names)
+}
+
+fn fingerprint(files: &[RemoteFile]) -> String {
+    let mut sorted: Vec<&RemoteFile> = files.iter().collect();
+    sorted.sort_unstable_by(|left, right| left.path.cmp(&right.path));
+    let mut hasher = Sha256::new();
+    for file in sorted {
+        hasher.update(format!("{}\0{}\0{}\n", file.path, file.rev, file.checksum));
+    }
+    hex(&hasher.finalize())
 }
 
 fn file(path: String, item: Item) -> RemoteFile {

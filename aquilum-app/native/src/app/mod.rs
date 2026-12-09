@@ -92,6 +92,7 @@ pub(in crate::app) enum MenuCommand {
     Note(note_page::menu::NoteCommand),
     Cover(crate::ui::book::CoverAction),
     Book(book::BookCommand),
+    Slash { editor: WidgetId, slash: usize, index: usize },
 }
 
 #[derive(Default)]
@@ -120,7 +121,7 @@ pub struct App {
     typing: Option<(crate::ui::settings::schema::Setter, String, usize)>,
     graph: graph_page::GraphState,
     reader: Option<Box<reader::ReaderState>>,
-    suggest_layer: Option<(WidgetId, WidgetId)>,
+    suggest_layer: Option<(WidgetId, crate::ui::editor::resolve::Suggestions)>,
     editor_menu: Option<(WidgetId, WidgetId, &'static [editor_requests::EditorCommand])>,
     find: Option<crate::ui::find::FindBar>,
     note: Option<Note>,
@@ -178,6 +179,7 @@ pub struct App {
     dictation: crate::dictation::Dictation,
     spoken: dictation::Spoken,
     quick: quick::Quick,
+    keyboard: bool,
     pub open_error: Option<(PathBuf, String)>,
     pub open_error_ids: Option<crate::ui::note::OpenErrorIds>,
     pub save_error_ids: Option<crate::ui::note::SaveErrorIds>,

@@ -1,12 +1,14 @@
 use masonry::accesskit::{Action, Node, Role};
 use masonry::core::{
     AccessCtx, AccessEvent, ChildrenIds, EventCtx, LayoutCtx, MeasureCtx, PaintCtx, PointerEvent, PropertiesMut, PropertiesRef, RegisterCtx, Update, UpdateCtx,
-    Widget, render_text,
+    Widget, WidgetMut, render_text,
 };
 use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, Axis, Circle, Point, RoundedRect, Size, Stroke};
+use masonry::kurbo::{Affine, Axis, Circle, Point, Rect, RoundedRect, Size, Stroke};
+use masonry::parley::{Affinity, Cursor};
 use masonry::layout::{LenReq, Length};
 use masonry::peniko::Color;
+use std::ops::Range;
 
 use super::MenuChoice;
 use crate::ui::tokens::size;
@@ -34,11 +36,38 @@ pub(super) struct MenuItem {
     line: text::Line,
     press: Press,
     touch: bool,
+    pub(super) current: bool,
+    pub(super) found: Option<Range<usize>>,
+    reveal: bool,
 }
 
 impl MenuItem {
     pub(super) fn new(index: usize, label: &str, icon: Option<icons::Icon>, disabled: bool, checked: bool, checkable: bool, kind: Kind) -> Self {
-        MenuItem { index, parent: 0, label: label.to_owned(), icon, disabled, checked, checkable, kind, swatch: None, line: text::Line::default(), press: Press::default(), touch: false }
+        MenuItem {
+            index,
+            parent: 0,
+            label: label.to_owned(),
+            icon,
+            disabled,
+            checked,
+            checkable,
+            kind,
+            swatch: None,
+            line: text::Line::default(),
+            press: Press::default(),
+            touch: false,
+            current: false,
+            found: None,
+            reveal: false,
+        }
+    }
+
+    pub(super) fn set_current(this: &mut WidgetMut<'_, Self>, current: bool) {
+        if this.widget.current != current {
+            this.widget.current = current;
+            this.widget.reveal = current;
+            this.ctx.request_layout();
+        }
     }
 
     pub(super) fn swatch(parent: usize, index: usize, swatch: &super::Swatch<'_>, checked: bool) -> Self {
@@ -112,14 +141,18 @@ impl Widget for MenuItem {
         })
     }
 
-    fn layout(&mut self, _ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, _size: Size) {}
+    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
+        if std::mem::take(&mut self.reveal) {
+            ctx.request_scroll_to(size.to_rect());
+        }
+    }
 
     fn paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
         let t = theme::current();
         let bounds = ctx.content_box();
-        let hovered = ctx.is_hovered() && !self.disabled;
+        let hovered = (ctx.is_hovered() || self.current) && !self.disabled;
         if hovered {
-            painter.fill(RoundedRect::from_rect(bounds, size::RADIUS_LG), if hovered { t.bg_accent } else { t.bg_accent.multiply_alpha(0.15) }).draw();
+            painter.fill(RoundedRect::from_rect(bounds, size::RADIUS_LG), t.bg_accent).draw();
         }
         let lead = if self.leads() { size::SIZE_20 + size::GAP_MD } else { 0.0 };
         if let Some(color) = self.swatch {
@@ -149,8 +182,13 @@ impl Widget for MenuItem {
         } else {
             t.text_secondary
         };
-        let origin = Affine::translate((bounds.x0 + size::PADDING_XS + lead, bounds.y0 + size::PADDING_2XS));
-        render_text(painter, origin, layout, &[color.into()], true);
+        let (left, top) = (bounds.x0 + size::PADDING_XS + lead, bounds.y0 + size::PADDING_2XS);
+        if let Some(found) = &self.found {
+            let x = |at, affinity| Cursor::from_byte_index(layout, at, affinity).geometry(layout, 0.0).x0;
+            let mark = Rect::new(left + x(found.start, Affinity::Downstream), top, left + x(found.end, Affinity::Upstream), top + size::SIZE_20);
+            painter.fill(RoundedRect::from_rect(mark, size::ROUNDED_SM), t.search_match_bg).draw();
+        }
+        render_text(painter, Affine::translate((left, top)), layout, &[color.into()], true);
         if self.checked || self.kind == Kind::Parent {
             let at = Point::new(bounds.x1 - size::PADDING_XS - size::SIZE_20, bounds.y0 + size::PADDING_2XS);
             let color = if hovered { t.icon_on_accent } else { t.icon_muted };

@@ -52,7 +52,7 @@ fn answer(listener: &TcpListener, authorization: &str, reply: Reply) -> Option<R
     let mut connection = Connection::new(&stream).unwrap();
     let Ok(head) = connection.read_head() else { panic!("запрос не разобран") };
     let Ok(body) = connection.read_body(&head, 1 << 16) else { panic!("тело запроса не прочитано") };
-    assert_eq!(head.header("Authorization"), Some(authorization));
+    assert_eq!(head.header("Authorization"), Some(authorization).filter(|authorization| !authorization.is_empty()));
     match reply {
         Reply::Json(json) => connection.send(&Response::json(json.to_owned()), false).unwrap(),
         Reply::Link(path) => connection.send(&Response::json(format!(r#"{{"href":"http://{}{path}"}}"#, listener.local_addr().unwrap())), false).unwrap(),

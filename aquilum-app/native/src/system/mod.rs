@@ -22,7 +22,7 @@ pub fn open(target: &str) {
 }
 
 #[cfg(target_os = "android")]
-pub use crate::android::{documents::readable, leave, login_links, microphone_allowed, open, set_dark_theme, show_sync, vaults_home};
+pub use crate::android::{documents::readable, keep_screen_on, leave, login_links, microphone_allowed, open, set_dark_theme, show_sync, vaults_home};
 
 #[cfg(not(target_os = "android"))]
 pub fn leave() {}
@@ -34,6 +34,9 @@ pub fn microphone_allowed() -> bool {
 
 #[cfg(not(target_os = "android"))]
 pub fn set_dark_theme(_: bool) {}
+
+#[cfg(not(target_os = "android"))]
+pub fn keep_screen_on(_: bool) {}
 
 #[cfg(not(target_os = "android"))]
 pub fn show_sync(_: &aquilum_core::sync::Clouds) {}

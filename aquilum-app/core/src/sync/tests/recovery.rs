@@ -42,7 +42,10 @@ fn a_cloud_file_missing_from_the_changes_is_found_by_a_full_listing() {
 
     assert!(second.failed.is_empty(), "{:?}", second.failed);
     assert_eq!(device.read("Новая.md").as_deref(), Some("с устройства"));
-    assert_eq!(device.copies().iter().map(|copy| device.read(copy).unwrap()).collect::<Vec<_>>(), ["из облака"]);
+    let copies: Vec<String> = device.copies().iter().map(|copy| device.read(copy).unwrap()).collect();
+    assert!(matches!(copies.as_slice(), [copy] if copy.contains("причина:") && copy.ends_with("
+из облака
+")), "{copies:?}");
 }
 
 #[test]
@@ -82,10 +85,12 @@ fn a_note_that_is_not_utf8_keeps_both_versions() {
     laptop.write_bytes("Заметка.md", &[0xFF, 0xFE, 0x01]);
     laptop.sync(&remote);
     phone.write_bytes("Заметка.md", &[0xFF, 0xFE, 0x02, 0x03]);
+    let before = remote.downloads().len();
     let outcome = phone.sync(&remote);
 
     assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
     assert_eq!(phone.copies().len(), 1);
+    assert_eq!(remote.downloads()[before..], ["Заметка.md"], "версия из облака скачивается один раз");
 }
 
 #[test]

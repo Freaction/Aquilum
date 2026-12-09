@@ -1,6 +1,7 @@
 use masonry::core::{ComposeCtx, CursorIcon, LayoutCtx, MeasureCtx, PropertiesMut, PropertiesRef, QueryCtx, Update, UpdateCtx};
 use masonry::kurbo::{Axis, Point, Size};
 use masonry::layout::{LenReq, Length};
+use masonry::parley::Affinity;
 use super::TextEditor;
 use crate::ui::editor::TextAction;
 
@@ -69,10 +70,16 @@ impl TextEditor {
             ctx.set_ime_area(caret);
             ctx.request_scroll_to(caret);
         }
+        if std::mem::take(&mut self.follow_speech) && self.laid_out()
+            && let Some((at, draft)) = &self.speech_preview
+        {
+            ctx.request_scroll_to(self.caret_at(*at, draft.len(), Affinity::Downstream));
+        }
         self.follow_code();
         if self.suggest.is_some() {
             self.publish_suggest(ctx.widget_id());
         }
+        self.publish_commands(ctx.widget_id());
         if self.single_line {
             ctx.set_clip_path(size.to_rect());
         }
@@ -105,7 +112,9 @@ impl TextEditor {
         if self.doc.growing() {
             crate::ui::timer::wake(ctx.widget_id(), std::time::Instant::now());
         }
-        self.doc.anchor_at(top.max(0.0));
+        let view = ctx.window_transform().inverse().transform_rect_bbox(ctx.window_clip());
+        self.view = (view.y0, view.y1);
+        self.doc.anchor_at(view.y0.max(0.0));
         let (keep, margin) = (self.doc.keep, bottom - top);
         let cover = margin / 4.0;
         if top - cover < keep.0 && keep.0 > 0.0 || bottom + cover > keep.1 {

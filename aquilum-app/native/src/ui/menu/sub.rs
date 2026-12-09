@@ -10,6 +10,7 @@ use masonry::widgets::Flex;
 
 use super::grid::IconGrid;
 use super::item::MenuItem;
+use crate::ui::editor::TextEditor;
 use crate::ui::handle::Handle;
 use crate::ui::icons::Icon;
 use crate::ui::scroll::ScrollArea;
@@ -44,6 +45,20 @@ pub(super) fn panel(column: Flex) -> NewWidget<Flex> {
     spaced(column, size::GAP_XS, size::PADDING_2XS)
 }
 
+fn column() -> Flex {
+    Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch)
+}
+
+fn stacked(column: Flex) -> NewWidget<Flex> {
+    let props = PropertySet::new().with(Gap::new(Length::px(size::GAP_XS))).with(Padding::from_vh(Length::px(size::PADDING_2XS), Length::ZERO));
+    NewWidget::new(column).with_props(props)
+}
+
+pub(super) fn searched(hint: &str, body: NewWidget<impl Widget>) -> (NewWidget<Flex>, Handle<Placeholder>, Handle<TextEditor>) {
+    let row = search::menu_box(hint.to_owned());
+    (stacked(column().with_fixed(row.widget).with_fixed(Rule::separator()).with(body, 1.0)), row.placeholder, row.field)
+}
+
 impl Sub {
     pub(super) fn measure(&mut self, ctx: &mut MeasureCtx<'_>, limit: f64) -> Size {
         let width = ctx.max_content(&mut self.panel, Axis::Horizontal, None);
@@ -60,24 +75,21 @@ impl Sub {
     }
 
     pub(super) fn new(spec: &Submenu<'_>, top: f64) -> Self {
-        let column = Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch);
         let lead: Vec<Icon> = spec.items.iter().filter_map(|swatch| swatch.icon).collect();
         let (body, search) = if lead.is_empty() {
             let items = spec.items.iter().enumerate().map(|(index, swatch)| NewWidget::new(MenuItem::swatch(spec.at, index, swatch, spec.checked == index)));
-            (panel(items.fold(column, Flex::with_fixed)), None)
+            (panel(items.fold(column(), Flex::with_fixed)), None)
         } else {
             let grid = NewWidget::new(ScrollArea::new(NewWidget::new(IconGrid::new(spec.at, lead, spec.search.is_some(), spec.checked, spec.columns))));
             let handle = Handle::of(&grid);
             let cells = NewWidget::new(Flex::column().with(grid, 1.0)).with_props(PropertySet::new().with(Padding::from_vh(Length::ZERO, Length::px(size::PADDING_2XS))));
-            let (column, found) = match spec.search {
+            match spec.search {
                 Some(hint) => {
-                    let row = search::menu_box(hint.to_owned());
-                    (column.with_fixed(row.widget).with_fixed(Rule::separator()), Some((row.placeholder, handle)))
+                    let (body, placeholder, _) = searched(hint, cells);
+                    (body, Some((placeholder, handle)))
                 }
-                None => (column, None),
-            };
-            let props = PropertySet::new().with(Gap::new(Length::px(size::GAP_XS))).with(Padding::from_vh(Length::px(size::PADDING_2XS), Length::ZERO));
-            (NewWidget::new(column.with(cells, 1.0)).with_props(props), found)
+                None => (stacked(column().with(cells, 1.0)), None),
+            }
         };
         Sub { at: spec.at, top, panel: NewWidget::new(Panel(body.to_pod())).to_pod(), shown: false, rect: Rect::ZERO, search }
     }

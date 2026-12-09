@@ -1,10 +1,13 @@
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use masonry::app::RenderRoot;
 use masonry::core::WidgetId;
 
 mod away;
 mod controls;
+#[cfg(test)]
+pub(super) use controls::Control;
 pub(super) mod text;
 
 use super::{App, Popup};
@@ -12,7 +15,7 @@ use crate::dictation::{AudioDevices, Chosen, Level, Notice, Phase, Progress, Sou
 use crate::ui::editor::TextEditor;
 use crate::ui::handle::Handle;
 use crate::ui::settings::schema::{DictationState, Section};
-use crate::ui::widgets::Meter;
+use crate::ui::dictation::Signal;
 use aquilum_core::speech::Update;
 
 /// Диктовка идёт в заметку `target` и останавливается только кнопкой «Стоп»:
@@ -25,11 +28,11 @@ pub(super) struct Spoken {
     phase: Phase,
     error: Option<String>,
     dismiss_error: Option<WidgetId>,
-    pause_button: Option<WidgetId>,
     drafts: [String; 2],
     levels: Vec<Level>,
-    meters: Vec<Handle<Meter>>,
-    controls: Option<(WidgetId, Option<WidgetId>)>,
+    signal: Option<Handle<Signal>>,
+    controls: Vec<(WidgetId, controls::Control)>,
+    clock: (Duration, Option<Instant>),
     progress: Progress,
     pub(super) devices: AudioDevices,
 }
@@ -45,6 +48,26 @@ impl Spoken {
 
     pub(super) fn active(&self) -> bool {
         self.phase != Phase::Off
+    }
+
+    fn time(&mut self, phase: Phase) {
+        let (run, since) = &mut self.clock;
+        match phase {
+            Phase::Listening => {
+                since.get_or_insert_with(Instant::now);
+            }
+            Phase::Loading | Phase::Paused => {
+                if let Some(start) = since.take() {
+                    *run += start.elapsed();
+                }
+            }
+            Phase::Off => self.clock = Default::default(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn control(&self, which: Control) -> Option<WidgetId> {
+        self.controls.iter().find(|(_, control)| *control == which).map(|(id, _)| *id)
     }
 
     #[cfg(any(target_os = "android", test))]
@@ -76,13 +99,20 @@ impl App {
             self.show_settings(root, Section::Dictation);
             return;
         }
-        let Some(editor) = self.note_ids.as_ref().map(|ids| ids.body) else { return };
-        let Some(note) = &self.note else { return };
+        let Some(editor) = self.note_ids.as_ref().map(|ids| ids.body).filter(|_| self.note.is_some()) else { return };
         root.focus_on(Some(editor.id()));
-        self.spoken.drafts = Default::default();
-        (self.spoken.target, self.spoken.attached) = (Some(note.path.clone()), Some(editor.id()));
         self.spoken.error = None;
+        self.attach_dictation(root, editor);
         self.start_dictation(root);
+    }
+
+    pub(super) fn attach_dictation(&mut self, root: &mut RenderRoot, editor: Handle<TextEditor>) {
+        self.spoken.drafts = Default::default();
+        (self.spoken.target, self.spoken.attached) = (self.note.as_ref().map(|note| note.path.clone()), Some(editor.id()));
+        editor.edit(root, |mut widget| {
+            let at = widget.widget.selection().end;
+            TextEditor::dictate_at(&mut widget, at);
+        });
     }
 
     fn start_dictation(&mut self, root: &mut RenderRoot) {
@@ -124,12 +154,6 @@ impl App {
         if editor.map(|editor| editor.id()) != self.spoken.attached {
             self.spoken.drafts = Default::default();
             self.spoken.attached = editor.map(|editor| editor.id());
-            if let Some(editor) = editor {
-                editor.edit(root, |mut widget| {
-                    let end = widget.widget.rope().byte_len();
-                    TextEditor::select_byte_range(&mut widget, end, end);
-                });
-            }
         }
         let finals = heard.updates.iter().any(|update| matches!(update, (_, Update::Final(_))));
         if finals && editor.is_none() && self.spoken.away.is_none() {
@@ -173,18 +197,20 @@ impl App {
         self.spoken.levels = heard.levels;
         if heard.phase != self.spoken.phase || failed {
             self.spoken.phase = heard.phase;
+            self.spoken.time(heard.phase);
+            crate::system::keep_screen_on(heard.phase != Phase::Off);
             if heard.phase == Phase::Off {
-                if let Some(editor) = editor { editor.edit(root, |mut widget| TextEditor::preview_dictation(&mut widget, "")); }
+                if let Some(editor) = editor { editor.edit(root, |mut widget| TextEditor::end_dictation(&mut widget)); }
                 self.release_dictation();
             }
             self.refresh_dictation_controls(root);
             self.show_dictation_error(root);
         } else if reshaped {
             self.refresh_dictation_controls(root);
-        } else {
-            for (meter, level) in self.spoken.meters.iter().zip(&self.spoken.levels) {
-                meter.edit(root, |mut widget| Meter::set_lit(&mut widget, level.value));
-            }
+        } else if let Some(signal) = self.spoken.signal {
+            let level = |source| self.spoken.levels.iter().find(|level| level.source == source).map_or(0, |level| level.value);
+            let (voice, sound) = (level(Source::Microphone), level(Source::System));
+            signal.edit(root, |mut widget| Signal::hear(&mut widget, voice, sound));
         }
         let (progress, devices) = (self.dictation.progress(), self.dictation.audio_devices());
         if matches!(progress, Progress::Running { .. }) != matches!(self.spoken.progress, Progress::Running { .. }) {

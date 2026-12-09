@@ -20,19 +20,6 @@ fn a_folder_deleted_in_the_cloud_takes_its_notes_along() {
 }
 
 #[test]
-fn an_empty_cloud_after_a_reset_stops_the_sync_instead_of_deleting() {
-    let remote = FakeRemote::default();
-    let device = Device::new();
-    device.write("Заметка.md", "текст");
-    device.sync(&remote);
-
-    remote.wipe_and_expire();
-
-    assert!(device.try_sync(&remote).is_err());
-    assert_eq!(device.read("Заметка.md").as_deref(), Some("текст"));
-}
-
-#[test]
 fn a_stopped_pass_starts_no_new_transfers_and_the_next_one_finishes() {
     let remote = FakeRemote::default();
     remote.slow_transfers(Duration::from_millis(20));
@@ -69,6 +56,25 @@ fn deleting_most_files_waits_for_confirmation() {
     device.sync(&remote);
 
     assert_eq!(remote.paths().len(), 4);
+}
+
+#[test]
+fn a_vanished_cloud_folder_is_filled_again_and_nothing_here_is_deleted() {
+    let remote = FakeRemote::default();
+    let device = Device::new();
+    for index in 0..3 {
+        device.write(&format!("Заметка {index}.md"), "текст");
+    }
+    device.sync(&remote);
+    remote.wipe_and_expire();
+
+    let outcome = device.sync(&remote);
+
+    assert!(outcome.failed.is_empty(), "{:?}", outcome.failed.iter().map(|(path, error)| format!("{path}: {error}")).collect::<Vec<_>>());
+    assert_eq!(remote.paths().len(), 3);
+    assert_eq!(device.files().len(), 3);
+    assert!(!device.trashed());
+    assert!(std::fs::read_to_string(device.log()).unwrap().contains("папка в облаке пуста или пропала"));
 }
 
 #[test]

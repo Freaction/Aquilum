@@ -1,7 +1,7 @@
 use masonry::accesskit::{Node, Role};
 use masonry::app::RenderRoot;
 use masonry::core::{
-    AccessCtx, ChildrenIds, EventCtx, Layer, LayoutCtx, MeasureCtx, PaintCtx, PointerEvent, PropertiesMut, PropertiesRef, RegisterCtx, TextEvent, Update,
+    AccessCtx, ChildrenIds, CollectionWidget, EventCtx, Layer, LayoutCtx, MeasureCtx, PaintCtx, PointerEvent, PropertiesMut, PropertiesRef, RegisterCtx, TextEvent, Update,
     UpdateCtx, Widget, WidgetId, WidgetMut, WidgetPod,
 };
 use masonry::imaging::Painter;
@@ -9,17 +9,31 @@ use masonry::kurbo::{Axis, Point, Rect, RoundedRect, Size, Stroke};
 use masonry::layout::{LayoutSize, LenReq, Length};
 use masonry::widgets::Flex;
 
+use super::build::{Row, lay};
 use super::grid::IconGrid;
+use super::item::{Kind, MenuItem};
 use super::sub::Sub;
-use crate::ui::search::Placeholder;
 use super::{MenuChoice, box_shadow};
+use crate::ui::editor::TextEditor;
+use crate::ui::handle::Handle;
 use crate::ui::scroll::ScrollArea;
+use crate::ui::search::Placeholder;
+use crate::ui::widgets::Rule;
 use crate::ui::theme;
 use crate::ui::tokens::size;
 use crate::ui::widgets::beside;
 
+pub(super) struct Search {
+    pub(super) placeholder: Handle<Placeholder>,
+    pub(super) field: Handle<TextEditor>,
+    pub(super) rows: Vec<Row>,
+    pub(super) shown: Vec<usize>,
+    pub(super) current: usize,
+}
+
 pub struct Menu {
-    pub(super) child: WidgetPod<ScrollArea<Flex>>,
+    pub(super) child: WidgetPod<dyn Widget>,
+    pub(super) list: Handle<ScrollArea<Flex>>,
     pub(super) label: String,
     pub(super) width: Option<f64>,
     pub(super) max_width: f64,
@@ -32,11 +46,12 @@ pub struct Menu {
     pub(super) subs: Vec<Sub>,
     pub(super) main: Size,
     pub(super) holds: Option<WidgetId>,
+    pub(super) search: Option<Search>,
 }
 
 impl Menu {
     pub fn wanted(&self) -> Size {
-        Size::new(self.main.width, self.natural)
+        Size::new(self.main.width, self.natural.min(self.cap))
     }
 
     pub fn trigger(&self) -> Option<Rect> {
@@ -53,13 +68,78 @@ impl Menu {
         }
     }
 
+    pub fn search_field(&self) -> Option<WidgetId> {
+        self.search.as_ref().map(|search| search.field.id())
+    }
+
     pub fn search(root: &mut RenderRoot, layer: WidgetId, query: &str) {
-        let found = root.get_widget(layer).and_then(|menu| menu.downcast::<Menu>()).and_then(|menu| menu.inner().subs.iter().find(|sub| sub.shown)?.search);
-        let Some((placeholder, grid)) = found else { return };
+        let Some(menu) = root.get_widget(layer).and_then(|menu| menu.downcast::<Menu>()) else { return };
+        let menu = menu.inner();
+        if let Some(search) = &menu.search {
+            let labels: Vec<&str> = search.rows.iter().map(|row| row.label.as_str()).collect();
+            let order = crate::rank::order(&labels, query);
+            let items: Vec<_> = lay(&search.rows, &order, query, None, Some(0), |_| Kind::Plain).collect();
+            let (placeholder, list) = (search.placeholder, menu.list);
+            placeholder.edit(root, |mut placeholder| Placeholder::set_empty(&mut placeholder, query.is_empty()));
+            list.edit(root, |mut scroll| {
+                ScrollArea::set_offset(&mut scroll, 0.0);
+                let mut list = ScrollArea::child_mut(&mut scroll);
+                Flex::clear(&mut list);
+                for (divided, item) in items {
+                    if divided {
+                        Flex::add_fixed(&mut list, Rule::separator());
+                    }
+                    Flex::add_fixed(&mut list, item);
+                }
+            });
+            root.edit_widget(layer, |mut menu| {
+                if let Some(search) = &mut menu.downcast::<Menu>().widget.search {
+                    (search.shown, search.current) = (order, 0);
+                }
+            });
+            return;
+        }
+        let Some((placeholder, grid)) = menu.subs.iter().find(|sub| sub.shown).and_then(|sub| sub.search) else { return };
         placeholder.edit(root, |mut placeholder| Placeholder::set_empty(&mut placeholder, query.is_empty()));
         grid.edit(root, |mut scroll| {
             ScrollArea::set_offset(&mut scroll, 0.0);
             IconGrid::set_query(&mut ScrollArea::child_mut(&mut scroll), query);
+        });
+    }
+
+    pub fn query(root: &RenderRoot, layer: WidgetId) -> Option<String> {
+        let field = root.get_widget(layer)?.downcast::<Menu>()?.inner().search.as_ref()?.field;
+        Some(field.get(root)?.inner().text())
+    }
+
+    pub fn chosen(root: &RenderRoot, layer: WidgetId) -> Option<usize> {
+        let search = root.get_widget(layer)?.downcast::<Menu>()?.inner().search.as_ref()?;
+        search.shown.get(search.current).copied()
+    }
+
+    pub fn step(root: &mut RenderRoot, layer: WidgetId, down: bool) {
+        let moved = root.edit_widget(layer, |mut menu| {
+            let menu = menu.downcast::<Menu>();
+            let search = menu.widget.search.as_mut().filter(|search| !search.shown.is_empty())?;
+            search.current = crate::ui::keymap::cycle(search.current, search.shown.len(), down);
+            Some(search.current)
+        });
+        if let Some(current) = moved {
+            Self::point(root, layer, current);
+        }
+    }
+
+    pub fn point(root: &mut RenderRoot, layer: WidgetId, current: usize) {
+        let Some(list) = root.get_widget(layer).and_then(|menu| Some(menu.downcast::<Menu>()?.inner().list)) else { return };
+        list.edit(root, |mut scroll| {
+            let mut list = ScrollArea::child_mut(&mut scroll);
+            let mut at = 0;
+            for index in 0..list.widget.len() {
+                if let Some(mut item) = Flex::get_mut(&mut list, index).try_downcast::<MenuItem>() {
+                    MenuItem::set_current(&mut item, at == current);
+                    at += 1;
+                }
+            }
         });
     }
 

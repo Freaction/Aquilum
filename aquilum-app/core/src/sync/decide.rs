@@ -6,6 +6,7 @@ use super::SyncError;
 use crate::files::content::FileContent;
 use crate::files::document::hash_file;
 use crate::settings::models::SyncSettings;
+use crate::text::content;
 use std::fs;
 use std::path::Path;
 
@@ -44,7 +45,7 @@ pub fn settle<'a>(vault: &Vault<'_>, mut facts: Facts<'a>) -> Result<Option<(Fac
     let (local, hash) = local_change(vault.root, facts.path, facts.local, facts.record)?;
     facts.hash = hash;
     let remote = remote_side(&facts);
-    let equal = local == Side::Changed && remote == Side::Changed && equal(vault, &facts)?;
+    let equal = local == Side::Changed && remote == Side::Changed && equal(vault, &mut facts)?;
     let action = decide(local, remote, equal).and_then(|action| if vault.backup { copied(action, &facts) } else { Some(action) });
     Ok(match action {
         Some(action) => Some((facts, action)),
@@ -102,15 +103,21 @@ fn same_version(file: &RemoteFile, recorded: &RemoteFile) -> bool {
     file.rev == recorded.rev || !file.checksum.is_empty() && file.checksum == recorded.checksum
 }
 
-fn equal(vault: &Vault<'_>, facts: &Facts<'_>) -> Result<bool, SyncError> {
+fn equal(vault: &Vault<'_>, facts: &mut Facts<'_>) -> Result<bool, SyncError> {
     let (Some(local), Some(remote)) = (facts.local, facts.remote) else {
         return Ok(false);
     };
     if local.size != remote.size {
         return Ok(false);
     }
-    let checksum = vault.remote.checksum(&FileContent::open(&absolute(vault.root, facts.path))?)?;
-    Ok(checksum == remote.checksum)
+    let compared = FileContent::open(&absolute(vault.root, facts.path))?;
+    if vault.remote.checksum(&compared)? != remote.checksum {
+        return Ok(false);
+    }
+    if facts.hash.is_none() {
+        facts.hash = Some(content::hash(&compared)?);
+    }
+    Ok(true)
 }
 
 fn drifted(facts: &Facts<'_>) -> bool {

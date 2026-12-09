@@ -38,12 +38,8 @@ impl Write for Halt<'_, &mut dyn Write> {
 }
 
 impl Remote for Halt<'_, &dyn Remote> {
-    fn cursor(&self) -> RemoteResult<String> {
-        self.inner.cursor()
-    }
-
-    fn list(&self) -> RemoteResult<Vec<RemoteFile>> {
-        self.inner.list()
+    fn snapshot(&self) -> RemoteResult<(String, Vec<RemoteFile>)> {
+        self.inner.snapshot()
     }
 
     fn find(&self, path: &str) -> RemoteResult<Option<RemoteFile>> {

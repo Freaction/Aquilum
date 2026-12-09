@@ -120,3 +120,40 @@ fn a_new_touch_turns_the_next_page_without_moving_the_cursor() {
     let read = std::fs::read_to_string(&page).unwrap();
     assert!(!read.contains("pages: 0/"), "второе касание тачпада не перелистнуло страницу: {read}");
 }
+
+#[test]
+fn arrows_and_shift_space_turn_pages_and_the_zoom_keys_change_the_book_font() {
+    let mut h = Harness::new();
+    let (file, page) = book_note(&h, "");
+    open_book(&mut h, &file, Some(&page));
+    let press = |h: &mut Harness, key: Key, modifiers: Modifiers| {
+        h.key(key, modifiers);
+        let _ = h.root.redraw();
+        h.deliver();
+    };
+    let place = |h: &Harness| reading(h, crate::ui::reader::ReaderView::position);
+    let start = place(&h);
+    press(&mut h, Key::Named(NamedKey::ArrowDown), Modifiers::empty());
+    let next = place(&h);
+    assert_ne!(next, start, "стрелка вниз листает вперёд");
+    press(&mut h, Key::Named(NamedKey::ArrowUp), Modifiers::empty());
+    assert_eq!(place(&h), start, "стрелка вверх листает назад");
+    press(&mut h, Key::Character(" ".into()), Modifiers::empty());
+    assert_eq!(place(&h), next);
+    press(&mut h, Key::Character(" ".into()), Modifiers::SHIFT);
+    assert_eq!(place(&h), start, "Shift и пробел листают назад");
+    use crate::ui::keymap::Command;
+    let (scale, size) = (h.app.interface.scale(), h.config().reader.font.font_size_base);
+    let zoom = |h: &mut Harness, command| {
+        h.app.command(&mut h.root, command);
+        let _ = h.root.redraw();
+    };
+    zoom(&mut h, Command::ZoomIn);
+    assert_eq!(h.config().reader.font.font_size_base, size + 2, "Ctrl и плюс увеличивают шрифт книги");
+    zoom(&mut h, Command::ZoomOut);
+    zoom(&mut h, Command::ZoomOut);
+    assert_eq!(h.config().reader.font.font_size_base, size - 2);
+    zoom(&mut h, Command::ZoomReset);
+    assert_eq!(h.config().reader.font.font_size_base, 18, "Ctrl и ноль возвращают обычный размер");
+    assert_eq!(h.app.interface.scale(), scale, "в книге эти клавиши не масштабируют интерфейс");
+}

@@ -54,7 +54,7 @@ impl TextEditor {
             }
         }
         if edited || preedit {
-            self.update_suggest(ctx.widget_id());
+            self.update_suggest(ctx.widget_id(), matches!(ime, Ime::Commit(_)));
         }
         self.doc.invalidate(self.focus);
         ctx.set_handled();

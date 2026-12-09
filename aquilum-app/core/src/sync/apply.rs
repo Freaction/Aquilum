@@ -1,4 +1,4 @@
-use super::conflict::resolve;
+use super::conflict::{base_text, resolve};
 use super::cycle::{Facts, Vault};
 use super::decide::Action;
 use super::records::Record;
@@ -13,13 +13,13 @@ use crate::files::error::FileCommandError;
 use crate::files::gate::{self, Saving};
 use crate::files::models::FileWriteResult;
 use crate::history::Source;
-use crate::text::content::Content;
+use crate::text::content::{self, Content};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 pub enum Step {
     Write(Staged),
-    Remember(String, RemoteFile),
+    Remember(Sent),
     Forget,
     DeleteLocal,
     Resolve,
@@ -27,6 +27,12 @@ pub enum Step {
 }
 
 pub struct Staged(PathBuf);
+
+pub struct Sent {
+    pub hash: String,
+    pub remote: RemoteFile,
+    pub base: Option<String>,
+}
 
 impl Staged {
     pub fn open(&self) -> Result<FileContent, SyncError> {
@@ -43,10 +49,7 @@ impl Drop for Staged {
 pub fn fetch(net: &Net<'_>, facts: &Facts<'_>, action: Action) -> Result<Step, SyncError> {
     Ok(match action {
         Action::Pull => Step::Write(stage(net, present(facts.remote)?)?),
-        Action::Push => {
-            let (hash, uploaded) = upload(net, facts)?;
-            Step::Remember(hash, uploaded)
-        }
+        Action::Push => Step::Remember(upload(net, facts)?),
         Action::DeleteRemote => delete_remote(net, facts)?,
         Action::Forget => Step::Forget,
         Action::DeleteLocal => Step::DeleteLocal,
@@ -58,11 +61,15 @@ pub fn fetch(net: &Net<'_>, facts: &Facts<'_>, action: Action) -> Result<Step, S
 pub fn apply(vault: &Vault<'_>, facts: &Facts<'_>, step: Step) -> Result<(), SyncError> {
     match step {
         Step::Write(staged) => pull(vault, facts, &staged),
-        Step::Remember(hash, uploaded) => remember(vault, facts.path, hash, present(facts.local)?, uploaded),
+        Step::Remember(sent) => remember(vault, facts.path, sent.hash, present(facts.local)?, sent.remote, sent.base),
         Step::Forget => Ok(vault.records.remove(facts.path)?),
         Step::DeleteLocal => delete_local(vault, facts),
         Step::Resolve => resolve(vault, facts),
-        Step::Match => remember(vault, facts.path, local_hash(vault.root, facts)?, present(facts.local)?, present(facts.remote)?.clone()),
+        Step::Match => {
+            let hash = local_hash(facts)?;
+            let base = unchanged_text(&absolute(vault.root, facts.path), facts.path, &hash);
+            remember(vault, facts.path, hash, present(facts.local)?, present(facts.remote)?.clone(), base)
+        }
     }
 }
 
@@ -70,25 +77,27 @@ pub fn present<T>(value: Option<T>) -> Result<T, SyncError> {
     value.ok_or(SyncError::Changed)
 }
 
-pub fn remember(vault: &Vault<'_>, path: &str, hash: String, local: &LocalFile, mut remote: RemoteFile) -> Result<(), SyncError> {
+pub fn remember(vault: &Vault<'_>, path: &str, hash: String, local: &LocalFile, mut remote: RemoteFile, base: Option<String>) -> Result<(), SyncError> {
     remote.path = path.to_owned();
     let local = if local.settled() { local } else { &UNKNOWN };
-    Ok(vault.records.put(&Record { hash, size: local.size, modified: local.modified, remote })?)
+    Ok(vault.records.put(&Record { hash, size: local.size, modified: local.modified, remote }, base.as_deref())?)
 }
 
-pub fn local_hash(root: &Path, facts: &Facts<'_>) -> Result<String, SyncError> {
-    match (&facts.hash, &facts.record) {
-        (Some(hash), _) => Ok(hash.clone()),
-        (None, Some(record)) => Ok(record.hash.clone()),
-        (None, None) => Ok(hash_file(&absolute(root, facts.path))?),
-    }
+fn unchanged_text(path: &Path, relative: &str, hash: &str) -> Option<String> {
+    let content = FileContent::open(path).ok()?;
+    let text = base_text(relative, &content)?;
+    (content::hash(&content).ok()? == hash).then_some(text)
 }
 
-pub fn upload(net: &Net<'_>, facts: &Facts<'_>) -> Result<(String, RemoteFile), SyncError> {
+pub fn local_hash(facts: &Facts<'_>) -> Result<String, SyncError> {
+    present(facts.hash.clone().or_else(|| facts.record.map(|record| record.hash.clone())))
+}
+
+pub fn upload(net: &Net<'_>, facts: &Facts<'_>) -> Result<Sent, SyncError> {
     let local = present(facts.local)?;
-    let hash = local_hash(net.root, facts)?;
     let content = FileContent::open(&absolute(net.root, facts.path))?;
-    Ok((hash, net.remote.upload(facts.path, &content, local.modified, facts.remote)?))
+    let (hash, base) = (content::hash(&content)?, base_text(facts.path, &content));
+    Ok(Sent { hash, remote: net.remote.upload(facts.path, &content, local.modified, facts.remote)?, base })
 }
 
 pub fn stage(net: &Net<'_>, remote: &RemoteFile) -> Result<Staged, SyncError> {
@@ -109,9 +118,10 @@ pub fn whole(remote: &RemoteFile, length: usize) -> Result<(), SyncError> {
 fn pull(vault: &Vault<'_>, facts: &Facts<'_>, staged: &Staged) -> Result<(), SyncError> {
     let remote = present(facts.remote)?;
     let path = absolute(vault.root, facts.path);
-    let written = write_local(vault, facts, &path, &staged.open()?)?;
+    let content = staged.open()?;
+    let written = write_local(vault, facts, &path, &content)?;
     stamp(&path, remote.modified)?;
-    remember(vault, facts.path, written.hash, &UNKNOWN, remote.clone())
+    remember(vault, facts.path, written.hash, &UNKNOWN, remote.clone(), base_text(facts.path, &content))
 }
 
 fn write_local(vault: &Vault<'_>, facts: &Facts<'_>, path: &Path, content: &FileContent) -> Result<FileWriteResult, SyncError> {
@@ -122,7 +132,7 @@ fn write_local(vault: &Vault<'_>, facts: &Facts<'_>, path: &Path, content: &File
         }
         return Ok(create(vault, service(facts.path), path, content, source)?);
     }
-    let expected = local_hash(vault.root, facts)?;
+    let expected = local_hash(facts)?;
     if service(facts.path) {
         return Ok(write_content_atomic(path, content, Some(&expected))?);
     }

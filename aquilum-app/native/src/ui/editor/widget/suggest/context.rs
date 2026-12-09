@@ -44,6 +44,25 @@ impl TextEditor {
         Some(Suggest { from: line_start + start, to, query: before[start..].to_owned(), items, selected: 0, source })
     }
 
+    pub(in crate::ui::editor::widget) fn slash_typed(&self) -> Option<usize> {
+        if self.single_line || self.doc.markdown.is_none() || !self.selection().is_empty() || self.in_frontmatter() || self.compose.is_some() {
+            return None;
+        }
+        let caret = self.focus;
+        let paragraph = self.doc.paragraph(self.doc.at_offset(caret));
+        if paragraph.block.is_code() || matches!(paragraph.block, Block::Table { .. }) {
+            return None;
+        }
+        let line_start = paragraph.range().start;
+        let before = self.doc.slice(line_start..caret);
+        let slash = before.strip_suffix('/')?.len();
+        let opened = before.rfind(OPEN).is_some_and(|open| !before[open..].contains(CLOSE));
+        if opened || before.matches('`').count() % 2 == 1 || before[..slash].chars().next_back().is_some_and(|c| !c.is_whitespace()) {
+            return None;
+        }
+        Some(line_start + slash)
+    }
+
     pub(super) fn suggest_context(&self) -> Option<(usize, usize, String, Source)> {
         if self.single_line || self.doc.markdown.is_none() || !self.selection().is_empty() {
             return None;
@@ -71,13 +90,6 @@ impl TextEditor {
         }
         if self.in_frontmatter() {
             return None;
-        }
-        if let Some(slash) = before.rfind('/').filter(|&slash| before[..slash].chars().next_back().is_none_or(char::is_whitespace))
-            && before[slash + 1..].chars().all(char::is_alphanumeric)
-            && !matches!(paragraph.block, Block::Table { .. })
-        {
-            let block = slash == 0 && self.doc.slice(caret..line_end).trim().is_empty();
-            return Some((line_start + slash, caret, before[slash + 1..].to_owned(), Source::Slash { block }));
         }
         let start = before.char_indices().rev().take_while(|&(_, c)| word_char(c)).last().map(|(i, _)| i)?;
         if before[..start].ends_with('#') {

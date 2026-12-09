@@ -30,11 +30,14 @@ impl App {
 
     pub fn restore_view(&mut self, root: &mut RenderRoot) -> bool {
         let Some((anchor, px)) = self.restore else { return false };
-        let restored = self.scroll_note_to(root, anchor.saturating_sub(self.hidden), |_| px, false);
-        if restored {
-            self.restore = None;
+        let byte = anchor.saturating_sub(self.hidden);
+        if !self.scroll_note_to(root, byte, |_| px, false) {
+            return false;
         }
-        restored
+        root.run_rewrite_passes();
+        self.scroll_note_to(root, byte, |_| px, false);
+        self.restore = None;
+        true
     }
 
     pub(in crate::app) fn flush_view(&mut self) {

@@ -2,9 +2,11 @@ mod scrim;
 mod stage;
 
 use masonry::app::RenderRoot;
-use masonry::core::{NewWidget, Widget, WidgetId};
+use masonry::core::{NewWidget, PropertySet, Widget, WidgetId};
+use masonry::layout::{Dim, UnitPoint};
+use masonry::properties::Dimensions;
 use masonry::properties::types::CrossAxisAlignment;
-use masonry::widgets::{Flex, IndexedStack, SizedBox};
+use masonry::widgets::{ChildAlignment, Flex, IndexedStack, SizedBox, ZStack};
 
 use super::handle::Handle;
 use super::header::titlebar;
@@ -40,6 +42,7 @@ pub struct Chrome {
     pub panel: Handle<Collapse>,
     pub panel_parts: backlinks::Panel,
     pub pages: Handle<IndexedStack>,
+    pub dictation: Handle<Slot>,
     pub version_page: Handle<Slot>,
     pub create_note: WidgetId,
     pub open_file: WidgetId,
@@ -96,11 +99,12 @@ pub struct RootParts<'a> {
     pub focus_mode: bool,
     pub home: bool,
     pub graph: Option<NewWidget<dyn Widget>>,
+    pub dictation: NewWidget<dyn Widget>,
     pub screen: Screen,
 }
 
 pub fn root(tree: NewWidget<impl Widget>, parts: RootParts<'_>) -> (NewWidget<impl Widget>, Chrome) {
-    let RootParts { workspace_name, note, sidebar_open, sidebar_from, sidebar_width, panel_width, tabs, active_tab, tab_title, page, vault_error, panel_open, panel_from, panel_mode, has_analysis, focus_mode, home, graph, screen } = parts;
+    let RootParts { workspace_name, note, sidebar_open, sidebar_from, sidebar_width, panel_width, tabs, active_tab, tab_title, page, vault_error, panel_open, panel_from, panel_mode, has_analysis, focus_mode, home, graph, dictation, screen } = parts;
 
     let rail = rail(sidebar_open, home, focus_mode);
     let sidebar = sidebar(tree, workspace_name, sidebar_width, sidebar_open && !focus_mode, sidebar_from);
@@ -119,14 +123,17 @@ pub fn root(tree: NewWidget<impl Widget>, parts: RootParts<'_>) -> (NewWidget<im
     let reader_page = Slot::new(NewWidget::new(SizedBox::empty()).erased());
     let reader_handle = Handle::of(&reader_page);
     let pages = IndexedStack::new().with(note_page).with(empty).with(version_page).with(no_vault).with(graph_page).with(reader_page).with_active_child(page as usize);
-    let pages = NewWidget::new(pages);
+    let pages = NewWidget::new(pages).with_props(PropertySet::new().with(Dimensions::STRETCH));
     let pages_handle = Handle::of(&pages);
+    let dictation = Slot::fit(dictation).with_props(PropertySet::new().with(Dimensions::new(Dim::Stretch, Dim::MaxContent)));
+    let dictation_handle = Handle::of(&dictation);
+    let content = NewWidget::new(ZStack::new().with(pages, ChildAlignment::ParentAligned).with(dictation, UnitPoint::BOTTOM));
     let notice = Slot::fit(NewWidget::new(SizedBox::empty()).erased());
     let notice_handle = Handle::of(&notice);
     let main = Flex::column()
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .with_fixed(titlebar.widget)
-        .with(pages, 1.0)
+        .with(content, 1.0)
         .with_fixed(notice);
 
     let main = NewWidget::new(main).with_class(style::CANVAS).erased();
@@ -145,6 +152,7 @@ pub fn root(tree: NewWidget<impl Widget>, parts: RootParts<'_>) -> (NewWidget<im
         panel: panel_handle,
         panel_parts,
         pages: pages_handle,
+        dictation: dictation_handle,
         version_page: version_handle,
         create_note,
         open_file,

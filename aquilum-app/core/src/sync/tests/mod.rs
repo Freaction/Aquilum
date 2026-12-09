@@ -1,5 +1,6 @@
 mod case;
 mod clouds;
+mod conflicts;
 mod device;
 mod fake;
 mod large;
@@ -129,7 +130,7 @@ fn an_edit_of_the_same_size_at_the_same_moment_is_uploaded() {
 }
 
 #[test]
-fn without_a_common_version_both_texts_survive() {
+fn expired_cloud_revisions_still_merge_from_the_last_synced_text() {
     let remote = FakeRemote::default();
     let (laptop, phone) = (Device::new(), Device::new());
     laptop.write("Спор.md", "общее начало");
@@ -143,10 +144,11 @@ fn without_a_common_version_both_texts_survive() {
     phone.sync(&remote);
     phone.sync(&remote);
 
-    assert_eq!(remote.text("Спор.md").as_deref(), Some("версия телефона"));
+    assert_eq!(remote.text("Спор.md").as_deref(), Some("версия ноутбука"));
     let copy = phone.files().into_iter().find(|path| path.contains("(конфликт")).expect("копия");
-    assert_eq!(phone.read(&copy).as_deref(), Some("версия ноутбука"));
-    assert_eq!(remote.text(&copy).as_deref(), Some("версия ноутбука"));
+    let kept = phone.read(&copy).unwrap();
+    assert!(kept.contains("причина:") && kept.trim_end().ends_with("версия телефона"), "{kept}");
+    assert_eq!(remote.text(&copy).as_deref(), Some(kept.as_str()));
 }
 
 #[test]

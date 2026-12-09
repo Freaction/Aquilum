@@ -5,7 +5,7 @@ use masonry::peniko::Color;
 use crate::ui::theme;
 use crate::ui::tokens::size;
 
-const THUMB_INSET: f64 = 3.0;
+pub const THUMB_INSET: f64 = 3.0;
 const THUMB_MIN: f64 = 24.0;
 
 #[derive(Clone, Copy, Debug)]

@@ -2,8 +2,8 @@ use super::device::{Device, NOTES_ONLY};
 use super::fake::FakeRemote;
 use crate::search::paths::canonical_path;
 use crate::settings::models::SyncSettings;
-use crate::sync::service::SyncService;
-use crate::sync::{Large, Remote, RemoteError, SyncError, SyncStatus, LARGE};
+use crate::sync::service::{start_over, SyncService};
+use crate::sync::{Cloud, Large, Remote, RemoteError, SyncError, SyncStatus, Tokens, LARGE};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -16,7 +16,7 @@ fn started(device: &Device, remote: &Arc<FakeRemote>, folder: &Path) -> SyncServ
     fs::create_dir_all(folder).unwrap();
     fs::write(folder.join("dropbox.json"), "{}").unwrap();
     let remote = Arc::clone(remote);
-    let service = SyncService::with(crate::sync::Cloud::Dropbox, folder.to_path_buf(), Box::new(move |_, _| Ok(Arc::clone(&remote) as Arc<dyn Remote>)));
+    let service = SyncService::with(crate::sync::Cloud::Dropbox, folder.to_path_buf(), folder.join(crate::log::FILE), Box::new(move |_, _| Ok(Arc::clone(&remote) as Arc<dyn Remote>)));
     service.start(Arc::downgrade(&device.core), Vec::new());
     service.set_vault(Some((device.root.clone(), NOTES_ONLY)), 0);
     service
@@ -38,6 +38,23 @@ fn until(what: &str, condition: impl Fn() -> bool) {
         assert!(start.elapsed() < Duration::from_secs(20), "не дождались: {what}");
         thread::sleep(Duration::from_millis(2));
     }
+}
+
+fn settled(service: &SyncService) -> u64 {
+    let seen = std::cell::Cell::new(service.passes());
+    until("проходы затихли", || {
+        thread::sleep(QUIET);
+        synced(service) && seen.replace(service.passes()) == service.passes()
+    });
+    seen.get()
+}
+
+fn failed_after(service: &SyncService, passes: u64) {
+    until("проход с ошибкой", || service.passes() > passes && !matches!(service.status(), SyncStatus::Running(_)));
+}
+
+fn retry_in(service: &SyncService) -> Duration {
+    service.due().unwrap().saturating_duration_since(Instant::now())
 }
 
 #[test]
@@ -168,7 +185,7 @@ fn a_pass_without_network_is_offline_and_waits_for_its_turn() {
 #[test]
 fn the_cloud_vaults_need_a_login() {
     let (remote, folder) = (Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
-    let service = SyncService::with(crate::sync::Cloud::Dropbox, folder.path().to_path_buf(), Box::new(move |_, _| Ok(Arc::clone(&remote) as Arc<dyn Remote>)));
+    let service = SyncService::with(crate::sync::Cloud::Dropbox, folder.path().to_path_buf(), folder.path().join(crate::log::FILE), Box::new(move |_, _| Ok(Arc::clone(&remote) as Arc<dyn Remote>)));
 
     assert!(matches!(service.vaults(), Err(SyncError::Remote(RemoteError::Auth))));
 }
@@ -208,7 +225,7 @@ fn the_backup_cloud_takes_its_turn_writes_to_its_own_folder_and_brings_nothing_b
     let copy = {
         fs::write(two.path().join("dropbox.json"), "{}").unwrap();
         let (remote, names) = (Arc::clone(&yandex), Arc::clone(&names));
-        let service = SyncService::with(crate::sync::Cloud::Dropbox, two.path().to_path_buf(), Box::new(move |_, name| {
+        let service = SyncService::with(crate::sync::Cloud::Dropbox, two.path().to_path_buf(), two.path().join(crate::log::FILE), Box::new(move |_, name| {
             names.lock().unwrap().push(name.to_owned());
             Ok(Arc::clone(&remote) as Arc<dyn Remote>)
         }));
@@ -231,7 +248,7 @@ fn disconnecting_forgets_the_backup_role() {
     let folder = tempfile::tempdir().unwrap();
     fs::write(folder.path().join("dropbox.json"), "{}").unwrap();
     fs::write(folder.path().join("backup"), crate::sync::shared::FRESH).unwrap();
-    let service = SyncService::with(crate::sync::Cloud::Dropbox, folder.path().to_path_buf(), Box::new(|_, _| Err(RemoteError::Auth.into())));
+    let service = SyncService::with(crate::sync::Cloud::Dropbox, folder.path().to_path_buf(), folder.path().join(crate::log::FILE), Box::new(|_, _| Err(RemoteError::Auth.into())));
     assert!(service.backup());
 
     service.disconnect().unwrap();
@@ -245,7 +262,7 @@ fn a_copy_becomes_the_main_cloud_at_once_without_a_vault_or_a_pass() {
     fs::write(folder.path().join("dropbox.json"), "{}").unwrap();
     fs::write(folder.path().join("backup"), crate::sync::shared::FRESH).unwrap();
     let cloud = Arc::clone(&remote);
-    let service = SyncService::with(crate::sync::Cloud::Dropbox, folder.path().to_path_buf(), Box::new(move |_, _| Ok(Arc::clone(&cloud) as Arc<dyn Remote>)));
+    let service = SyncService::with(crate::sync::Cloud::Dropbox, folder.path().to_path_buf(), folder.path().join(crate::log::FILE), Box::new(move |_, _| Ok(Arc::clone(&cloud) as Arc<dyn Remote>)));
 
     service.shared.hold(false);
     assert!(!service.backup(), "роль на устройстве меняется сразу");
@@ -258,4 +275,141 @@ fn a_copy_becomes_the_main_cloud_at_once_without_a_vault_or_a_pass() {
     service.shared.assign(true).unwrap();
     assert!(service.backup());
     assert_eq!(remote.paths(), [crate::sync::role::COPY]);
+}
+
+fn tokens() -> Tokens {
+    Tokens { access: "доступ".into(), refresh: "обновление".into(), expires: 0 }
+}
+
+fn signed_in(folder: &Path, account: Option<&str>) -> bool {
+    start_over(Cloud::Dropbox, folder, tokens(), false, |_| account.map(str::to_owned)).unwrap()
+}
+
+#[test]
+fn signing_in_again_to_the_same_account_keeps_what_was_synced() {
+    let folder = tempfile::tempdir().unwrap();
+    signed_in(folder.path(), Some("dbid:1"));
+    let records = folder.path().join("ключ.sqlite3");
+    fs::write(&records, "записи").unwrap();
+
+    assert!(signed_in(folder.path(), Some("dbid:1")));
+
+    assert!(records.is_file() && folder.path().join("dropbox.json").is_file());
+}
+
+#[test]
+fn signing_in_to_another_or_an_unknown_account_starts_over_but_keeps_the_login() {
+    for (before, after) in [(Some("dbid:1"), Some("dbid:2")), (Some("dbid:1"), None), (None, Some("dbid:1")), (None, None)] {
+        let folder = tempfile::tempdir().unwrap();
+        signed_in(folder.path(), before);
+        let records = folder.path().join("ключ.sqlite3");
+        fs::write(&records, "записи").unwrap();
+        fs::create_dir_all(folder.path().join("staging")).unwrap();
+
+        assert!(!signed_in(folder.path(), after), "{before:?} → {after:?}");
+
+        assert!(!records.exists() && !folder.path().join("staging").exists(), "{before:?} → {after:?}");
+        assert!(folder.path().join("dropbox.json").is_file());
+        assert_eq!(fs::read_to_string(folder.path().join("account-id")).ok().as_deref(), after);
+    }
+}
+
+#[test]
+fn a_pass_that_starts_failing_is_written_to_the_log_once_and_so_is_the_recovery() {
+    let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
+    device.write("Заметка.md", "текст");
+    remote.refuse_uploads(true);
+    let service = started(&device, &remote, folder.path());
+    until("проход с ошибкой", || matches!(service.status(), SyncStatus::Unsynced { .. }));
+    let passes = service.passes();
+    service.request(Duration::ZERO);
+    failed_after(&service, passes);
+
+    remote.refuse_uploads(false);
+    service.request(Duration::ZERO);
+    until("проход завершился", || synced(&service));
+
+    let log = || fs::read_to_string(folder.path().join(crate::log::FILE)).unwrap_or_default();
+    until("восстановление в логе", || log().contains("проход снова завершается без ошибок"));
+    let log = log();
+    assert_eq!(log.matches("проход не завершён: не синхронизировано файлов: 1, первый — Заметка.md").count(), 1, "{log}");
+    assert_eq!(log.matches("проход снова завершается без ошибок").count(), 1, "{log}");
+    finish(service);
+}
+
+#[test]
+fn after_sending_an_edit_one_check_follows_and_then_nothing_runs() {
+    let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
+    let service = started(&device, &remote, folder.path());
+    until("первый проход", || synced(&service));
+    let before = service.passes();
+
+    device.write("Заметка.md", "текст");
+    service.request(Duration::ZERO);
+    until("правка ушла", || remote.text("Заметка.md").is_some() && synced(&service));
+    let settled = settled(&service);
+    thread::sleep(QUIET * 3);
+
+    assert_eq!(service.passes(), settled, "после своей отправки проходы затихают");
+    assert!(settled - before <= 2, "{} проходов на одну правку", settled - before);
+    finish(service);
+}
+
+#[test]
+fn the_pause_between_retries_doubles_from_a_minute_up_to_an_hour() {
+    let minutes: Vec<u64> = (1..=8).map(|failures| crate::sync::worker::retry_after(failures).as_secs() / 60).collect();
+
+    assert_eq!(minutes, [1, 2, 4, 8, 16, 32, 60, 60]);
+}
+
+#[test]
+fn a_failure_that_stays_is_retried_ever_more_rarely_but_edits_still_go_at_once() {
+    let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
+    let service = started(&device, &remote, folder.path());
+    until("первый проход", || synced(&service));
+    remote.refuse_uploads(true);
+    device.write("Заметка.md", "текст");
+
+    let mut waits = Vec::new();
+    for _ in 0..3 {
+        let passes = service.passes();
+        service.request(Duration::ZERO);
+        failed_after(&service, passes);
+        waits.push(retry_in(&service).as_secs().div_ceil(60));
+    }
+    let passes = service.passes();
+    thread::sleep(QUIET);
+
+    assert_eq!(waits, [1, 2, 4]);
+    assert_eq!(service.passes(), passes, "пока ошибка не ушла, проход сам не повторяется");
+    service.request(Duration::from_secs(3));
+    assert!(retry_in(&service) <= Duration::from_secs(3), "правка не ждёт паузы");
+
+    remote.refuse_uploads(false);
+    service.request(Duration::ZERO);
+    until("ошибка ушла", || synced(&service) && remote.text("Заметка.md").is_some());
+    let passes = settled(&service);
+    remote.refuse_uploads(true);
+    device.write("Вторая.md", "текст");
+    service.request(Duration::ZERO);
+    failed_after(&service, passes);
+
+    assert_eq!(retry_in(&service).as_secs().div_ceil(60), 1, "после удачного прохода паузы начинаются заново");
+    finish(service);
+}
+
+#[test]
+fn when_the_network_returns_the_waiting_edits_go_without_waiting_for_the_retry() {
+    let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
+    let service = started(&device, &remote, folder.path());
+    until("первый проход", || synced(&service));
+    remote.uploads_offline(true);
+    device.write("Заметка.md", "текст");
+    service.request(Duration::ZERO);
+    until("проход без сети", || service.status() == SyncStatus::Offline);
+
+    remote.uploads_offline(false);
+
+    until("правка ушла, как только вернулась сеть", || remote.text("Заметка.md").is_some() && synced(&service));
+    finish(service);
 }

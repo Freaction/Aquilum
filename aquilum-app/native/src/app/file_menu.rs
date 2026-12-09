@@ -244,7 +244,7 @@ impl App {
                 }
             }
             Some(Popup::Confirm(dialog, then)) => self.on_confirm(root, dialog, then, id, action),
-            Some(Popup::Menu { layer, commands }) => return self.on_menu(root, layer, commands, action),
+            Some(Popup::Menu { layer, commands }) => return self.on_menu(root, layer, commands, id, action),
             Some(Popup::SortMenu { layer, button }) => match self.dropdown_answer(root, layer, button, id, action) {
                 None => self.popup = Some(Popup::SortMenu { layer, button }),
                 Some(chosen) => {
@@ -270,20 +270,43 @@ impl App {
         Outcome::default()
     }
 
-    fn on_menu(&mut self, root: &mut RenderRoot, layer: WidgetId, commands: Vec<MenuCommand>, action: &ErasedAction) -> Outcome {
-        let Some(choice) = action.downcast_ref::<MenuChoice>() else {
-            self.popup = Some(Popup::Menu { layer, commands });
-            return Outcome::default();
-        };
-        let MenuChoice::Item(item) = choice else { return Outcome::default() };
+    fn on_menu(&mut self, root: &mut RenderRoot, layer: WidgetId, commands: Vec<MenuCommand>, id: WidgetId, action: &ErasedAction) -> Outcome {
+        match action.downcast_ref::<MenuChoice>() {
+            Some(&MenuChoice::Item(item)) => self.menu_choice(root, layer, &commands, item),
+            Some(MenuChoice::Dismissed) => {
+                if let Some(&MenuCommand::Slash { editor, .. }) = commands.first()
+                    && root.focused_widget().is_none_or(|focused| !root.has_widget(focused))
+                {
+                    root.focus_on(Some(editor));
+                }
+                Outcome::default()
+            }
+            Some(_) => Outcome::default(),
+            None => {
+                let field = root.get_widget(layer).and_then(|menu| menu.downcast::<Menu>()?.inner().search_field());
+                if let Some(crate::ui::editor::TextAction::Changed(query)) = action.downcast_ref().filter(|_| field == Some(id)) {
+                    Menu::search(root, layer, query);
+                    if Menu::chosen(root, layer).is_none() && matches!(commands.first(), Some(MenuCommand::Slash { .. })) {
+                        self.leave_commands(root, layer, &commands, query);
+                        return Outcome::default();
+                    }
+                }
+                self.popup = Some(Popup::Menu { layer, commands });
+                Outcome::default()
+            }
+        }
+    }
+
+    pub(super) fn menu_choice(&mut self, root: &mut RenderRoot, layer: WidgetId, commands: &[MenuCommand], item: usize) -> Outcome {
         root.remove_layer(layer);
-        match commands.get(*item) {
+        match commands.get(item) {
             Some(&MenuCommand::Version(index, command)) => self.version_command(root, index, command),
             Some(&MenuCommand::DictationSource(key)) => self.choose_dictation_source(root, key),
             Some(&MenuCommand::Table(command)) => self.table_command(root, command),
             Some(&MenuCommand::Note(command)) => return self.note_command(root, command),
             Some(&MenuCommand::Cover(action)) => self.cover_action(root, action),
             Some(&MenuCommand::Book(command)) => self.book_command(root, command),
+            Some(&MenuCommand::Slash { editor, slash, index }) => self.slash_command(root, editor, slash, index),
             None => {}
         }
         Outcome::default()

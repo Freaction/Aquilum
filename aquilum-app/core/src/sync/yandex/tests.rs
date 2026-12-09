@@ -1,4 +1,4 @@
-use super::{folders, Yandex, CLIENT};
+use super::{app_folder, folders, Yandex, CLIENT};
 use crate::sync::mock::{self, untouched, Reply, Request};
 use crate::sync::{Remote, RemoteError, RemoteFile};
 use crate::web_agent::web_agent;
@@ -15,7 +15,7 @@ const REVISION_6: &str = r#"{"name":"Заметка.md","type":"file","resource_
 fn disk(replies: Vec<Reply>, folder: &str) -> (Yandex, std::thread::JoinHandle<(Vec<Request>, std::net::TcpListener)>, tempfile::TempDir) {
     let directory = tempfile::tempdir().unwrap();
     let (url, server) = mock::cloud("/v1/disk", "OAuth token", replies);
-    let disk = Yandex::at(url, mock::account(CLIENT, directory.path()), web_agent("test"), folder, Duration::from_millis(1));
+    let disk = Yandex::at(url, mock::account(CLIENT, directory.path()), web_agent("test"), folder, Duration::from_millis(1), Duration::from_millis(1));
     (disk, server, directory)
 }
 
@@ -36,6 +36,66 @@ fn calls(requests: &[Request]) -> Vec<(String, String, String)> {
 
 fn known(path: &str, rev: &str) -> RemoteFile {
     RemoteFile { path: path.into(), id: "r1".into(), rev: rev.into(), checksum: String::new(), size: 1, modified: 0 }
+}
+
+const LISTED: &str = r#"{"_embedded":{"total":2,"items":[
+    {"name":"a.md","type":"file","resource_id":"r1","revision":11,"sha256":"aa","size":1,"modified":"2026-01-01T00:00:01+00:00"},
+    {"name":"b.md","type":"file","resource_id":"r2","revision":12,"sha256":"bb","size":2,"modified":"2026-01-01T00:00:02+00:00"}]}}"#;
+
+fn cursors(listings: &[&'static str]) -> Vec<String> {
+    let replies = listings.iter().flat_map(|listing| [Reply::Json("{}"), Reply::Json(listing)]).collect();
+    let (disk, server, _directory) = disk(replies, "База");
+    let cursors = listings.iter().map(|_| disk.snapshot().unwrap().0).collect();
+    server.join().unwrap();
+    cursors
+}
+
+#[test]
+fn the_cursor_stays_the_same_while_nothing_in_the_folder_changes() {
+    let reordered = r#"{"_embedded":{"total":2,"items":[
+        {"name":"b.md","type":"file","resource_id":"r2","revision":12,"sha256":"bb","size":2,"modified":"2026-01-01T00:00:02+00:00"},
+        {"name":"a.md","type":"file","resource_id":"r1","revision":11,"sha256":"aa","size":1,"modified":"2026-01-01T00:00:01+00:00"}]}}"#;
+
+    let cursors = cursors(&[LISTED, LISTED, reordered]);
+
+    assert!(!cursors[0].is_empty());
+    assert!(cursors.iter().all(|cursor| *cursor == cursors[0]), "{cursors:?}");
+}
+
+#[test]
+fn the_check_for_changes_starts_no_pass_until_the_folder_really_changes() {
+    let edited = r#"{"_embedded":{"total":1,"items":[
+        {"name":"a.md","type":"file","resource_id":"r1","revision":13,"sha256":"cc","size":1,"modified":"2026-01-01T00:00:01+00:00"}]}}"#;
+    let replies = vec![Reply::Json("{}"), Reply::Json(LISTED), Reply::Json(LISTED), Reply::Json(LISTED), Reply::Json(edited)];
+    let (disk, server, _directory) = disk(replies, "База");
+
+    let (cursor, files) = disk.snapshot().unwrap();
+    assert_eq!(files.len(), 2);
+
+    assert_eq!([disk.changed(&cursor).unwrap(), disk.changed(&cursor).unwrap(), disk.changed(&cursor).unwrap()], [false, false, true]);
+    assert_eq!(server.join().unwrap().0.len(), 5);
+}
+
+#[test]
+fn any_change_in_the_folder_changes_the_cursor() {
+    let edited = r#"{"_embedded":{"total":2,"items":[
+        {"name":"a.md","type":"file","resource_id":"r1","revision":13,"sha256":"cc","size":1,"modified":"2026-01-01T00:00:01+00:00"},
+        {"name":"b.md","type":"file","resource_id":"r2","revision":12,"sha256":"bb","size":2,"modified":"2026-01-01T00:00:02+00:00"}]}}"#;
+    let removed = r#"{"_embedded":{"total":1,"items":[
+        {"name":"b.md","type":"file","resource_id":"r2","revision":12,"sha256":"bb","size":2,"modified":"2026-01-01T00:00:02+00:00"}]}}"#;
+    let renamed = r#"{"_embedded":{"total":2,"items":[
+        {"name":"c.md","type":"file","resource_id":"r1","revision":11,"sha256":"aa","size":1,"modified":"2026-01-01T00:00:01+00:00"},
+        {"name":"b.md","type":"file","resource_id":"r2","revision":12,"sha256":"bb","size":2,"modified":"2026-01-01T00:00:02+00:00"}]}}"#;
+    let added = r#"{"_embedded":{"total":3,"items":[
+        {"name":"a.md","type":"file","resource_id":"r1","revision":11,"sha256":"aa","size":1,"modified":"2026-01-01T00:00:01+00:00"},
+        {"name":"b.md","type":"file","resource_id":"r2","revision":12,"sha256":"bb","size":2,"modified":"2026-01-01T00:00:02+00:00"},
+        {"name":"d.md","type":"file","resource_id":"r4","revision":14,"sha256":"dd","size":4,"modified":"2026-01-01T00:00:04+00:00"}]}}"#;
+
+    let cursors = cursors(&[LISTED, edited, removed, renamed, added]);
+
+    for (index, cursor) in cursors.iter().enumerate().skip(1) {
+        assert_ne!(*cursor, cursors[0], "изменение {index} не заметно");
+    }
 }
 
 #[test]
@@ -116,6 +176,16 @@ fn deleting_checks_the_version_first() {
     assert_eq!(requests.len(), 4);
     assert_eq!(requests[3].0, "DELETE");
     assert_eq!(query(&requests[3].1).1["permanently"], "false");
+}
+
+#[test]
+fn the_account_is_known_by_its_app_folder() {
+    let (disk, server, _directory) = disk(vec![Reply::Json(r#"{"resource_id":"1130000012345:9a8b7c"}"#)], "");
+
+    assert_eq!(app_folder(&disk).unwrap(), "1130000012345:9a8b7c");
+    let requests = server.join().unwrap().0;
+    assert_eq!(calls(&requests)[0], ("GET".to_owned(), "/v1/disk/resources".to_owned(), "app:/".to_owned()));
+    assert_eq!(query(&requests[0].1).1["fields"], "resource_id");
 }
 
 #[test]

@@ -106,3 +106,40 @@ fn tree_rows_return_after_small_scroll_up() {
     }
     assert_eq!(h.app.tree.built_rows().start, 0, "после возврата наверх верхние строки не построены");
 }
+
+fn tree_shown_at(h: &Harness) -> (f64, f64) {
+    let id = h.app.tree.scroll_id().unwrap();
+    let area = h.root.get_widget(id).and_then(|w| w.downcast::<crate::ui::scroll::ScrollArea<masonry::widgets::Flex>>()).map(|w| w.inner().offset());
+    (h.app.tree.offset(), area.unwrap())
+}
+
+#[test]
+fn the_tree_reopens_where_it_was_scrolled_even_when_the_filter_was_on() {
+    use masonry::core::{PointerScrollEvent, ScrollDelta};
+    for filtered in [false, true] {
+        let mut h = Harness::new();
+        let paths: Vec<_> = (0..300).map(|i| h.vault.path().join(format!("Заметка {i:04}.md"))).collect();
+        for path in &paths {
+            std::fs::write(path, "текст").unwrap();
+        }
+        h.app.tree.paths_changed(&mut h.root, &paths);
+        h.settle();
+        let state = pointer_at(150.0, 300.0, 1.0);
+        h.root.handle_pointer_event(PointerEvent::Scroll(PointerScrollEvent { pointer: MOUSE, delta: ScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -3000.0)), state }));
+        h.settle();
+        h.deliver();
+        let (kept, shown) = tree_shown_at(&h);
+        assert!(kept > 1000.0 && (kept - shown).abs() < 0.5, "дерево не прокрутилось: {kept} {shown}");
+        if filtered {
+            h.app.tree.filter(&mut h.root, "0001");
+            h.deliver();
+        }
+        let mut h = h.restarted(1.0);
+        h.settle();
+        h.deliver();
+        let (offset, shown) = tree_shown_at(&h);
+        assert!((offset - kept).abs() < 0.5 && (shown - kept).abs() < 0.5, "фильтр {filtered}: было {kept}, стало {offset} / {shown}");
+        let step = crate::ui::tokens::size::SIDEBAR_ITEM_PADDING * 2.0 + crate::ui::tokens::size::SIDEBAR_ICON_SIZE + crate::ui::tokens::size::SPACE_2;
+        assert!(h.app.tree.built_rows().contains(&((kept / step) as usize)), "видимые строки не построены: {:?}", h.app.tree.built_rows());
+    }
+}

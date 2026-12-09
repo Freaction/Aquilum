@@ -1,87 +1,112 @@
+use super::away::Away;
 use super::{App, Phase, Popup, Source};
 use crate::app::MenuCommand;
+use crate::dictation::Level;
 use crate::i18n::{t, t_with};
-use crate::ui::icons;
-use crate::ui::keymap::Command;
-use crate::ui::menu::{Entry, Menu};
+use crate::system::DESKTOP;
+use crate::ui::Page;
+use crate::ui::dictation::{Capsule, Chip, Clock, Dock, Glyph, Lanes, METRICS, Mode, RoundButton, Segment, Signal};
 use crate::ui::handle::Handle;
-use crate::ui::widgets::{ControlSize, Label, Meter, Pressed, Scale, Slot, TextButton, Variant};
+use crate::ui::icons;
+use crate::ui::keymap::{self, Command, Scope};
+use crate::ui::menu::{Entry, Menu};
+use crate::ui::widgets::{Label, Leading, Paint, Pressed, Scale, Slot, TextButton, Variant};
 use masonry::app::RenderRoot;
-use masonry::core::{ErasedAction, NewWidget, PropertySet, Widget, WidgetId};
-use masonry::layout::Length;
-use masonry::properties::{CornerRadius, Gap, Padding};
-use crate::ui::tokens::size;
-use masonry::widgets::{Flex, SizedBox};
+use masonry::core::{ErasedAction, NewWidget, Widget, WidgetId};
+use masonry::widgets::SizedBox;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::app) enum Control {
+    Toggle,
+    Sources,
+    Pause,
+    Resume,
+    Open,
+}
 
 impl App {
-    pub(in crate::app) fn dictation_controls(&mut self) -> NewWidget<dyn Widget> {
-        self.spoken.controls = None;
-        self.spoken.pause_button = None;
+    pub(in crate::app) fn dictation_controls(&mut self, note_page: bool) -> NewWidget<dyn Widget> {
+        self.spoken.controls.clear();
+        self.spoken.signal = None;
         let config = self.workspace.core.settings.get_config().dictation;
         let phase = self.spoken.phase;
-        if self.note.is_none() || !aquilum_core::speech::supported() || (!config.show_button && phase == Phase::Off) {
+        if !aquilum_core::speech::supported() || (phase == Phase::Off && (!note_page || self.note.is_none() || !config.show_button)) {
             return NewWidget::new(SizedBox::empty()).erased();
         }
+        let capsule = match phase {
+            Phase::Off => self.idle_capsule(&config.source),
+            Phase::Loading => self.loading_capsule(),
+            Phase::Listening | Phase::Paused => self.running_capsule(phase == Phase::Paused, &config.source),
+        };
+        Dock::new(NewWidget::new(capsule)).erased()
+    }
 
-        let label = match phase {
-            Phase::Loading => t("dictation.loading"),
-            Phase::Listening | Phase::Paused => t("dictation.stop"),
-            Phase::Off if !self.dictation.ready() => t("dictation.setup"),
-            Phase::Off => t("dictation.start"),
+    fn control<W: Widget + ?Sized>(&mut self, widget: NewWidget<W>, control: Control) -> NewWidget<W> {
+        self.spoken.controls.push((widget.id(), control));
+        widget
+    }
+
+    fn idle_capsule(&mut self, source: &str) -> Capsule {
+        let label = t(if self.dictation.ready() { "dictation.start" } else { "dictation.setup" });
+        let hint = format!("{}: {}", t("settings.dictation.source.label"), Source::mode_label(Source::key(source)));
+        let keys = if DESKTOP { keys(&keymap::label(Scope::Global, Command::Dictate)) } else { Vec::new() };
+        let choices = Source::CHOICES.len() > 1;
+        let start = self.control(Segment::start(label, keys, hint, choices), Control::Toggle);
+        let capsule = Capsule::idle().with(start);
+        if !choices {
+            return capsule;
+        }
+        let menu = self.control(Segment::menu(t("settings.dictation.source.label")), Control::Sources);
+        capsule.divider().with(menu)
+    }
+
+    fn loading_capsule(&mut self) -> Capsule {
+        let label = Label::new(&t("dictation.loading"), |t| t.text_secondary)
+            .scale(Scale::Px(METRICS.font))
+            .weight(METRICS.text().weight)
+            .leading(Leading::Px(METRICS.text().line_height as f32))
+            .nowrap();
+        let cancel = self.control(NewWidget::new(RoundButton::new(Glyph::Cancel, t("common.cancel"))), Control::Toggle);
+        Capsule::active().with(Signal::new(Mode::Loading, t("dictation.loading"))).with(NewWidget::new(label)).with(cancel)
+    }
+
+    fn running_capsule(&mut self, paused: bool, source: &str) -> Capsule {
+        let lost: Vec<Source> = self.spoken.levels.iter().filter(|level| level.lost && !paused).map(|level| level.source).collect();
+        let sources = Source::chosen(source);
+        let lanes = match (sources.contains(&Source::Microphone), sources.contains(&Source::System)) {
+            (true, true) => Lanes::Both,
+            (false, true) => Lanes::Sound,
+            _ => Lanes::Voice,
         };
-        let hint = format!("{}: {}", t("settings.dictation.source.label"), Source::mode_label(Source::key(&config.source)));
-        let variant = if phase == Phase::Off { Variant::Secondary } else { Variant::Primary };
-        let main = NewWidget::new(TextButton::new(label, variant).icon_before(icons::MIC).keys(Command::Dictate).hint(hint));
-        let id = main.id();
-        let (widget, arrow) = if phase == Phase::Off && Source::CHOICES.len() > 1 {
-            let arrow = NewWidget::new(TextButton::new(t("settings.dictation.source.label"), variant).icon_only(icons::CHEVRON_DOWN));
-            let arrow_id = arrow.id();
-            (TextButton::split(main, arrow).erased(), Some(arrow_id))
-        } else {
-            (main.erased(), None)
-        };
-        self.spoken.controls = Some((id, arrow));
-        let mut row = Flex::row();
-        self.spoken.meters.clear();
-        if let Some(name) = self.spoken.away.as_ref().map(super::away::Away::name).filter(|_| phase != Phase::Off) {
-            let caption = Label::new(&t_with("dictation.writingTo", &[("name", &shorten(&name))]), |t| t.text_secondary).scale(Scale::Small).nowrap();
-            row = row.with_fixed(NewWidget::new(caption).with_props(PropertySet::new().with(Padding::from_vh(Length::ZERO, Length::px(size::SPACE_12)))));
+        let mode = if paused { Mode::Paused } else if lost.is_empty() { Mode::Live(lanes) } else { Mode::Lost };
+        let signal = Signal::new(mode, heard(&self.spoken.levels));
+        self.spoken.signal = Some(Handle::of(&signal));
+        let mut capsule = Capsule::active().with(signal);
+        for source in lost {
+            let (icon, text) = match source {
+                Source::Microphone => (icons::MIC_OFF, "dictation.noMicrophone"),
+                Source::System => (icons::VOLUME_OFF, "dictation.noSound"),
+            };
+            capsule = capsule.with(Chip::warning(icon, t(text)));
         }
-        if phase == Phase::Listening && !self.spoken.levels.is_empty() {
-            let mut meters = Flex::row();
-            for level in &self.spoken.levels {
-                let icon = match (level.source, level.lost) {
-                    (Source::Microphone, false) => icons::MIC,
-                    (Source::Microphone, true) => icons::MIC_OFF,
-                    (Source::System, false) => icons::VOLUME,
-                    (Source::System, true) => icons::VOLUME_OFF,
-                };
-                let devices = if level.lost { t("dictation.noDevice") } else { level.devices.join(", ") };
-                let meter = Meter::new(icon, level.lost, format!("{}: {devices}", level.source.label()));
-                self.spoken.meters.push(Handle::of(&meter));
-                meters = meters.with_fixed(meter);
-            }
-            let spacing = PropertySet::new().with(Gap::new(Length::px(size::SPACE_12))).with(Padding::from_vh(Length::ZERO, Length::px(size::SPACE_12)));
-            row = row.with_fixed(NewWidget::new(meters).with_props(spacing));
+        let ink: Paint = if paused { |t| t.text_tertiary } else { |t| t.text_primary };
+        let (run, since) = self.spoken.clock;
+        capsule = capsule.with(Clock::new(run, since, ink));
+        if let Some(name) = self.spoken.away.as_ref().map(Away::name) {
+            let open = self.control(Chip::link(t_with("dictation.writingTo", &[("name", &shorten(&name))])), Control::Open);
+            capsule = capsule.shrinking(open);
         }
-        row = row.with_fixed(widget);
-        if matches!(phase, Phase::Listening | Phase::Paused) {
-            let label = t(if phase == Phase::Paused { "dictation.resume" } else { "dictation.pause" });
-            let pause = NewWidget::new(TextButton::new(label, Variant::Secondary));
-            self.spoken.pause_button = Some(pause.id());
-            row = row.with_fixed(pause);
-        }
-        NewWidget::new(row)
-            .with_class(crate::ui::style::DICTATION)
-            .with_props(PropertySet::new().with(CornerRadius::all(Length::px(ControlSize::S.fit().radius()))))
-            .erased()
+        let (glyph, label, control) = if paused { (Glyph::Resume, "dictation.resume", Control::Resume) } else { (Glyph::Pause, "dictation.pause", Control::Pause) };
+        let pause = self.control(NewWidget::new(RoundButton::new(glyph, t(label))), control);
+        let stop = self.control(NewWidget::new(RoundButton::new(Glyph::Stop, t("dictation.stop")).keys(Command::Dictate)), Control::Toggle);
+        capsule.divider().with(pause).close(stop)
     }
 
     pub(in crate::app) fn refresh_dictation_controls(&mut self, root: &mut RenderRoot) {
-        if let Some(slot) = self.note_ids.as_ref().map(|ids| ids.dictation) {
-            let widget = self.dictation_controls();
-            slot.edit(root, |mut slot| Slot::set_child(&mut slot, widget));
-        }
+        let Some((slot, pages)) = self.chrome.as_ref().map(|chrome| (chrome.dictation, chrome.pages)) else { return };
+        let note_page = pages.get(root).is_some_and(|pages| pages.inner().active_child() == Page::Note as usize);
+        let widget = self.dictation_controls(note_page);
+        slot.edit(root, |mut slot| Slot::set_child(&mut slot, widget));
     }
 
     pub(super) fn open_dictation_sources(&mut self, root: &mut RenderRoot, id: WidgetId) {
@@ -139,17 +164,17 @@ impl App {
             self.show_dictation_error(root);
             return true;
         }
-        if self.spoken.pause_button == Some(id) {
-            if self.spoken.phase == Phase::Paused { self.start_dictation(root); } else { self.dictation.pause(); }
-            return true;
-        }
-        let Some((main, source)) = self.spoken.controls else { return false };
-        if id == main {
-            self.toggle_dictation(root, "кнопка");
-        } else if Some(id) == source {
-            self.open_dictation_sources(root, id);
-        } else {
-            return false;
+        let Some(&(_, control)) = self.spoken.controls.iter().find(|(control, _)| *control == id) else { return false };
+        match control {
+            Control::Toggle => self.toggle_dictation(root, "кнопка"),
+            Control::Sources => self.open_dictation_sources(root, id),
+            Control::Pause => self.dictation.pause(),
+            Control::Resume => self.start_dictation(root),
+            Control::Open => {
+                if let Some(target) = self.spoken.target.clone() {
+                    self.open_in(root, target, false);
+                }
+            }
         }
         true
     }
@@ -162,4 +187,16 @@ fn shorten(name: &str) -> String {
         Some((at, _)) => format!("{}…", name[..at].trim_end()),
         None => name.to_owned(),
     }
+}
+
+fn keys(label: &str) -> Vec<String> {
+    let chord = label.split(" / ").next().unwrap_or_default();
+    chord.split(" + ").filter(|key| !key.is_empty()).map(|key| if key == "Shift" { "⇧".to_owned() } else { key.to_owned() }).collect()
+}
+
+fn heard(levels: &[Level]) -> String {
+    levels.iter().map(|level| {
+        let devices = if level.lost { t("dictation.noDevice") } else { level.devices.join(", ") };
+        format!("{}: {devices}", level.source.label())
+    }).collect::<Vec<_>>().join(" · ")
 }

@@ -1,6 +1,11 @@
 use serde::Deserialize;
 
 #[derive(Deserialize)]
+pub struct Owner {
+    pub account_id: String,
+}
+
+#[derive(Deserialize)]
 pub struct Metadata {
     pub path_display: String,
     pub id: String,

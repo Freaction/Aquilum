@@ -47,8 +47,8 @@ pub fn observe(vault: &Vault<'_>) -> Result<(View, String), SyncError> {
     Ok(match delta {
         Some(delta) => (View::Delta { changed: included(delta.changed), removed: delta.removed.into_iter().map(|path| key(&path)).collect() }, delta.cursor),
         None => {
-            let cursor = vault.remote.cursor()?;
-            (View::Full(included(vault.remote.list()?)), cursor)
+            let (cursor, files) = vault.remote.snapshot()?;
+            (View::Full(included(files)), cursor)
         }
     })
 }

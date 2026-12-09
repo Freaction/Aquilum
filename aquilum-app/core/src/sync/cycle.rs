@@ -10,7 +10,7 @@ use super::view::observe;
 use super::SyncError;
 use crate::app_core::Core;
 use crate::settings::models::SyncSettings;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
 
@@ -33,11 +33,16 @@ pub struct Vault<'a> {
     pub allowed: &'a [String],
     pub backup: bool,
     pub alone: bool,
+    pub log: &'a Path,
 }
 
 impl Vault<'_> {
     pub fn net(&self) -> Net<'_> {
         Net { root: self.root, remote: self.remote, staging: self.staging, watch: self.watch }
+    }
+
+    pub fn report(&self, message: &str) {
+        crate::log::write(self.log, self.offset_seconds, &format!("синхронизация: {message}"));
     }
 }
 
@@ -72,9 +77,13 @@ pub fn run(vault: &Vault<'_>) -> Result<Outcome, SyncError> {
     let (view, cursor) = observe(vault)?;
     let restore = vault.backup && vault.alone && records.is_empty() && local.files.is_empty();
     let vault = &Vault { backup: vault.backup && !restore, ..*vault };
-    if view.emptied() && !records.is_empty() && !vault.backup {
-        return Err(RemoteError::Failed("папка в облаке пуста или пропала, а файлы уже синхронизировались — проход остановлен".into()).into());
-    }
+    let records = if view.emptied() && !records.is_empty() && !vault.backup {
+        vault.report("папка в облаке пуста или пропала, хотя файлы уже синхронизировались; записи сверки сброшены, файлы отправятся заново");
+        vault.records.clear()?;
+        HashMap::new()
+    } else {
+        records
+    };
     let paths: BTreeSet<&String> = local.files.keys().chain(view.paths()).chain(records.keys()).filter(|path| !local.kept.contains(*path)).collect();
     let mut plan = Vec::new();
     for path in paths {
@@ -115,7 +124,7 @@ pub fn run(vault: &Vault<'_>) -> Result<Outcome, SyncError> {
 
 fn phase((facts, action): &(Facts<'_>, Action)) -> u8 {
     match (service(facts.path), action) {
-        (false, Action::DeleteLocal) => 2,
+        (false, Action::DeleteLocal | Action::Conflict) => 2,
         (service, _) => u8::from(service),
     }
 }

@@ -2,7 +2,13 @@ use super::model::Row;
 
 pub const MAX_PINS: usize = 5;
 
-pub fn pins(rows: &[Row], line: f64, step: f64) -> Vec<usize> {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pin {
+    pub index: usize,
+    pub top: f64,
+}
+
+pub fn pins(rows: &[Row], line: f64, step: f64) -> Vec<Pin> {
     let mut found = Vec::new();
     if line <= 0.0 {
         return found;
@@ -19,7 +25,9 @@ pub fn pins(rows: &[Row], line: f64, step: f64) -> Vec<usize> {
         } else {
             break;
         };
-        found.push(index);
+        let depth = rows[index].depth;
+        let end = rows[index + 1..].iter().position(|r| r.depth <= depth).map_or(rows.len(), |next| index + 1 + next);
+        found.push(Pin { index, top: at.min(end as f64 * step - line - step) });
     }
     found
 }
@@ -51,7 +59,11 @@ mod tests {
     }
 
     fn at(line: f64) -> Vec<usize> {
-        pins(&rows(), line, STEP)
+        pins(&rows(), line, STEP).iter().map(|pin| pin.index).collect()
+    }
+
+    fn tops(line: f64) -> Vec<f64> {
+        pins(&rows(), line, STEP).iter().map(|pin| pin.top).collect()
     }
 
     #[test]
@@ -73,5 +85,15 @@ mod tests {
         assert_eq!(at(55.0), [0]);
         assert!(at(60.0).is_empty());
         assert_eq!(at(61.0), [6]);
+    }
+
+    #[test]
+    fn the_end_of_a_folder_pushes_its_pin_up_instead_of_hiding_the_next_row() {
+        assert_eq!(tops(20.0), [0.0, 10.0]);
+        assert_eq!(tops(33.0), [0.0, 7.0], "вложенную папку выталкивает её последняя строка");
+        assert_eq!(tops(45.0), [0.0]);
+        assert_eq!(tops(53.0), [-3.0], "верхнюю папку выталкивает следующая папка");
+        assert_eq!(tops(75.0), [0.0]);
+        assert_eq!(tops(85.0), [-5.0], "папку в конце списка выталкивает его конец");
     }
 }

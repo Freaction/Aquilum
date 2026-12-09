@@ -103,7 +103,7 @@ impl Host {
     }
 
     #[cfg(target_os = "android")]
-    pub(super) fn ime_tapped(&mut self) {
+    pub(super) fn show_keyboard(&mut self) {
         let Some(window) = self.window.clone() else { return };
         if self.root.as_ref().and_then(focused_editor).is_some() {
             self.ime_start(&*window);
@@ -152,7 +152,7 @@ impl Host {
             self.app.quick_note(root, dictate);
         }
         if self.app.take_keyboard() {
-            self.ime_tapped();
+            self.show_keyboard();
         }
     }
 }

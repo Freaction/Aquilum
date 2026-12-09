@@ -25,7 +25,6 @@ fn parts(text: &str) -> RootParts<'_> {
     RootParts {
         workspace_name: "knowledge base",
         note: note::page(note::NoteView {
-            dictation: masonry::core::NewWidget::new(masonry::widgets::SizedBox::empty()).erased(),
             file_name: "Заметка.md",
             title: "Заметка",
             body: crop::Rope::from(text),
@@ -50,6 +49,7 @@ fn parts(text: &str) -> RootParts<'_> {
         active_tab: 0,
         tab_title: "Заметка",
         graph: None,
+        dictation: masonry::core::NewWidget::new(masonry::widgets::SizedBox::empty()).erased(),
         page: crate::ui::Page::Note,
         vault_error: None,
         focus_mode: false,

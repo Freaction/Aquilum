@@ -62,8 +62,12 @@ impl Document {
         std::mem::take(&mut self.shift)
     }
 
+    pub fn anchor_line(&self, y: f64) -> usize {
+        self.at_y(y + 8.0)
+    }
+
     pub fn anchor_at(&mut self, y: f64) {
-        let i = self.at_y(y + 8.0);
+        let i = self.anchor_line(y);
         self.hold(self.start(i), self.top(i));
     }
 

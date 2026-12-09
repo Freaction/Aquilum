@@ -1,7 +1,7 @@
 use super::remote::RemoteFile;
 use super::scan::key;
 use serde::{Deserialize, Serialize};
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -17,7 +17,8 @@ const RECORDS: &str = "CREATE TABLE IF NOT EXISTS records (
          remote_rev TEXT NOT NULL,
          checksum TEXT NOT NULL,
          remote_size INTEGER NOT NULL,
-         remote_modified INTEGER NOT NULL
+         remote_modified INTEGER NOT NULL,
+         base TEXT
      ) WITHOUT ROWID";
 
 pub struct Record {
@@ -55,9 +56,15 @@ pub struct Size {
 impl Records {
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
         let connection = crate::sqlite::open(path)?;
-        connection.execute_batch(&format!("{RECORDS}; CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);"))?;
-        if connection.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))? < 2 {
-            keyed(&connection)?;
+        if version(&connection)? < 3 {
+            let upgrade = Transaction::new_unchecked(&connection, TransactionBehavior::Immediate)?;
+            upgrade.execute_batch(&format!("{RECORDS}; CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);"))?;
+            match version(&upgrade)? {
+                0 | 1 => keyed(&upgrade)?,
+                2 => upgrade.execute_batch("ALTER TABLE records ADD COLUMN base TEXT; PRAGMA user_version = 3;")?,
+                _ => {}
+            }
+            upgrade.commit()?;
         }
         Ok(Self { connection })
     }
@@ -86,8 +93,16 @@ impl Records {
         self.connection.query_row("SELECT EXISTS(SELECT 1 FROM records WHERE key > ?1 AND key < ?2)", [format!("{folder}/"), format!("{folder}0")], |row| row.get(0))
     }
 
-    pub fn put(&self, record: &Record) -> rusqlite::Result<()> {
-        insert(&self.connection, record)
+    pub fn put(&self, record: &Record, base: Option<&str>) -> rusqlite::Result<()> {
+        insert(&self.connection, record, base)
+    }
+
+    pub fn base(&self, path: &str) -> rusqlite::Result<Option<String>> {
+        Ok(self.connection.prepare_cached("SELECT base FROM records WHERE key = ?1")?.query_row([key(path)], |row| row.get(0)).optional()?.flatten())
+    }
+
+    pub fn clear(&self) -> rusqlite::Result<()> {
+        self.connection.execute("DELETE FROM records", []).map(|_| ())
     }
 
     pub fn remove(&self, path: &str) -> rusqlite::Result<()> {
@@ -121,9 +136,9 @@ impl Records {
     }
 }
 
-fn insert(connection: &Connection, record: &Record) -> rusqlite::Result<()> {
+fn insert(connection: &Connection, record: &Record, base: Option<&str>) -> rusqlite::Result<()> {
     let remote = &record.remote;
-    let insert = "INSERT OR REPLACE INTO records (key, path, hash, size, modified, remote_id, remote_rev, checksum, remote_size, remote_modified) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
+    let insert = "INSERT OR REPLACE INTO records (key, path, hash, size, modified, remote_id, remote_rev, checksum, remote_size, remote_modified, base) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
     connection.prepare_cached(insert)?.execute(params![
         key(&remote.path),
         remote.path,
@@ -134,19 +149,23 @@ fn insert(connection: &Connection, record: &Record) -> rusqlite::Result<()> {
         remote.rev,
         remote.checksum,
         remote.size as i64,
-        remote.modified as i64
+        remote.modified as i64,
+        base
     ])?;
     Ok(())
 }
 
+fn version(connection: &Connection) -> rusqlite::Result<i64> {
+    connection.query_row("PRAGMA user_version", [], |row| row.get(0))
+}
+
 fn keyed(connection: &Connection) -> rusqlite::Result<()> {
-    let transaction = connection.unchecked_transaction()?;
-    let old = transaction.prepare(SELECT)?.query_map([], record)?.collect::<rusqlite::Result<Vec<_>>>()?;
-    transaction.execute_batch(&format!("DROP TABLE records; {RECORDS}; PRAGMA user_version = 2;"))?;
+    let old = connection.prepare(SELECT)?.query_map([], record)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    connection.execute_batch(&format!("DROP TABLE records; {RECORDS}; PRAGMA user_version = 3;"))?;
     for record in &old {
-        insert(&transaction, record)?;
+        insert(connection, record, None)?;
     }
-    transaction.commit()
+    Ok(())
 }
 
 fn record(row: &Row<'_>) -> rusqlite::Result<Record> {

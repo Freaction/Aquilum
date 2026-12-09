@@ -19,6 +19,7 @@ impl App {
         match request {
             Request::TableMenu { at, commands } => self.open_table_menu(root, at, commands),
             Request::Suggest(view) => self.show_suggest(root, view),
+            Request::Commands { editor, caret, slash } => self.open_commands(root, editor, caret, slash),
             Request::Read { file, page } => self.open_reader(root, super::reader::Opening { file, page, quote: None }),
             Request::ToggleTask { target, line } => self.toggle_task_in_file(root, &target, line),
             Request::View(image, path) => {
@@ -86,6 +87,7 @@ impl App {
     }
 
     pub(in crate::app) fn replace_menu(&self, root: &mut RenderRoot) {
+        self.place_suggest(root);
         let (Some(Popup::FileMenu { layer, .. }) | Some(Popup::Menu { layer, .. })) = &self.popup else { return };
         let trigger = root.get_widget(*layer).and_then(|w| w.downcast::<Menu>()?.inner().trigger());
         if let Some(trigger) = trigger {

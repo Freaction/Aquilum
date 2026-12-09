@@ -207,10 +207,38 @@
   --q-menu-divider: var(--q-icon-quiet);
   --q-menu-min-width: 8rem;
   --q-menu-list-max-height: 16rem;
-  --q-suggest-min-width: 12.5rem;
   --q-suggest-max-width: 26.25rem;
   --q-suggest-row-height: calc(var(--q-size-20) + var(--q-padding-xs) * 2);
   --q-suggest-max-height: calc(var(--q-suggest-row-height) * 6 + var(--q-gap-xs) * 2);
+
+  --q-dictation-bg: var(--q-bg-surface-raised);
+  --q-dictation-shadow:
+    0 8px 24px -4px var(--q-shadow-lg),
+    0 1px 3px var(--q-shadow-lg);
+
+  --q-dictation-inset: var(--q-space-16);
+  --q-dictation-height: var(--q-size-40);
+  --q-dictation-idle-height: var(--q-size-36);
+  --q-dictation-padding-x: var(--q-space-12);
+  --q-dictation-gap: 0.625rem;
+  --q-dictation-icon-size: var(--q-size-16);
+  --q-dictation-button-size: var(--q-size-32);
+  --q-dictation-button-gap: var(--q-space-4);
+  --q-dictation-font-size: 0.8125rem;
+  --q-dictation-line-height: var(--q-size-20);
+  --q-dictation-l-height: var(--q-size-48);
+  --q-dictation-l-idle-height: var(--q-size-44);
+  --q-dictation-l-padding-x: 0.875rem;
+  --q-dictation-l-gap: var(--q-space-12);
+  --q-dictation-l-icon-size: var(--q-size-20);
+  --q-dictation-l-button-size: var(--q-size-40);
+  --q-dictation-l-font-size: 0.9375rem;
+  --q-dictation-chip-height: var(--q-size-24);
+  --q-dictation-chip-font-size: var(--q-font-size-ui-base);
+  --q-dictation-chip-l-font-size: var(--q-dictation-l-font-size);
+  --q-dictation-chip-line-height: var(--q-size-20);
+  --q-dictation-key-font-size: 0.6875rem;
+  --q-dictation-key-line-height: var(--q-size-16);
 
   --q-confirm-dialog-width: 20.5rem;
   --q-workspace-dialog-width: var(--q-size-448);

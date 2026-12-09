@@ -89,6 +89,10 @@ pub fn set_immersive(on: bool) {
     java::send_bool(jni::jni_str!("setImmersive"), on);
 }
 
+pub fn keep_screen_on(on: bool) {
+    java::send_bool(jni::jni_str!("keepScreenOn"), on);
+}
+
 pub fn show_sync(sync: &aquilum_core::sync::Clouds) {
     let count = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
     let running = sync.all().map(|cloud| cloud.status()).find(|status| matches!(status, aquilum_core::sync::SyncStatus::Running(_)));

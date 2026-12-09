@@ -1,6 +1,7 @@
 pub mod backlinks;
 pub mod book;
 pub mod dialog;
+pub mod dictation;
 pub mod file_tree;
 pub mod handle;
 pub mod menu;
@@ -24,7 +25,6 @@ pub mod motion;
 pub mod palette;
 pub mod player;
 pub mod reader;
-pub mod suggest;
 pub mod viewer;
 pub mod tokens;
 pub mod widgets;

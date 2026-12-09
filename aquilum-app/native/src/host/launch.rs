@@ -16,7 +16,7 @@ pub fn run(args: Args, mut event_loop: EventLoop) -> Result<(), String> {
     #[cfg(target_os = "android")]
     crate::android::ime::set_wake(Arc::clone(&wake));
     let workspace = Workspace::open(&data_dir, args.vault.as_deref(), Arc::clone(&wake))?;
-    install_crash_log(workspace.data_dir.join("crash.log"));
+    install_crash_log(workspace.data_dir.join(aquilum_core::log::FILE));
     let window_state = WindowState::load(&workspace.data_dir, args.size.is_none());
     let app = App::new(workspace, args.text.clone());
     let threads = args.threads;

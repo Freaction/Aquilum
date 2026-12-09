@@ -64,6 +64,7 @@ pub enum Request {
     ToggleTask { target: String, line: usize },
     Read { file: std::path::PathBuf, page: Option<std::path::PathBuf> },
     Suggest(Option<Suggestions>),
+    Commands { editor: masonry::core::WidgetId, caret: masonry::kurbo::Rect, slash: usize },
     LinkTitle { editor: masonry::core::WidgetId, placeholder: String, url: String },
 }
 

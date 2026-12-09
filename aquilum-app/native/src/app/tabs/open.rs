@@ -133,7 +133,7 @@ impl App {
         self.keep_dictating(note);
     }
 
-    pub(in crate::app) fn show_page(&self, root: &mut RenderRoot, page: Page) {
+    pub(in crate::app) fn show_page(&mut self, root: &mut RenderRoot, page: Page) {
         if let Some(chrome) = &self.chrome {
             chrome.pages.edit(root, |mut pages| {
                 if pages.widget.active_child() != page as usize {
@@ -141,6 +141,7 @@ impl App {
                 }
             });
         }
+        self.refresh_dictation_controls(root);
     }
 
     pub(crate) fn open(&mut self, root: &mut RenderRoot, path: PathBuf) -> bool {

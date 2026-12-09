@@ -146,7 +146,7 @@ impl TextEditor {
             self.refresh(ctx);
         }
         if typing && edited {
-            self.update_suggest(ctx.widget_id());
+            self.update_suggest(ctx.widget_id(), matches!(&event.key, Key::Character(_)));
         } else {
             self.close_suggest();
         }

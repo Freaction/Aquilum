@@ -11,6 +11,7 @@ pub(super) struct ExpandedStore {
     workspaces: BTreeMap<String, Vec<String>>,
     sorts: BTreeMap<String, Sort>,
     decor: [BTreeMap<String, BTreeMap<String, String>>; 2],
+    offsets: BTreeMap<String, f64>,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -22,13 +23,26 @@ struct StoreFile {
     colors: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
     icons: BTreeMap<String, BTreeMap<String, String>>,
+    #[serde(default)]
+    offsets: BTreeMap<String, f64>,
 }
 
 impl ExpandedStore {
     pub(super) fn load(data_dir: &Path) -> Self {
         let path = data_dir.join("expanded-folders.json");
         let file = crate::state_file::load::<StoreFile>(&path).unwrap_or_default();
-        ExpandedStore { path, workspaces: file.workspaces, sorts: file.sorts, decor: [file.colors, file.icons] }
+        ExpandedStore { path, workspaces: file.workspaces, sorts: file.sorts, decor: [file.colors, file.icons], offsets: file.offsets }
+    }
+
+    pub(super) fn offset(&self, root: &Path) -> f64 {
+        self.offsets.get(&identity(root)).copied().unwrap_or(0.0)
+    }
+
+    pub(super) fn set_offset(&mut self, root: &Path, offset: f64) {
+        if self.offset(root) != offset {
+            self.offsets.insert(identity(root), offset);
+            self.save();
+        }
     }
 
     pub(super) fn sort(&self, root: &Path) -> Sort {
@@ -74,7 +88,7 @@ impl ExpandedStore {
 
     fn save(&self) {
         let [colors, icons] = self.decor.clone();
-        let file = StoreFile { workspaces: self.workspaces.clone(), sorts: self.sorts.clone(), colors, icons };
+        let file = StoreFile { workspaces: self.workspaces.clone(), sorts: self.sorts.clone(), colors, icons, offsets: self.offsets.clone() };
         crate::state_file::save(&self.path, &file, "раскрытые папки");
     }
 }

@@ -24,6 +24,16 @@ impl SyncStatus {
     pub fn connected(&self) -> bool {
         !matches!(self, Self::Off(_) | Self::Login)
     }
+
+    pub fn describe(&self) -> String {
+        match self {
+            Self::Deletions { planned, synced } => format!("ждёт разрешения удалить {planned} из {synced} файлов"),
+            Self::Offline => "нет сети".to_owned(),
+            Self::Unsynced { files, first } => format!("не синхронизировано файлов: {files}, первый — {first}"),
+            Self::Failed(error) => error.clone(),
+            other => format!("{other:?}"),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -37,6 +47,7 @@ pub struct State {
     pub asked: Option<Instant>,
     pub epoch: u64,
     pub passes: u64,
+    pub failures: u32,
     pub closed: bool,
     pub login: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
 }
@@ -59,7 +70,7 @@ impl State {
 
     pub fn restart(&mut self) {
         self.epoch += 1;
-        (self.memory, self.running, self.problem) = (Memory::default(), None, None);
+        (self.memory, self.running, self.problem, self.failures) = (Memory::default(), None, None, 0);
         self.due = Some(Instant::now());
     }
 

@@ -128,8 +128,9 @@ impl App {
     /// Как после «Диктовать» в открытой заметке, без моделей: фразы подаются через `Dictation::hear`.
     #[cfg(test)]
     pub(in crate::app) fn dictate_here(&mut self, root: &mut masonry::app::RenderRoot) {
-        let editor = self.note_ids.as_ref().map(|ids| ids.body.id());
-        (self.spoken.target, self.spoken.attached) = (self.note.as_ref().map(|note| note.path.clone()), editor);
+        if let Some(editor) = self.note_ids.as_ref().map(|ids| ids.body) {
+            self.attach_dictation(root, editor);
+        }
         self.dictation.hear(Phase::Listening, Vec::new());
         self.on_dictation(root);
     }

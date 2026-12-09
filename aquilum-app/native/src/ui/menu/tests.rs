@@ -2,6 +2,7 @@ use masonry::app::RenderRoot;
 use masonry::core::{Widget, WidgetRef};
 use masonry::kurbo::{Axis, Point, Rect, Size};
 
+use super::item::MenuItem;
 use super::{Entry, Menu};
 use crate::ui::tokens::size;
 use crate::ui::widgets::{Rule, beside};
@@ -69,4 +70,92 @@ fn items_sit_four_pixels_inside_the_menu_and_layers_keep_fractional_positions() 
     root.add_layer(Menu::entries("слой", &entries), at);
     let _ = root.redraw();
     assert_eq!(root.get_layer_root(1).ctx().window_transform().translation().to_point(), at, "слой округлён до целого пикселя");
+}
+
+fn count<W: Widget + masonry::core::FromDynWidget + ?Sized>(widget: WidgetRef<'_, dyn Widget>) -> usize {
+    usize::from(widget.downcast::<W>().is_some()) + widget.children().into_iter().map(count::<W>).sum::<usize>()
+}
+
+#[test]
+fn a_searchable_menu_filters_its_items_moves_with_arrows_and_keeps_the_indices() {
+    let entries = [
+        Entry { label: "Копировать", icon: None, disabled: false, divided: false },
+        Entry { label: "Вставить", icon: None, disabled: false, divided: true },
+        Entry { label: "Как текст вставить", icon: None, disabled: false, divided: false },
+    ];
+    let menu = Menu::searchable("меню", &entries, "Найти");
+    let (layer, field) = (menu.id(), menu.widget.search_field());
+    let mut root = RenderRoot::new(menu.erased(), |_| {}, crate::test_dir::options(300, 300, 1.0));
+    let _ = root.redraw();
+    let shown = |root: &RenderRoot| (count::<MenuItem>(root.get_layer_root(0)), count::<Rule>(root.get_layer_root(0)));
+    assert!(field.is_some_and(|field| root.has_widget(field)), "нет поля поиска");
+    assert_eq!((shown(&root), Menu::chosen(&root, layer)), ((3, 2), Some(0)), "все пункты, линия группы и линия под полем");
+    Menu::search(&mut root, layer, "ВСТА");
+    let _ = root.redraw();
+    assert_eq!((shown(&root), Menu::chosen(&root, layer)), ((2, 1), Some(1)), "совпадение с начала идёт первым, линии группы нет");
+    Menu::step(&mut root, layer, true);
+    assert_eq!(Menu::chosen(&root, layer), Some(2));
+    Menu::step(&mut root, layer, true);
+    assert_eq!(Menu::chosen(&root, layer), Some(1), "стрелка идёт по кругу");
+    Menu::search(&mut root, layer, "щщщ");
+    let _ = root.redraw();
+    assert_eq!((shown(&root), Menu::chosen(&root, layer)), ((0, 1), None));
+    Menu::search(&mut root, layer, "");
+    let _ = root.redraw();
+    assert_eq!(shown(&root), (3, 2), "пустой запрос возвращает все пункты и группы");
+}
+
+#[test]
+fn any_menu_can_highlight_the_item_the_keys_point_at() {
+    let menu = Menu::new("меню", &["Один", "Два", "Три"]);
+    let layer = menu.id();
+    let mut root = RenderRoot::new(menu.erased(), |_| {}, crate::test_dir::options(300, 300, 1.0));
+    let _ = root.redraw();
+    let current = |root: &RenderRoot| {
+        let mut found = Vec::new();
+        fn walk(widget: WidgetRef<'_, dyn Widget>, found: &mut Vec<bool>) {
+            if let Some(item) = widget.downcast::<MenuItem>() {
+                found.push(item.inner().current);
+            }
+            widget.children().into_iter().for_each(|child| walk(child, found));
+        }
+        walk(root.get_layer_root(0), &mut found);
+        found
+    };
+    assert_eq!(current(&root), [false, false, false]);
+    Menu::point(&mut root, layer, 2);
+    assert_eq!(current(&root), [false, false, true]);
+    Menu::point(&mut root, layer, 0);
+    assert_eq!(current(&root), [true, false, false]);
+}
+
+#[test]
+fn offered_items_mark_what_was_typed() {
+    let labels = ["Проект Альфа", "Альфа", "Бета"];
+    let menu = Menu::offered("подсказки", &labels, "АЛЬФ", Rule::separator().id());
+    let mut root = RenderRoot::new(menu.erased(), |_| {}, crate::test_dir::options(400, 300, 1.0));
+    let _ = root.redraw();
+    let mut marked = Vec::new();
+    fn walk(widget: WidgetRef<'_, dyn Widget>, marked: &mut Vec<Option<std::ops::Range<usize>>>) {
+        if let Some(item) = widget.downcast::<MenuItem>() {
+            marked.push(item.inner().found.clone());
+        }
+        widget.children().into_iter().for_each(|child| walk(child, marked));
+    }
+    walk(root.get_layer_root(0), &mut marked);
+    let marked: Vec<Option<&str>> = marked.into_iter().zip(labels).map(|(found, label)| found.map(|found| &label[found])).collect();
+    assert_eq!(marked, [Some("Альф"), Some("Альф"), None]);
+}
+
+#[test]
+fn a_searchable_menu_is_wide_enough_for_its_hint() {
+    let width = |hint: &str| {
+        let entries = [Entry { label: "Дата", icon: None, disabled: false, divided: false }];
+        let mut root = RenderRoot::new(Menu::entries("основа", &entries).erased(), |_| {}, crate::test_dir::options(600, 300, 1.0));
+        root.add_layer(Menu::searchable("меню", &entries, hint), Point::ZERO);
+        let _ = root.redraw();
+        root.get_layer_root(1).ctx().bounding_box().width()
+    };
+    let (short, long) = (width("Найти"), width("Найти команду с очень длинной подсказкой"));
+    assert!(long > short + 150.0, "меню не расширилось под подсказку: {short} и {long}");
 }

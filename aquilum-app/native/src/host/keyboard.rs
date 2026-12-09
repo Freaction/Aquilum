@@ -43,7 +43,7 @@ impl Host {
         if self.app.find_key(root, key, modifiers) {
             return true;
         }
-        let outcome = self.app.search_key(root, key, modifiers).or_else(|| self.app.templates_key(root, key, modifiers)).or_else(|| self.app.settings_key(root, key, modifiers));
+        let outcome = self.app.search_key(root, key, modifiers).or_else(|| self.app.templates_key(root, key, modifiers)).or_else(|| self.app.settings_key(root, key, modifiers)).or_else(|| self.app.menu_key(root, key, modifiers));
         let Some(outcome) = outcome else { return false };
         self.apply(outcome);
         true

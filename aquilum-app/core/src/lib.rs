@@ -7,6 +7,7 @@ pub mod files;
 pub mod history;
 mod http;
 pub mod link_title;
+pub mod log;
 pub mod markdown;
 pub mod mcp;
 pub mod recent;

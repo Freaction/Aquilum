@@ -58,6 +58,10 @@ impl FileTree {
         self.pinned.and_then(|pinned| pinned.get(root)).map(|pinned| pinned.inner().names()).unwrap_or_default()
     }
 
+    pub fn pinned_tops(&self, root: &masonry::app::RenderRoot) -> Vec<f64> {
+        self.pinned.and_then(|pinned| pinned.get(root)).map(|pinned| pinned.inner().tops()).unwrap_or_default()
+    }
+
     pub fn names(&self) -> Vec<String> {
         self.model.rows().iter().map(|r| r.name.clone()).collect()
     }

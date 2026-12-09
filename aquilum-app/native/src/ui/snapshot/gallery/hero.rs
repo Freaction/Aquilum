@@ -8,7 +8,6 @@ pub(super) fn snapshots(scene: &Scene) {
         let mut p = parts("");
         let visual = if pattern { Visual::Pattern("tunnel") } else { Visual::Image(crate::images::default_book_cover()) };
         let (page, ids) = note::page(NoteView {
-            dictation: masonry::core::NewWidget::new(masonry::widgets::SizedBox::empty()).erased(),
             file_name: "Дюна.md",
             title: "Дюна",
             body: crop::Rope::from("Фрэнк Герберт, 1965."),

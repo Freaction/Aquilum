@@ -6,6 +6,8 @@ use aquilum_core::settings::models::{AppConfig, SyncSettings};
 use aquilum_core::sync::{Cloud, Large, Size, SyncStatus};
 use crate::ui::icons::logos::Logo;
 
+pub const FONT_SIZES: std::ops::RangeInclusive<u32> = 12..=32;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Bool(bool),
@@ -161,7 +163,7 @@ impl Number {
     }
 
     pub(super) fn font_size(value: u32) -> Self {
-        Number { blank: true, ..Number::new(f64::from(value), 12.0, 32.0, 1.0) }
+        Number { blank: true, ..Number::new(f64::from(value), f64::from(*FONT_SIZES.start()), f64::from(*FONT_SIZES.end()), 1.0) }
     }
 
     pub fn parse(&self, text: &str) -> Option<f64> {

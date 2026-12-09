@@ -42,6 +42,7 @@ impl App {
         if id == ids.scroll.id() {
             if action.downcast_ref::<crate::ui::scroll::Scrolled>().is_some() {
                 self.capture_view(root);
+                self.place_suggest(root);
             }
             return Some(Outcome::default());
         }
@@ -90,9 +91,8 @@ impl App {
                 Some(TextAction::Entered(text)) => {
                     let text = text.clone();
                     self.commit_title(root, &text);
-                    if let Some(ids) = &self.note_ids {
-                        let body = ids.body;
-                        root.focus_on(Some(body.id()));
+                    if let Some(body) = self.note_ids.as_ref().map(|ids| ids.body) {
+                        self.keyboard = root.focus_on(Some(body.id()));
                         body.edit(root, |mut body| TextEditor::select_byte_range(&mut body, 0, 0));
                     }
                 }

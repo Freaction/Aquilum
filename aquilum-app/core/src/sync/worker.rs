@@ -77,16 +77,29 @@ pub fn work(shared: &Shared, core: &Weak<Core>, peers: &[Arc<Shared>]) {
         let passed = passed.map(|(outcome, _)| outcome);
         let done = turn.is_some() && passed.as_ref().is_ok_and(|outcome| outcome.progress.down.total > 0);
         drop(turn);
+        let mut changed = None;
         shared.change(|state| {
             if state.epoch == job.epoch {
+                let before = state.problem.clone();
                 state.settle(passed);
+                if state.problem != before {
+                    changed = Some(state.problem.clone());
+                }
                 if matches!(state.problem, Some(SyncStatus::Offline | SyncStatus::Unsynced { .. } | SyncStatus::Failed(_))) {
-                    let retry = Instant::now() + RETRY;
+                    state.failures = state.failures.saturating_add(1);
+                    let retry = Instant::now() + retry_after(state.failures);
                     state.due = Some(state.due.map_or(retry, |due| due.min(retry)));
+                } else {
+                    state.failures = 0;
                 }
                 let _ = role.map(|role| shared.remember(role));
             }
         });
+        match changed {
+            Some(Some(problem)) => shared.report(&format!("проход не завершён: {}", problem.describe())),
+            Some(None) => shared.report("проход снова завершается без ошибок"),
+            None => {}
+        }
         core.emit(CoreEvent::SyncChanged);
         if done {
             peers.iter().filter(|peer| peer.backup()).for_each(|peer| peer.request(Duration::ZERO));
@@ -95,29 +108,28 @@ pub fn work(shared: &Shared, core: &Weak<Core>, peers: &[Arc<Shared>]) {
 }
 
 pub fn listen(shared: &Shared) {
-    while let Some((name, cursor)) = subject(shared) {
-        let passes = shared.lock().passes;
+    while let Some((name, cursor, passes)) = subject(shared) {
         match (shared.open)(&shared.folder, &name).and_then(|remote| Ok(remote.changed(&cursor)?)) {
-            Ok(true) => {
+            Ok(changed) if changed || shared.lock().problem == Some(SyncStatus::Offline) => {
                 shared.request(Duration::ZERO);
                 rest(shared, None, |state| state.passes != passes || state.vault.is_none());
             }
-            Ok(false) => {}
+            Ok(_) => {}
             Err(_) => rest(shared, Some(RETRY), |_| false),
         }
     }
 }
 
-fn subject(shared: &Shared) -> Option<(String, String)> {
+fn subject(shared: &Shared) -> Option<(String, String, u64)> {
     let mut state = shared.lock();
     loop {
         if state.closed {
             return None;
         }
-        let root = state.vault.as_ref().map(|(root, ..)| root.clone()).filter(|_| !shared.backup());
+        let root = state.vault.as_ref().map(|(root, ..)| root.clone()).filter(|_| state.running.is_none() && !shared.backup());
         let cursor = root.as_ref().and_then(|root| shared.records(root)).and_then(|records| records.state("cursor").ok().flatten());
         if let (Some(root), Some(cursor)) = (root, cursor) {
-            return Some((root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(), cursor));
+            return Some((root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(), cursor, state.passes));
         }
         state = shared.signal.wait_timeout(state, RECHECK).expect("ожидание синхронизации").0;
     }
@@ -155,6 +167,10 @@ fn wait(shared: &Shared) -> Option<Job> {
     }
 }
 
+pub(super) fn retry_after(failures: u32) -> Duration {
+    RETRY.saturating_mul(1 << failures.saturating_sub(1).min(6)).min(SAFETY)
+}
+
 fn pass(shared: &Shared, core: &Core, job: &Job, watch: &dyn Watch, cached: bool, alone: bool) -> Result<(Outcome, bool), SyncError> {
     let records = shared.records(&job.root).ok_or(RemoteError::Auth)?;
     let name = job.root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
@@ -178,6 +194,7 @@ fn pass(shared: &Shared, core: &Core, job: &Job, watch: &dyn Watch, cached: bool
         allowed: &job.allowed,
         backup,
         alone,
+        log: &shared.log,
     };
     Ok((run(&vault)?, backup))
 }

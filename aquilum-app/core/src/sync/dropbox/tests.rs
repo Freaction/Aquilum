@@ -1,6 +1,6 @@
 use super::api::{ascii_json, Api, Body};
 use super::hash::content_hash;
-use super::{folders, timestamp, Dropbox, CLIENT};
+use super::{account_id, folders, timestamp, wait_for_changes, Dropbox, CLIENT};
 use crate::search::note_date::parse_at;
 use crate::sync::mock::{self, untouched, Reply, Request, BROKEN, BUSY};
 use crate::sync::{Account, RemoteError};
@@ -25,6 +25,20 @@ fn account(directory: &Path) -> Account {
 
 fn api(url: &'static str, directory: &Path) -> Api {
     Api::at(url, account(directory), web_agent("test"), Duration::from_millis(1))
+}
+
+#[test]
+fn waiting_for_changes_starts_a_pass_only_when_dropbox_reports_them() {
+    let reset = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    let replies = vec![Reply::Json(r#"{"changes":false}"#), Reply::Json(r#"{"changes":false,"backoff":0}"#), Reply::Json(r#"{"changes":true}"#), Reply::Raw(reset)];
+    let (url, server) = mock::cloud("/2/files/list_folder/longpoll", "", replies);
+
+    let seen: Vec<bool> = (0..4).map(|_| wait_for_changes(url, "курсор").unwrap()).collect();
+
+    assert_eq!(seen, [false, false, true, true]);
+    let (requests, _) = server.join().unwrap();
+    let body: Value = serde_json::from_slice(&requests[0].2).unwrap();
+    assert_eq!((requests[0].1.as_str(), &body["cursor"], &body["timeout"]), ("/2/files/list_folder/longpoll", &json!("курсор"), &json!(120)));
 }
 
 #[test]
@@ -98,6 +112,16 @@ fn paths_are_taken_relative_to_the_sync_folder() {
     assert_eq!(dropbox.relative("/База"), None);
     assert_eq!(dropbox.relative("/Другая/Заметка.md"), None);
     assert_eq!(dropbox.relative("/Базар/Заметка.md"), None);
+}
+
+#[test]
+fn the_account_is_known_by_its_dropbox_id() {
+    let directory = tempfile::tempdir().unwrap();
+    let (url, server) = cloud(vec![Reply::Json(r#"{"account_id":"dbid:AAH4f99","name":{"display_name":"Тест"},"email":"x@y"}"#)]);
+
+    assert_eq!(account_id(&api(url, directory.path())).unwrap(), "dbid:AAH4f99");
+    let requests = server.join().unwrap().0;
+    assert_eq!((requests[0].1.as_str(), requests[0].2.as_slice()), ("/2/users/get_current_account", b"null".as_slice()));
 }
 
 #[test]

@@ -79,6 +79,7 @@ impl App {
         let tab_title = self.tabs.active().label();
         let note = self.note_widget();
         let graph = self.graph_widget();
+        let dictation = self.dictation_controls(self.page() == ui::Page::Note);
         let target = self.visible_panels();
         let from = self.shown.replace(target).unwrap_or(target);
         let parts = ui::RootParts {
@@ -100,6 +101,7 @@ impl App {
             panel_mode: self.panel_mode(),
             has_analysis: !self.panel_methods().is_empty(),
             graph,
+            dictation,
             screen: self.interface.screen(),
         };
         let (widget, chrome) = ui::root(self.tree.widget(), parts);

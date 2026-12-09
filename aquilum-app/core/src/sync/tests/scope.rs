@@ -135,7 +135,7 @@ fn a_device_synced_before_positions_travelled_lists_the_cloud_again() {
     let (laptop, phone) = (Device::with(NOTES_ONLY), Device::with(NOTES_ONLY));
     laptop.write(".aquilum/progress/aaaa1111.json", "{}");
     laptop.sync(&remote);
-    phone.records.commit(&remote.cursor().unwrap(), "trash=false;history=false").unwrap();
+    phone.records.commit(&remote.snapshot().unwrap().0, "trash=false;history=false").unwrap();
 
     phone.sync(&remote);
 

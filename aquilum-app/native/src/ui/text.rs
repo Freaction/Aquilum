@@ -41,6 +41,7 @@ pub struct Line {
     full: Option<(Layout<BrushIndex>, String, Style)>,
     ellipsis: Option<f64>,
     cut: Option<(Layout<BrushIndex>, usize)>,
+    tabular: bool,
 }
 
 impl Line {
@@ -55,13 +56,17 @@ impl Line {
         }
     }
 
+    pub fn tabular() -> Self {
+        Line { tabular: true, ..Line::default() }
+    }
+
     pub fn clear(&mut self) {
-        *self = Line::default();
+        *self = Line { tabular: self.tabular, ..Line::default() };
     }
 
     pub fn width(&mut self, font_cx: &mut FontContext, layout_cx: &mut LayoutContext<BrushIndex>, text: &str, style: Style) -> f64 {
         if self.full.as_ref().is_none_or(|(_, t, s)| t != text || *s != style) {
-            *self = Line { full: Some((shape(font_cx, layout_cx, text, style), text.to_owned(), style)), ..Line::default() };
+            *self = Line { full: Some((shape(font_cx, layout_cx, text, style, self.tabular), text.to_owned(), style)), tabular: self.tabular, ..Line::default() };
         }
         f64::from(self.full.as_ref().expect("раскладка построена выше").0.width())
     }
@@ -77,11 +82,11 @@ impl Line {
         if fits {
             return full;
         }
-        let ellipsis = *self.ellipsis.get_or_insert_with(|| f64::from(shape(font_cx, layout_cx, "…", style).width()));
+        let ellipsis = *self.ellipsis.get_or_insert_with(|| f64::from(shape(font_cx, layout_cx, "…", style, false).width()));
         let end = cut(full, width - ellipsis).unwrap_or(text.len());
         if self.cut.as_ref().is_none_or(|(_, at)| *at != end) {
             let shown = text[..end].trim_end().to_owned() + "…";
-            self.cut = Some((shape(font_cx, layout_cx, &shown, style), end));
+            self.cut = Some((shape(font_cx, layout_cx, &shown, style, self.tabular), end));
         }
         &self.cut.as_ref().expect("обрезка построена выше").0
     }
@@ -125,9 +130,13 @@ pub fn builder<'a>(
     builder
 }
 
-fn shape(font_cx: &mut FontContext, layout_cx: &mut LayoutContext<BrushIndex>, text: &str, style: Style) -> Layout<BrushIndex> {
+fn shape(font_cx: &mut FontContext, layout_cx: &mut LayoutContext<BrushIndex>, text: &str, style: Style, tabular: bool) -> Layout<BrushIndex> {
     let family = theme::ui_font_settings().family.clone();
-    let mut layout = builder(font_cx, layout_cx, text, theme::ui_font(&family), style).build(text);
+    let mut builder = builder(font_cx, layout_cx, text, theme::ui_font(&family), style);
+    if tabular {
+        builder.push_default(StyleProperty::FontFeatures("\"tnum\" 1".into()));
+    }
+    let mut layout = builder.build(text);
     layout.break_all_lines(None);
     layout
 }

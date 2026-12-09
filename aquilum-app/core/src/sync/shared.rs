@@ -17,14 +17,20 @@ const PATIENCE: Duration = Duration::from_secs(30);
 pub(super) struct Shared {
     pub(super) cloud: Cloud,
     pub(super) folder: PathBuf,
+    pub(super) log: PathBuf,
     pub(super) open: Open,
     state: Mutex<State>,
     pub(super) signal: Condvar,
 }
 
 impl Shared {
-    pub(super) fn new(cloud: Cloud, folder: PathBuf, open: Open) -> Self {
-        Shared { cloud, folder, open, state: Mutex::new(State::default()), signal: Condvar::new() }
+    pub(super) fn new(cloud: Cloud, folder: PathBuf, log: PathBuf, open: Open) -> Self {
+        Shared { cloud, folder, log, open, state: Mutex::new(State::default()), signal: Condvar::new() }
+    }
+
+    pub(super) fn report(&self, message: &str) {
+        let offset = self.lock().vault.as_ref().map_or(0, |(_, _, offset)| *offset);
+        crate::log::write(&self.log, offset, &format!("синхронизация с {}: {message}", self.cloud.key()));
     }
 
     pub(super) fn lock(&self) -> MutexGuard<'_, State> {

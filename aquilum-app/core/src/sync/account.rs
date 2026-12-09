@@ -25,12 +25,7 @@ impl Account {
     }
 
     pub fn open(client: Client, agent: Agent, path: PathBuf) -> io::Result<Option<Self>> {
-        let tokens = match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error),
-        };
-        Ok(Some(Self { client, agent, path, tokens: Mutex::new(tokens) }))
+        Ok(load(&path)?.map(|tokens| Self { client, agent, path, tokens: Mutex::new(tokens) }))
     }
 
     pub fn token(&self) -> Result<String, RemoteError> {
@@ -46,9 +41,23 @@ impl Account {
     }
 
     fn refresh(&self, tokens: &mut Tokens) -> Result<String, RemoteError> {
-        *tokens = self.client.refresh(&self.agent, &tokens.refresh)?;
-        save(&self.path, tokens)?;
+        let saved = load(&self.path)?.ok_or(RemoteError::Auth)?;
+        *tokens = if saved.refresh == tokens.refresh {
+            let fresh = self.client.refresh(&self.agent, &tokens.refresh)?;
+            save(&self.path, &fresh)?;
+            fresh
+        } else {
+            saved
+        };
         Ok(tokens.access.clone())
+    }
+}
+
+fn load(path: &Path) -> io::Result<Option<Tokens>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
     }
 }
 

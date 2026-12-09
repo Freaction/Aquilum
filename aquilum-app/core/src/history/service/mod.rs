@@ -1,3 +1,4 @@
+mod lineage;
 mod read;
 mod save;
 #[cfg(test)]
@@ -13,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
+pub use lineage::common;
 pub use read::{HistoryPage, VersionTexts, VersionView};
 pub use save::{Change, NoteWrite};
 

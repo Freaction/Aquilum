@@ -105,7 +105,7 @@ impl Host {
         self.pointer_event(PointerEvent::Leave(TOUCH));
         #[cfg(target_os = "android")]
         if text {
-            self.ime_tapped();
+            self.show_keyboard();
         }
     }
 

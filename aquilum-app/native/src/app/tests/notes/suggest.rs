@@ -97,3 +97,101 @@ fn typing_suggests_notes_and_enter_links_them() {
     }
     assert_eq!(text(&h), "[[Проектирование]] [[Проектирование]] ");
 }
+
+fn items(widget: masonry::core::WidgetRef<'_, dyn masonry::core::Widget>, out: &mut Vec<masonry::kurbo::Rect>) {
+    if widget.short_type_name() == "MenuItem" {
+        out.push(widget.ctx().bounding_box());
+    }
+    for child in widget.children() {
+        items(child, out);
+    }
+}
+
+#[test]
+fn suggestions_are_the_common_menu_and_a_click_links_the_note_and_keeps_the_caret() {
+    let mut h = editing("", &[]);
+    let vault = h.vault.path().to_path_buf();
+    let paths: Vec<_> = ["Проект Альфа", "Проект Бета", "Проект Гамма"].iter().map(|name| vault.join(format!("{name}.md"))).collect();
+    for path in &paths {
+        std::fs::write(path, "x").unwrap();
+    }
+    h.app.tree.paths_changed(&mut h.root, &paths);
+    let editor = h.app.editor_id().unwrap();
+    h.type_text("[[Проект");
+    assert!(h.wait_for(|h| h.app.suggest_layer.as_ref().is_some_and(|(_, view)| view.items.len() == 3)), "подсказки не появились: {:?}", h.body_text());
+    h.key(Key::Named(NamedKey::ArrowDown), Modifiers::empty());
+    h.step();
+    let (layer, view) = h.app.suggest_layer.clone().unwrap();
+    assert_eq!(view.selected, 1);
+    assert!(h.root.get_widget(layer).is_some_and(|menu| menu.downcast::<crate::ui::menu::Menu>().is_some()), "подсказки не на общем меню");
+    let mut rows = Vec::new();
+    items(h.root.get_widget(layer).unwrap(), &mut rows);
+    assert_eq!(rows.len(), 3);
+    let picked = view.items[2].clone();
+    let at = rows[2].center();
+    h.click(at.x, at.y);
+    h.step();
+    assert_eq!(h.body_text(), format!("[[{picked}]]"));
+    assert!(h.app.suggest_layer.is_none(), "список не закрылся");
+    assert_eq!(h.root.focused_widget(), Some(editor), "каретка ушла из заметки");
+    h.type_text(" дальше");
+    assert_eq!(h.body_text(), format!("[[{picked}]] дальше"));
+}
+
+#[test]
+fn suggestions_stay_under_the_line_when_their_capped_height_fits_there() {
+    let mut tight = 0;
+    for lines in [4, 6, 8, 10] {
+        let text: String = (0..lines).map(|i| format!("строка {i}\n")).collect();
+        let mut h = editing(&text, &[NamedKey::End]);
+        h.root.edit_widget(h.app.editor_id().unwrap(), |mut w| {
+            let mut editor = w.downcast::<crate::ui::editor::TextEditor>();
+            let end = editor.widget.text().len();
+            crate::ui::editor::TextEditor::select_byte_range(&mut editor, end, end);
+        });
+        let paths: Vec<_> = (0..15).map(|i| h.vault.path().join(format!("Проект {i:02}.md"))).collect();
+        for path in &paths {
+            std::fs::write(path, "x").unwrap();
+        }
+        h.app.tree.paths_changed(&mut h.root, &paths);
+        h.type_text("[[Проект");
+        assert!(h.wait_for(|h| h.app.suggest_layer.as_ref().is_some_and(|(_, view)| view.items.len() >= 12)), "{lines}: подсказки не появились");
+        let (layer, view) = h.app.suggest_layer.clone().unwrap();
+        let caret = h.root.get_widget(view.editor).unwrap().ctx().window_transform().transform_rect_bbox(view.caret);
+        let menu = h.root.get_widget(layer).unwrap().ctx().bounding_box();
+        let below = f64::from(H) - caret.y1;
+        if below < 360.0 {
+            tight += 1;
+        }
+        if below >= crate::ui::tokens::size::SUGGEST_MAX_HEIGHT + 16.0 {
+            assert!(menu.y0 >= caret.y1 - 1.0, "{lines}: список ушёл наверх, хотя внизу {below} px: меню {menu:?}, каретка {caret:?}");
+        }
+    }
+    assert!(tight > 0, "ни разу не проверен случай, когда полная высота списка внизу не помещается");
+}
+
+#[test]
+fn suggestions_follow_their_line_when_the_note_scrolls() {
+    let text: String = (0..80).map(|i| format!("строка {i}\n")).collect();
+    let mut h = editing(&text, &[NamedKey::ArrowDown; 6]);
+    let paths: Vec<_> = (0..3).map(|i| h.vault.path().join(format!("Проект {i:02}.md"))).collect();
+    for path in &paths {
+        std::fs::write(path, "x").unwrap();
+    }
+    h.app.tree.paths_changed(&mut h.root, &paths);
+    h.type_text("[[Проект");
+    assert!(h.wait_for(|h| h.app.suggest_layer.as_ref().is_some_and(|(_, view)| view.items.len() == 3)), "подсказки не появились");
+    let placed = |h: &Harness| {
+        let (layer, view) = h.app.suggest_layer.clone().unwrap();
+        let caret = h.root.get_widget(view.editor).unwrap().ctx().window_transform().transform_rect_bbox(view.caret);
+        (caret.y1, h.root.get_widget(layer).unwrap().ctx().bounding_box().y0)
+    };
+    let (line, list) = placed(&h);
+    let area = h.root.get_widget(h.app.note_ids.as_ref().unwrap().scroll.id()).unwrap().ctx().bounding_box().center();
+    h.scroll((area.x, area.y), 1.0, (0.0, -60.0));
+    h.settle();
+    h.deliver();
+    let (moved, follows) = placed(&h);
+    assert!((line - moved - 60.0).abs() < 1.0, "заметка не прокрутилась: {line} → {moved}");
+    assert_eq!(follows - moved, list - line, "список остался на старом месте окна и закрывает текст");
+}

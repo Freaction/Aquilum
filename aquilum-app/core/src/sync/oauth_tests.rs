@@ -78,6 +78,33 @@ fn a_cancelled_login_frees_the_port() {
 }
 
 #[test]
+fn a_refresh_after_signing_out_does_not_sign_back_in() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("dropbox.json");
+    let (token, _server) = token_server(r#"{"access_token":"новый","expires_in":3600}"#);
+    let stale = Tokens { access: "старый".into(), refresh: "old-refresh".into(), expires: 0 };
+    let account = Account::new(client(token), web_agent("test"), path.clone(), stale).unwrap();
+    std::fs::remove_file(&path).unwrap();
+
+    assert!(matches!(account.token(), Err(RemoteError::Auth)));
+    assert!(!path.exists(), "выход из облака отменился");
+}
+
+#[test]
+fn a_refresh_from_before_a_new_sign_in_takes_the_new_tokens_instead_of_overwriting_them() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("dropbox.json");
+    let (token, _server) = token_server(r#"{"access_token":"старого входа","expires_in":3600}"#);
+    let stale = Tokens { access: "старый".into(), refresh: "old-refresh".into(), expires: 0 };
+    let account = Account::new(client(token), web_agent("test"), path.clone(), stale).unwrap();
+    let signed_in = Tokens { access: "нового входа".into(), refresh: "new-refresh".into(), expires: u64::MAX };
+    Account::new(client(token), web_agent("test"), path.clone(), signed_in).unwrap();
+
+    assert_eq!(account.token().unwrap(), "нового входа");
+    assert_eq!(Account::open(client(token), web_agent("test"), path).unwrap().unwrap().token().unwrap(), "нового входа");
+}
+
+#[test]
 fn an_expired_token_is_renewed_and_saved() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("dropbox.json");

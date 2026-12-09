@@ -54,3 +54,24 @@ fn switching_to_another_vault_keeps_unsaved_text_of_the_open_note() {
     crate::disk::wait();
     assert_eq!(std::fs::read_to_string(&note).unwrap(), "начало и правка");
 }
+
+#[test]
+fn enter_in_the_title_moves_to_the_start_of_the_text_and_keeps_the_keyboard() {
+    let mut h = Harness::new();
+    let note = h.write_note("a.md", "первая строка\nвторая строка");
+    h.open(note);
+    let ids = h.app.note_ids.as_ref().unwrap();
+    let (title, body) = (ids.title, ids.body);
+    body.edit(&mut h.root, |mut editor| crate::ui::editor::TextEditor::select_byte_range(&mut editor, 20, 20));
+    h.root.handle_text_event(TextEvent::WindowFocusChange(true));
+    title.focus_all(&mut h.root);
+    assert!(!h.app.take_keyboard(), "клавиатуру просили ещё до Enter");
+    h.type_text("Имя");
+    h.key(Key::Named(NamedKey::Enter), Modifiers::empty());
+    let body = h.app.note_ids.as_ref().unwrap().body;
+    assert_eq!(h.root.focused_widget(), Some(body.id()), "Enter в заголовке не перевёл в текст");
+    assert_eq!(body.get(&h.root).unwrap().inner().selection(), 0..0, "каретка не в начале текста");
+    assert!(h.app.take_keyboard(), "клавиатура не вызвана для текста");
+    h.type_text("Сверху ");
+    assert!(h.body_text().starts_with("Сверху первая строка"), "{}", h.body_text());
+}

@@ -3,7 +3,7 @@ use crate::dictation::Phase;
 use crate::ui::editor::TextEditor;
 use aquilum_core::speech::Update;
 
-fn start(h: &mut Harness, note: std::path::PathBuf) {
+pub(super) fn start(h: &mut Harness, note: std::path::PathBuf) {
     h.open(note);
     let body = h.app.note_ids.as_ref().unwrap().body;
     body.edit(&mut h.root, |mut editor| {
@@ -13,7 +13,7 @@ fn start(h: &mut Harness, note: std::path::PathBuf) {
     h.app.dictate_here(&mut h.root);
 }
 
-fn say(h: &mut Harness, phrase: &str) {
+pub(super) fn say(h: &mut Harness, phrase: &str) {
     h.app.dictation.hear(Phase::Listening, vec![(None, Update::Final(phrase.to_owned()))]);
     h.app.on_dictation(&mut h.root);
 }
@@ -36,9 +36,7 @@ fn dictation_keeps_writing_into_its_note_while_another_is_open() {
     say(&mut h, "Вторая.");
     assert_eq!(h.body_text(), "другая");
     if aquilum_core::speech::supported() {
-        let slot = h.app.note_ids.as_ref().unwrap().dictation.id();
-        let shown = support::texts(h.root.get_widget(slot).unwrap());
-        assert!(shown.iter().any(|text| text == "Пишу в «a»"), "{shown:?}");
+        assert!(h.app.spoken.control(crate::app::dictation::Control::Open).is_some(), "плашка с заметкой, куда идёт диктовка");
     }
     h.app.persist();
     assert_eq!(std::fs::read_to_string(&a).unwrap(), "текст Первая. Вторая.");

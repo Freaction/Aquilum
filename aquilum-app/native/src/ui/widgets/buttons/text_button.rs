@@ -19,7 +19,6 @@ use crate::ui::text;
 
 pub struct TextButton {
     label: String,
-    hint: Option<String>,
     variant: Variant,
     pressed: bool,
     icons: [Option<Icon>; 2],
@@ -33,17 +32,11 @@ pub struct TextButton {
 
 impl TextButton {
     pub fn new(label: impl Into<String>, variant: Variant) -> Self {
-        TextButton { label: label.into(), hint: None, variant, pressed: false, icons: [None, None], line: text::Line::default(), press: Press::default(), tip: Tip::new(false), size: ControlSize::S.fit(), joined: None, icon_only: false }
+        TextButton { label: label.into(), variant, pressed: false, icons: [None, None], line: text::Line::default(), press: Press::default(), tip: Tip::new(false), size: ControlSize::S.fit(), joined: None, icon_only: false }
     }
 
     pub fn keys(mut self, command: Command) -> Self {
         self.tip.keys(command);
-        self
-    }
-
-    pub fn hint(mut self, hint: impl Into<String>) -> Self {
-        self.hint = Some(hint.into());
-        self.tip.label = true;
         self
     }
 
@@ -142,7 +135,7 @@ impl Widget for TextButton {
     }
 
     fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, _interval: u64) {
-        self.tip.anim_frame(ctx, self.hint.as_deref().unwrap_or(&self.label));
+        self.tip.anim_frame(ctx, &self.label);
     }
 
     fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}
@@ -180,7 +173,6 @@ impl Widget for TextButton {
 
     fn accessibility(&mut self, _ctx: &mut AccessCtx<'_>, _props: &PropertiesRef<'_>, node: &mut Node) {
         node.set_label(self.label.clone());
-        if let Some(hint) = &self.hint { node.set_description(hint.clone()); }
         node.add_action(Action::Click);
     }
 

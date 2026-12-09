@@ -9,10 +9,10 @@ use super::{IconView, Label, Paint, Scale};
 use crate::ui::icons::{self, Icon};
 use crate::ui::tokens::size;
 
-const ICON_STROKE_GRID: f64 = 2.2;
+pub const ICON_STROKE_GRID: f64 = 2.2;
 const ICON_STROKE: f64 = ICON_STROKE_GRID * size::FONT_SIZE_12 / 24.0;
 
-fn icon(token: &str) -> Option<Icon> {
+pub fn icon(token: &str) -> Option<Icon> {
     Some(match token {
         "↵" => icons::CORNER_DOWN_LEFT,
         "↑" => icons::ARROW_UP,
@@ -21,6 +21,7 @@ fn icon(token: &str) -> Option<Icon> {
         "→" => icons::ARROW_RIGHT,
         "⌘" => icons::COMMAND,
         "⌥" => icons::OPTION,
+        "⇧" => icons::ARROW_BIG_UP,
         _ => return None,
     })
 }
@@ -40,7 +41,7 @@ pub fn kbd(keys: &str, gap: f64, paint: Paint) -> NewWidget<Flex> {
 mod tests {
     #[test]
     fn arrows_and_enter_are_icons() {
-        assert!(["↵", "↑", "↓", "←", "→", "⌘", "⌥"].iter().all(|t| super::icon(t).is_some()));
+        assert!(["↵", "↑", "↓", "←", "→", "⌘", "⌥", "⇧"].iter().all(|t| super::icon(t).is_some()));
         assert!(["Ctrl", "Shift", "+", "Tab", "B"].iter().all(|t| super::icon(t).is_none()));
     }
 }

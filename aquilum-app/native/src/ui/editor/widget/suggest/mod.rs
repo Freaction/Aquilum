@@ -2,7 +2,7 @@ mod context;
 
 use super::*;
 use crate::ui::editor::resolve::{Request, Suggestions};
-use crate::ui::editor::slash::{self, Slash};
+use crate::ui::editor::slash::Slash;
 use crate::ui::keymap::{self, Command, Scope};
 use masonry::core::WidgetId;
 use masonry::core::keyboard::Modifiers;
@@ -15,7 +15,6 @@ enum Source {
     Link { wrap: bool, close: bool },
     Key,
     Value,
-    Slash { block: bool },
 }
 
 impl Source {
@@ -46,21 +45,23 @@ impl TextEditor {
         self.suggest.as_ref().filter(|s| s.query == query).map_or(0, |s| s.selected.min(items.len().saturating_sub(1)))
     }
 
-    pub(super) fn update_suggest(&mut self, id: WidgetId) {
+    pub(super) fn update_suggest(&mut self, id: WidgetId, inserted: bool) {
         if let Some(next) = self.property_suggest() {
             let selected = self.keep_selected(&next.query, &next.items);
             self.suggest = Some(Suggest { selected, ..next });
             return self.publish_suggest(id);
         }
         let Some(resolver) = self.doc.resolver.clone() else { return };
+        self.slash = self.slash_typed().filter(|_| inserted);
+        if self.slash.is_some() {
+            self.close_suggest();
+            return self.publish_commands(id);
+        }
         let min = resolver.suggest_min();
-        let Some((from, to, query, source)) = self.suggest_context().filter(|c| matches!(c.3, Source::Slash { .. }) || min.is_some_and(|min| c.2.chars().count() >= min)) else {
+        let Some((from, to, query, source)) = self.suggest_context().filter(|c| min.is_some_and(|min| c.2.chars().count() >= min)) else {
             return self.close_suggest();
         };
-        let items = match source {
-            Source::Slash { block } => slash::matching(&query, block),
-            _ => resolver.suggest(&query).or_else(|| self.suggest.as_ref().map(|s| s.items.clone())).unwrap_or_default(),
-        };
+        let items = resolver.suggest(&query).or_else(|| self.suggest.as_ref().map(|s| s.items.clone())).unwrap_or_default();
         let selected = self.keep_selected(&query, &items);
         self.suggest = Some(Suggest { from, to, query, items, selected, source });
         self.publish_suggest(id);
@@ -93,13 +94,16 @@ impl TextEditor {
         }
     }
 
+    pub(super) fn publish_commands(&mut self, id: WidgetId) {
+        let Some(resolver) = self.doc.resolver.clone().filter(|_| self.laid_out()) else { return };
+        if let Some(slash) = self.slash.take() {
+            resolver.request(Request::Commands { editor: id, caret: self.caret_at(slash, 0, Affinity::Downstream), slash });
+        }
+    }
+
     pub(super) fn close_suggest(&mut self) {
         self.suggest = None;
-        if self.suggest_shown.take().is_some()
-            && let Some(resolver) = &self.doc.resolver
-        {
-            resolver.request(Request::Suggest(None));
-        }
+        self.hide_suggest();
     }
 
     pub(super) fn hide_suggest(&mut self) {
@@ -147,21 +151,43 @@ impl TextEditor {
 
     pub(super) fn accept_suggest(&mut self, index: usize) -> bool {
         let Some((source, title)) = self.suggest.as_ref().and_then(|s| Some((s.source, s.items.get(index)?.clone()))) else { return false };
-        let (insert, caret) = match source {
-            Source::Link { wrap, close } => (format!("{}{title}{}", if wrap { OPEN } else { "" }, if close { CLOSE } else { "" }), None),
-            Source::Key => (format!("{title}: "), None),
-            Source::Value => (title, None),
-            Source::Slash { .. } => {
-                let Some((text, caret)) = slash::named(&title).map(Slash::text) else { return false };
-                (text, Some(caret))
-            }
+        let insert = match source {
+            Source::Link { wrap, close } => format!("{}{title}{}", if wrap { OPEN } else { "" }, if close { CLOSE } else { "" }),
+            Source::Key => format!("{title}: "),
+            Source::Value => title,
         };
         self.take_compose();
         let Some((from, to)) = self.suggest.as_ref().map(|s| (s.from, s.to)) else { return false };
         let skip = matches!(source, Source::Link { close: false, .. }) && self.doc.after(to).starts_with(CLOSE);
-        let caret = from + caret.unwrap_or(insert.len()) + if skip { CLOSE.len() } else { 0 };
+        let caret = from + insert.len() + if skip { CLOSE.len() } else { 0 };
         self.dispatch(vec![(from..to, insert)], Some((caret, caret)), Kind::Other);
         self.close_suggest();
         true
+    }
+
+    pub fn run_command(this: &mut WidgetMut<'_, Self>, slash: usize, command: &Slash) {
+        let widget = &mut *this.widget;
+        if slash >= widget.doc.len() || widget.doc.slice(slash..slash + 1) != "/" {
+            return;
+        }
+        let (mut text, mut caret) = command.text();
+        let mut range = slash..slash + 1;
+        if !command.inline {
+            let line = widget.doc.line_at(slash);
+            let before = widget.doc.slice(line.start..slash).trim_end().len();
+            if before > 0 {
+                range.start = line.start + before;
+                text.insert(0, '\n');
+                caret += 1;
+            }
+            if !widget.doc.slice(range.end..line.end).trim().is_empty() {
+                text.push('\n');
+            }
+        }
+        let caret = range.start + caret;
+        widget.take_compose();
+        widget.follow_caret = true;
+        widget.dispatch(vec![(range, text)], Some((caret, caret)), Kind::Other);
+        Self::edited(this);
     }
 }

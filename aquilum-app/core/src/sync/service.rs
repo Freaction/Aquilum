@@ -19,17 +19,19 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
+const ACCOUNT_ID: &str = "account-id";
+
 pub struct SyncService {
     pub(super) shared: Arc<Shared>,
 }
 
 impl SyncService {
     pub fn new(app_data: &Path, cloud: Cloud) -> Self {
-        Self::with(cloud, cloud.folder(app_data), Box::new(move |folder, name| cloud.open(folder, name)))
+        Self::with(cloud, cloud.folder(app_data), app_data.join(crate::log::FILE), Box::new(move |folder, name| cloud.open(folder, name)))
     }
 
-    pub(super) fn with(cloud: Cloud, folder: PathBuf, open: Open) -> Self {
-        Self { shared: Arc::new(Shared::new(cloud, folder, open)) }
+    pub(super) fn with(cloud: Cloud, folder: PathBuf, log: PathBuf, open: Open) -> Self {
+        Self { shared: Arc::new(Shared::new(cloud, folder, log, open)) }
     }
 
     pub(super) fn start(&self, core: Weak<Core>, peers: Vec<Arc<Shared>>) {
@@ -129,11 +131,17 @@ impl SyncService {
         let mut state = self.shared.lock();
         let waiting = crate::threads::background("вход в облако", move || {
             let tokens = login.finish(&web_agent("sync"), &stop).map_err(|error| error.to_string());
-            let connected = tokens.and_then(|tokens| start_over(shared.cloud, &shared.folder, tokens, backup).map_err(|error| error.to_string()));
+            let connected = tokens.and_then(|tokens| start_over(shared.cloud, &shared.folder, tokens, backup, |folder| shared.cloud.owner(folder).ok()).map_err(|error| error.to_string()));
+            match &connected {
+                Ok(true) => shared.report("вход в тот же аккаунт, записи сверки сохранены"),
+                Ok(false) => shared.report("вход в новый или другой аккаунт, сверка начнётся заново"),
+                Err(error) if !stop.load(Ordering::Relaxed) => shared.report(&format!("вход не удался: {error}")),
+                Err(_) => {}
+            }
             shared.change(|state| {
                 state.login = None;
                 match connected {
-                    Ok(()) => state.restart(),
+                    Ok(_) => state.restart(),
                     Err(_) if stop.load(Ordering::Relaxed) => {}
                     Err(error) => state.problem = Some(SyncStatus::Failed(error)),
                 }
@@ -183,9 +191,21 @@ impl Drop for SyncService {
     }
 }
 
-fn start_over(cloud: Cloud, folder: &Path, tokens: Tokens, backup: bool) -> io::Result<()> {
-    missing_ok(fs::remove_dir_all(folder))?;
+pub(super) fn start_over(cloud: Cloud, folder: &Path, tokens: Tokens, backup: bool, owner: impl FnOnce(&Path) -> Option<String>) -> io::Result<bool> {
     fs::create_dir_all(folder)?;
+    let known = fs::read_to_string(folder.join(ACCOUNT_ID)).ok();
+    cloud.save(folder, tokens)?;
+    let account = owner(folder);
+    let kept = account.is_some() && account == known;
+    if !kept {
+        let tokens = cloud.account_file();
+        for entry in fs::read_dir(folder)?.flatten().filter(|entry| entry.file_name() != tokens.as_str()) {
+            if entry.file_type()?.is_dir() { fs::remove_dir_all(entry.path())? } else { fs::remove_file(entry.path())? }
+        }
+        if let Some(account) = account {
+            fs::write(folder.join(ACCOUNT_ID), account)?;
+        }
+    }
     mark(folder, backup.then_some(FRESH))?;
-    cloud.save(folder, tokens)
+    Ok(kept)
 }

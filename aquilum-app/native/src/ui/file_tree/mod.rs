@@ -72,6 +72,7 @@ impl FileTree {
         let store = ExpandedStore::load(data_dir);
         let expanded = root.as_deref().map(|r| store.get(r)).unwrap_or_default();
         let sort = root.as_deref().map(|r| store.sort(r)).unwrap_or_default();
+        let offset = root.as_deref().map_or(0.0, |r| store.offset(r));
         let mut model = TreeModel::new(root, expanded);
         model.set_sort(sort);
         for decor in Decor::ALL {
@@ -90,8 +91,8 @@ impl FileTree {
             wake,
             rename: None,
             store,
-            first: 0,
-            offset: 0.0,
+            first: Self::first_near(offset),
+            offset,
             toolbar: None,
         };
         tree.count_notes();
@@ -168,6 +169,12 @@ impl FileTree {
     fn save_expanded(&mut self) {
         if let Some(root) = self.model.root().map(Path::to_path_buf) {
             self.store.set(&root, &self.model.expanded_paths());
+        }
+    }
+
+    pub fn keep_offset(&mut self) {
+        if let Some(root) = self.model.root().filter(|_| !self.model.filtering()).map(Path::to_path_buf) {
+            self.store.set_offset(&root, self.offset);
         }
     }
 }

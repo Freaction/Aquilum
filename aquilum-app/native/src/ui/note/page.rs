@@ -3,8 +3,7 @@ use masonry::core::{NewWidget, PropertySet, Widget, WidgetId};
 use masonry::layout::Length;
 use masonry::properties::types::{CrossAxisAlignment, MainAxisAlignment};
 use masonry::properties::{Gap, Padding};
-use masonry::widgets::{ChildAlignment, Flex, SizedBox, ZStack};
-use masonry::layout::UnitPoint;
+use masonry::widgets::{Flex, SizedBox};
 
 use super::column::EditorColumn;
 use super::metadata::metadata_widget;
@@ -20,7 +19,6 @@ use crate::ui::tokens::size;
 use crate::ui::widgets::{BAR_HEIGHT, Caption, ControlSize, IconButton, Slot, TextButton, Variant};
 
 pub struct NoteView<'a> {
-    pub dictation: NewWidget<dyn Widget>,
     pub file_name: &'a str,
     pub title: &'a str,
     pub body: crop::Rope,
@@ -37,7 +35,6 @@ pub struct NoteView<'a> {
 }
 
 pub struct NoteIds {
-    pub dictation: Handle<Slot>,
     pub back: WidgetId,
     pub forward: WidgetId,
     pub bar: Bar,
@@ -179,21 +176,17 @@ pub fn page(view: NoteView<'_>) -> (NewWidget<Flex>, NoteIds) {
     let wrapper_handle = Handle::of(&wrapper);
     let scroller = Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch).with_fixed(hero_slot).with(wrapper, 1.0);
     let scroller = NewWidget::new(scroller);
-    let scroll = NewWidget::new(ScrollArea::new(scroller).fill(true));
+    let scroll = NewWidget::new(ScrollArea::new(scroller).fill(true).announcing());
     let scroll_handle = Handle::of(&scroll);
     let find = Slot::fit(NewWidget::new(SizedBox::empty()).erased());
     let find_handle = Handle::of(&find);
-    let dictation = Slot::fit(view.dictation).with_props(PropertySet::new().with(masonry::properties::Dimensions::MAX).with(Padding::all(Length::px(size::SPACE_16))));
-    let dictation_handle = Handle::of(&dictation);
-    let canvas = ZStack::new().with(scroll, ChildAlignment::ParentAligned).with(dictation, UnitPoint::BOTTOM_RIGHT);
     let page = Flex::column()
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .with_fixed(toolbar)
         .with_fixed(find)
-        .with(NewWidget::new(canvas), 1.0);
+        .with(scroll, 1.0);
     let page = NewWidget::new(page).with_class(style::EDITOR);
     let ids = NoteIds {
-        dictation: dictation_handle,
         back: back_id,
         forward: forward_id,
         bar,

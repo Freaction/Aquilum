@@ -16,6 +16,7 @@ import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.MimeTypeMap;
 
 import androidx.activity.EdgeToEdge;
@@ -187,6 +188,13 @@ public class MainActivity extends DocumentActivity {
             controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             if (on) controller.hide(WindowInsetsCompat.Type.systemBars());
             else controller.show(WindowInsetsCompat.Type.systemBars());
+        });
+    }
+
+    public void keepScreenOn(boolean on) {
+        runOnUiThread(() -> {
+            if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         });
     }
 

@@ -16,13 +16,14 @@ use crate::ui::handle::Handle;
 use crate::ui::tokens::size;
 use crate::ui::settings::controls::InputBox;
 use crate::ui::widgets::{ControlSize, IconButton, IconView, Slot, fit_height, fixed_height};
-use crate::ui::{icons, style, theme};
+use crate::ui::{icons, style, text, theme};
 
 pub struct Placeholder {
     field: WidgetPod<TextEditor>,
     hint: String,
     empty: bool,
     height: f64,
+    hug: Option<text::Line>,
 }
 
 impl Placeholder {
@@ -41,8 +42,12 @@ impl Widget for Placeholder {
         ctx.register_child(&mut self.field);
     }
 
-    fn measure(&mut self, _ctx: &mut MeasureCtx<'_>, _props: &PropertiesRef<'_>, axis: Axis, len_req: LenReq, _cross: Option<Length>) -> Length {
-        fixed_height(axis, len_req, self.height, || 0.0)
+    fn measure(&mut self, ctx: &mut MeasureCtx<'_>, _props: &PropertiesRef<'_>, axis: Axis, len_req: LenReq, _cross: Option<Length>) -> Length {
+        fixed_height(axis, len_req, self.height, || {
+            let Some(line) = &mut self.hug else { return 0.0 };
+            let (fcx, lcx) = ctx.text_contexts();
+            line.width(fcx, lcx, &self.hint, text::Style::ui(size::SIZE_20)).ceil()
+        })
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size_: Size) {
@@ -82,7 +87,7 @@ pub struct SearchBox {
 pub fn field(query: &str, hint: String, height: f64) -> (NewWidget<Placeholder>, Handle<TextEditor>, Handle<Placeholder>) {
     let field = NewWidget::new(TextEditor::single_line(query).styled(|| style::ui_text(size::SIZE_20 as f32))).with_class(style::FIELD);
     let field_handle = Handle::of(&field);
-    let placeholder = NewWidget::new(Placeholder { field: field.to_pod(), hint, empty: query.is_empty(), height });
+    let placeholder = NewWidget::new(Placeholder { field: field.to_pod(), hint, empty: query.is_empty(), height, hug: None });
     let placeholder_handle = Handle::of(&placeholder);
     (placeholder, field_handle, placeholder_handle)
 }
@@ -130,8 +135,9 @@ pub struct FindBox {
     pub placeholder: Handle<Placeholder>,
 }
 
-fn row(query: &str, hint: String, clear: Option<NewWidget<IconButton>>, (height, horizontal): (f64, f64)) -> FindBox {
-    let (placeholder, field, placeholder_handle) = field(query, hint, size::SIZE_24);
+fn row(query: &str, hint: String, clear: Option<NewWidget<IconButton>>, (height, horizontal): (f64, f64), hug: bool) -> FindBox {
+    let (mut placeholder, field, placeholder_handle) = field(query, hint, size::SIZE_24);
+    placeholder.widget.hug = hug.then(text::Line::default);
     let has_clear = clear.is_some();
     let mut row = Flex::row()
         .cross_axis_alignment(CrossAxisAlignment::Center)
@@ -150,16 +156,16 @@ fn row(query: &str, hint: String, clear: Option<NewWidget<IconButton>>, (height,
 }
 
 pub fn find_box(hint: String) -> FindBox {
-    row("", hint, None, (size::SEARCH_BOX_HEIGHT, size::SPACE_16))
+    row("", hint, None, (size::SEARCH_BOX_HEIGHT, size::SPACE_16), false)
 }
 
 pub fn menu_box(hint: String) -> FindBox {
-    row("", hint, None, (size::SIZE_20 + 2.0 * size::PADDING_2XS, size::PADDING_2XS + size::PADDING_XS))
+    row("", hint, None, (size::SIZE_20 + 2.0 * size::PADDING_2XS, size::PADDING_2XS + size::PADDING_XS), true)
 }
 
 pub fn search_box(query: &str) -> SearchBox {
     let clear = NewWidget::new(IconButton::new(icons::X, t("search.clear")));
     let clear_handle = Handle::of(&clear);
-    let FindBox { widget, field, placeholder } = row(query, t("search.title"), Some(clear), (size::SEARCH_BOX_HEIGHT, size::SPACE_16));
+    let FindBox { widget, field, placeholder } = row(query, t("search.title"), Some(clear), (size::SEARCH_BOX_HEIGHT, size::SPACE_16), false);
     SearchBox { widget, field, placeholder, clear: clear_handle }
 }

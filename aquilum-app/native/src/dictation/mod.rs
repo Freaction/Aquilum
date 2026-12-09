@@ -112,6 +112,11 @@ impl Dictation {
         shared.updates.extend(updates);
     }
 
+    #[cfg(test)]
+    pub(crate) fn level(&self, levels: Vec<Level>) {
+        self.shared.lock().unwrap_or_else(|e| e.into_inner()).levels = levels;
+    }
+
     pub(crate) fn close(&mut self) {
         if let Some(worker) = self.worker.take() {
             worker.close();

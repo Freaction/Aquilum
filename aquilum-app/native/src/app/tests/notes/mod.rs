@@ -35,7 +35,7 @@ fn compose(h: &mut Harness, word: &str) {
 }
 
 fn tap_suggestion(h: &mut Harness, index: usize) {
-    let (layer, editor) = h.app.suggest_layer.expect("подсказки не открылись");
-    h.root.edit_widget(editor, |mut w| crate::ui::editor::TextEditor::commit_compose(&mut w.downcast()));
-    h.act(layer, crate::ui::suggest::SuggestPicked(index));
+    let (layer, view) = h.app.suggest_layer.clone().expect("подсказки не открылись");
+    h.root.edit_widget(view.editor, |mut w| crate::ui::editor::TextEditor::commit_compose(&mut w.downcast()));
+    h.act(layer, crate::ui::menu::MenuChoice::Item(index));
 }

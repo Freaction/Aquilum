@@ -10,6 +10,10 @@ impl TextEditor {
         self.doc.len()
     }
 
+    pub fn slash_waits(&self, slash: usize) -> bool {
+        self.slash_typed() == Some(slash)
+    }
+
     pub fn rope(&self) -> crop::Rope {
         self.doc.rope()
     }
@@ -36,7 +40,7 @@ impl TextEditor {
         if !self.laid_out() {
             return None;
         }
-        let i = self.doc.at_y(y.max(0.0));
+        let i = self.doc.anchor_line(y.max(0.0));
         Some((self.doc.paragraph(i).start, y - self.doc.top(i)))
     }
 
@@ -158,18 +162,44 @@ impl TextEditor {
         widget.remember(vec![change], (widget.anchor, widget.focus), Kind::Outside, undoable);
     }
 
+    pub fn dictate_at(this: &mut WidgetMut<'_, Self>, at: usize) {
+        let at = this.widget.doc.floor(at.min(this.widget.doc.len()));
+        this.widget.speech_preview = Some((at, String::new()));
+    }
+
+    pub fn dictation_point(&self) -> usize {
+        self.speech_preview.as_ref().map_or(self.doc.len(), |(at, _)| *at)
+    }
+
     pub fn preview_dictation(this: &mut WidgetMut<'_, Self>, text: &str) {
         let widget = &mut *this.widget;
-        if let Some((at, _)) = widget.speech_preview.take() {
-            widget.doc.invalidate(widget.doc.floor(at));
-        }
-        if !text.is_empty() {
-            let at = widget.selection().start;
-            widget.doc.invalidate(at);
-            widget.speech_preview = Some((at, text.to_owned()));
-            widget.follow_caret = true;
-        }
+        let at = widget.dictation_point();
+        widget.follow_speech |= widget.watching(at);
+        widget.doc.invalidate(widget.doc.floor(at));
+        widget.speech_preview = Some((at, text.to_owned()));
         Self::repaint(this);
+    }
+
+    pub fn dictate(this: &mut WidgetMut<'_, Self>, text: &str) {
+        let widget = &mut *this.widget;
+        let at = widget.dictation_point();
+        widget.follow_speech |= widget.watching(at);
+        widget.speech_preview = Some((at, String::new()));
+        widget.dispatch(vec![(at..at, text.to_owned())], None, Kind::Other);
+        Self::edited(this);
+    }
+
+    pub fn end_dictation(this: &mut WidgetMut<'_, Self>) {
+        if let Some((at, _)) = this.widget.speech_preview.take() {
+            this.widget.doc.invalidate(this.widget.doc.floor(at));
+            Self::repaint(this);
+        }
+    }
+
+    fn watching(&self, at: usize) -> bool {
+        let draft = self.speech_preview.as_ref().map_or(0, |(_, text)| text.len());
+        let end = self.caret_at(at, draft, Affinity::Downstream);
+        end.y1 > self.view.0 && end.y0 < self.view.1
     }
 
     pub fn insert_text(this: &mut WidgetMut<'_, Self>, text: &str) {

@@ -58,6 +58,9 @@ impl TextEditor {
         if let Some(session) = &mut self.table {
             session.start = map(session.start);
         }
+        if let Some((at, _)) = &mut self.speech_preview {
+            *at = map(*at);
+        }
         self.embed_scrolls = self.embed_scrolls.drain().map(|(start, x)| (map(start), x)).collect();
         self.hovered_table = self.hovered_table.map(map);
         self.hovered_link = self.hovered_link.map(|(start, hit)| (map(start), hit));

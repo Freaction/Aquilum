@@ -1,4 +1,4 @@
-use super::{ALL, matching};
+use super::ALL;
 
 #[test]
 fn every_command_has_a_distinct_name_in_every_language() {
@@ -14,21 +14,24 @@ fn every_command_has_a_distinct_name_in_every_language() {
 }
 
 #[test]
-fn inside_a_line_only_dates_are_offered() {
-    assert_eq!(matching("", true).len(), ALL.len());
+fn only_dates_go_into_the_line_and_the_rest_take_a_line_of_their_own() {
     let inline: Vec<&str> = ALL.iter().filter(|slash| slash.inline).map(|slash| slash.id).collect();
     assert_eq!(inline, ["date", "datetime"]);
-    assert_eq!(matching("", false), ALL.iter().filter(|slash| slash.inline).map(super::Slash::name).collect::<Vec<_>>());
 }
 
 #[test]
-fn a_query_keeps_only_matching_names_and_nonsense_keeps_none() {
-    let first = ALL[0].name();
-    let prefix: String = first.chars().take(3).collect();
-    let found = matching(&prefix.to_uppercase(), true);
-    assert_eq!(found.first(), Some(&first), "{found:?}");
-    assert!(found.iter().all(|name| name.to_lowercase().contains(&prefix.to_lowercase())), "{found:?}");
-    assert!(matching("щщщzzz", true).is_empty());
+fn a_block_right_under_a_line_of_text_is_the_same_block() {
+    use crate::ui::editor::document::Document;
+    use crate::ui::editor::markdown::{Block, Fonts};
+    let blocks = |source: &str, skip: usize| -> Vec<Block> {
+        let mut doc = Document::new(source);
+        doc.set_markdown(Some(Fonts::new(16.0, true, true)));
+        (skip..doc.paragraphs().count()).map(|line| doc.block(line).clone()).collect()
+    };
+    for slash in ALL.iter().filter(|slash| !slash.inline) {
+        let (text, _) = slash.text();
+        assert_eq!(blocks(&format!("текст\n{text}"), 1), blocks(&text, 0), "{}", slash.id);
+    }
 }
 
 #[test]

@@ -17,12 +17,17 @@ pub fn free_copy<T>(note: &Path, label: &str, extension: &str, create: impl FnMu
 }
 
 pub fn preserve_copy(core: &Core, path: &Path, body: &dyn Content, report: ConflictReport, offset_seconds: i64) -> Option<PathBuf> {
+    write_copy(core, path, body, report, offset_seconds)
+        .map_err(|error| eprintln!("[aquilum:documents] копия-конфликт для {} не записана: {error}", path.display()))
+        .ok()
+        .flatten()
+}
+
+pub fn write_copy(core: &Core, path: &Path, body: &dyn Content, report: ConflictReport, offset_seconds: i64) -> Result<Option<PathBuf>, FileCommandError> {
     let stem = crate::search::paths::title(path);
     let moment = LocalMinute::now(offset_seconds);
     let note = path.to_string_lossy();
-    let content = copy_content(&note, &stem, &report, &moment, body)?;
+    let Some(content) = copy_content(&note, &stem, &report, &moment, body) else { return Ok(None) };
     let label = copy_stem(&stem, &moment, core.history.device());
-    free_copy(path, &label, ".md", |target| gate::create(core, target, &content, Source::Me, None))
-        .map_err(|error| eprintln!("[aquilum:documents] копия-конфликт {label} не записана: {error}"))
-        .ok()
+    free_copy(path, &label, ".md", |target| gate::create(core, target, &content, Source::Me, None)).map(Some)
 }

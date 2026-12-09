@@ -13,9 +13,12 @@ struct State {
     log: Vec<String>,
     uploads: usize,
     refuse_uploads: bool,
+    uploads_offline: bool,
     expired: bool,
     short_downloads: bool,
+    latest_only: bool,
     offline: bool,
+    after: Option<(String, Box<dyn FnOnce() + Send>)>,
     slow: Duration,
     downloads: Vec<String>,
     active: usize,
@@ -41,6 +44,10 @@ impl FakeRemote {
 
     pub fn short_downloads(&self, short: bool) {
         self.state.lock().unwrap().short_downloads = short;
+    }
+
+    pub fn latest_only(&self) {
+        self.state.lock().unwrap().latest_only = true;
     }
 
     pub fn text(&self, path: &str) -> Option<String> {
@@ -78,6 +85,25 @@ impl FakeRemote {
 
     pub fn refuse_uploads(&self, refuse: bool) {
         self.state.lock().unwrap().refuse_uploads = refuse;
+    }
+
+    pub fn uploads_offline(&self, offline: bool) {
+        self.state.lock().unwrap().uploads_offline = offline;
+    }
+
+    pub fn once_after(&self, call: &str, action: impl FnOnce() + Send + 'static) {
+        self.state.lock().unwrap().after = Some((call.to_owned(), Box::new(action)));
+    }
+
+    fn fire(&self, call: &str) {
+        let mut state = self.state.lock().unwrap();
+        let Some((name, action)) = state.after.take() else { return };
+        if name != call {
+            state.after = Some((name, action));
+            return;
+        }
+        drop(state);
+        action();
     }
 
     pub fn go_offline(&self) {
@@ -132,12 +158,9 @@ fn store(state: &mut State, path: &str, bytes: Vec<u8>, modified: u64) -> Remote
 }
 
 impl Remote for FakeRemote {
-    fn cursor(&self) -> RemoteResult<String> {
-        Ok(self.online()?.log.len().to_string())
-    }
-
-    fn list(&self) -> RemoteResult<Vec<RemoteFile>> {
-        Ok(self.online()?.files.values().cloned().collect())
+    fn snapshot(&self) -> RemoteResult<(String, Vec<RemoteFile>)> {
+        let state = self.online()?;
+        Ok((state.log.len().to_string(), state.files.values().cloned().collect()))
     }
 
     fn find(&self, path: &str) -> RemoteResult<Option<RemoteFile>> {
@@ -165,10 +188,16 @@ impl Remote for FakeRemote {
         self.transfer(|| {
             let mut state = self.state.lock().unwrap();
             state.downloads.push(file.path.clone());
-            let bytes = state.revisions.get(&file.rev).ok_or(RemoteError::Missing)?.clone();
+            let rev = match state.files.get(&key(&file.path)) {
+                Some(current) if state.latest_only => current.rev.clone(),
+                _ => file.rev.clone(),
+            };
+            let bytes = state.revisions.get(&rev).ok_or(RemoteError::Missing)?.clone();
             let length = if state.short_downloads { bytes.len() / 2 } else { bytes.len() };
             drop(state);
-            Ok(out.write_all(&bytes[..length])?)
+            out.write_all(&bytes[..length])?;
+            self.fire(&format!("download {}", file.path));
+            Ok(())
         })
     }
 
@@ -178,6 +207,9 @@ impl Remote for FakeRemote {
             let mut state = self.state.lock().unwrap();
             if state.refuse_uploads {
                 return Err(RemoteError::Failed("облако недоступно".into()));
+            }
+            if state.uploads_offline {
+                return Err(RemoteError::Offline("нет сети".into()));
             }
             let current = state.files.get(&key(path)).map(|file| file.rev.clone());
             if current.as_deref() != replaces.map(|file| file.rev.as_str()) {
@@ -200,6 +232,7 @@ impl Remote for FakeRemote {
 
     fn checksum(&self, content: &dyn Content) -> io::Result<String> {
         let bytes = read_bytes(content, 0..content.byte_len())?;
+        self.fire("checksum");
         Ok(blake3::hash(&bytes).to_hex().to_string())
     }
 }
