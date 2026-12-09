@@ -46,7 +46,10 @@ impl Shared {
     }
 
     pub(super) fn request(&self, delay: Duration) {
-        let mut state = self.lock();
+        self.ask(self.lock(), delay);
+    }
+
+    pub(super) fn ask(&self, mut state: MutexGuard<'_, State>, delay: Duration) {
         let now = Instant::now();
         let first = *state.asked.get_or_insert(now);
         state.due = Some((now + delay).min(first + PATIENCE));

@@ -110,11 +110,13 @@ pub fn work(shared: &Shared, core: &Weak<Core>, peers: &[Arc<Shared>]) {
 pub fn listen(shared: &Shared) {
     while let Some((name, cursor, passes)) = subject(shared) {
         match (shared.open)(&shared.folder, &name).and_then(|remote| Ok(remote.changed(&cursor)?)) {
-            Ok(changed) if changed || shared.lock().problem == Some(SyncStatus::Offline) => {
-                shared.request(Duration::ZERO);
-                rest(shared, None, |state| state.passes != passes || state.vault.is_none());
+            Ok(changed) => {
+                let state = shared.lock();
+                if state.running.is_none() && state.passes == passes && (changed || state.problem == Some(SyncStatus::Offline)) {
+                    shared.ask(state, Duration::ZERO);
+                    rest(shared, None, |state| state.passes != passes || state.vault.is_none());
+                }
             }
-            Ok(_) => {}
             Err(_) => rest(shared, Some(RETRY), |_| false),
         }
     }

@@ -181,6 +181,7 @@ impl Remote for FakeRemote {
 
     fn changed(&self, cursor: &str) -> RemoteResult<bool> {
         std::thread::sleep(std::time::Duration::from_millis(20));
+        self.fire("changed");
         Ok(self.online()?.log.len().to_string() != cursor)
     }
 

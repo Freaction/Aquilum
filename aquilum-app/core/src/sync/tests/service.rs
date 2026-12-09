@@ -356,6 +356,43 @@ fn after_sending_an_edit_one_check_follows_and_then_nothing_runs() {
 }
 
 #[test]
+fn a_change_seen_while_a_pass_runs_asks_for_no_second_pass() {
+    let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
+    let service = started(&device, &remote, folder.path());
+    until("первый проход", || synced(&service));
+    let before = service.passes();
+    let (shared, cloud) = (Arc::clone(&service.shared), Arc::clone(&remote));
+    remote.once_after("changed", move || {
+        shared.change(|state| state.running = Some(crate::sync::Progress::default()));
+        cloud.put("Чужая.md", "текст");
+    });
+    thread::sleep(QUIET * 2);
+
+    assert_eq!(service.passes(), before, "идущий проход и так увидит изменение, второй за ним не нужен");
+    finish(service);
+}
+
+#[test]
+fn a_change_already_taken_by_a_finished_pass_asks_for_no_new_one() {
+    let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
+    let service = started(&device, &remote, folder.path());
+    until("первый проход", || synced(&service));
+    let before = service.passes();
+    let (shared, cloud, root) = (Arc::clone(&service.shared), Arc::clone(&remote), device.root.clone());
+    remote.once_after("changed", move || {
+        cloud.put("Чужая.md", "текст");
+        let cursor = cloud.snapshot().unwrap().0;
+        shared.records(&root).unwrap().commit(&cursor, &NOTES_ONLY.fingerprint()).unwrap();
+        shared.change(|state| state.passes += 1);
+    });
+    until("проход принял изменение", || service.passes() > before);
+    thread::sleep(QUIET * 2);
+
+    assert_eq!(service.passes(), before + 1, "проверка со старым курсором запустила лишний проход");
+    finish(service);
+}
+
+#[test]
 fn the_pause_between_retries_doubles_from_a_minute_up_to_an_hour() {
     let minutes: Vec<u64> = (1..=8).map(|failures| crate::sync::worker::retry_after(failures).as_secs() / 60).collect();
 
