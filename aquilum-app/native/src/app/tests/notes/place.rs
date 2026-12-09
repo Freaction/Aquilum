@@ -150,5 +150,3 @@ fn a_place_reached_with_the_keyboard_is_remembered_too() {
     assert_eq!(again.0, kept.0, "после перезапуска открылась другая часть заметки");
     assert!((again.1 - kept.1).abs() < 1.0, "сдвиг внутри абзаца: было {}, стало {}", kept.1, again.1);
 }
-
-
