@@ -47,16 +47,14 @@ impl Widget for Chip {
     type Action = Pressed;
 
     fn on_pointer_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &PointerEvent) {
-        if let Some(press) = &mut self.press
-            && press.pointer(ctx, event)
-        {
-            ctx.submit_action::<Pressed>(Pressed);
+        if let Some(press) = &mut self.press {
+            press.tap(ctx, event);
         }
     }
 
     fn on_access_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &AccessEvent) {
-        if self.press.is_some() && event.action == Action::Click {
-            ctx.submit_action::<Pressed>(Pressed);
+        if self.press.is_some() {
+            Press::access(ctx, event);
         }
     }
 

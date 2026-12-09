@@ -55,10 +55,15 @@ impl<'a> Live<'a> {
         self.lanes.iter().map(|feeds| feeds.iter().map(|capture| capture.as_ref().map_or(16_000, |capture| capture.rate)).collect()).collect()
     }
 
-    pub(super) fn take(&mut self, signal: Signal, session: &mut Session) -> bool {
+    pub(super) fn hear(&mut self, signal: &Signal) {
+        if let Signal::Sound(feed, samples) = signal {
+            self.peaks[feed.lane] = samples.iter().fold(self.peaks[feed.lane], |peak, sample| peak.max(sample.abs()));
+        }
+    }
+
+    pub(super) fn feed(&mut self, signal: Signal, session: &mut Session) -> bool {
         match signal {
             Signal::Sound(feed, samples) => {
-                self.peaks[feed.lane] = samples.iter().fold(self.peaks[feed.lane], |peak, sample| peak.max(sample.abs()));
                 session.push(feed.lane, feed.index, &samples);
                 false
             }

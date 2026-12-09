@@ -6,7 +6,7 @@ use masonry::app::RenderRoot;
 use super::ReaderState;
 use crate::app::App;
 use crate::app::note_page::view::VIEW_SAVE_DELAY;
-use crate::frontmatter::{PAGES, READ_PERCENT, READER_POSITION};
+use crate::frontmatter::{PAGES, READ_PERCENT};
 use crate::ui::widgets::Slot;
 
 pub(super) struct Moved {
@@ -64,6 +64,6 @@ impl App {
         });
         let Some(page) = state.book.page.clone() else { return };
         let percent = ((f64::from(current) / f64::from(state.total)) * 100.0).round().clamp(0.0, 100.0);
-        self.write_fields(root, &page, Source::Reading, &[(PAGES, format!("{current}/{}", state.total)), (READER_POSITION, String::new()), (READ_PERCENT, format!("{percent}"))]);
+        self.write_fields(root, &page, Source::Reading, &[(PAGES, format!("{current}/{}", state.total)), (READ_PERCENT, format!("{percent}"))]);
     }
 }

@@ -24,9 +24,7 @@ impl Widget for Scrim {
     type Action = Pressed;
 
     fn on_pointer_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &PointerEvent) {
-        if self.press.pointer(ctx, event) {
-            ctx.submit_action::<Pressed>(Pressed);
-        }
+        self.press.tap(ctx, event);
     }
 
     fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}

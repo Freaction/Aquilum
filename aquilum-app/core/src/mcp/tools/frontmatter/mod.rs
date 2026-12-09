@@ -1,5 +1,5 @@
 use super::workspace::requested_vault;
-use super::{open_after_write, optional_text, require_write, tool, version_name_property, workspace_property};
+use super::{open_after_write, optional_text, require_write, tool, version_name_property, note_property, workspace_property};
 use crate::app_core::Core;
 use crate::files::document::read_head;
 use crate::files::error::FileCommandError;
@@ -19,7 +19,7 @@ pub fn definitions() -> Vec<Value> {
             "set_frontmatter",
             "Изменить поля frontmatter заметки: перечисленные ключи создаются или переписываются, остальные поля, их порядок и текст заметки остаются нетронутыми. Пустая строка очищает значение, но оставляет ключ. Если у заметки нет frontmatter, блок создаётся в начале. В ответе поля-списки приходят массивом.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "fields": { "type": "object", "description": "Пары «ключ: значение», например {\"status\": \"read\", \"rating\": 5}" },
                 "open": { "type": "boolean", "description": "Открыть заметку вкладкой в приложении, по умолчанию да; в другой базе вкладка не открывается" },
                 "versionName": version_name_property(),

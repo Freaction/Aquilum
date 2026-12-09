@@ -5,7 +5,7 @@ use masonry::imaging::{BlurredRoundedRect, ClipRef, FillRef, GeometryRef, GlyphR
 use masonry::kurbo::{Affine, Rect, RoundedRect};
 use masonry::peniko::{BlendMode, BrushRef};
 
-use super::Tracker;
+use super::{Draw, Tracker};
 use super::hash::H;
 use super::stack::{clip_bounds, square};
 use crate::render::paint::convert;
@@ -66,7 +66,10 @@ impl PaintSink for Tracker {
                 _ => 0.0,
             };
             let shape = RoundedRect::from_rect(bounds.with_origin((bounds.x0.round(), bounds.y0.round())), radius);
+            h.brush(&BrushRef::Solid(color), None);
+            h.0.write_u64(level.state);
             self.sprites.push(Sprite { id: image.image.data.id(), shape, clip: level.clip, color, covered: false });
+            self.sprite_draws.push(Draw { hash: h.finish(), rect: shape.rect().intersect(level.clip), region: level.region.map(|r| self.regions[r].id), steady: false, solid: None });
             return;
         }
         if let BrushRef::Image(image) = &draw.brush

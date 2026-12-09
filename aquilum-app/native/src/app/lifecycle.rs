@@ -11,7 +11,7 @@ impl App {
     }
 
     pub fn deadline(&self) -> Option<Instant> {
-        [self.note.as_ref().and_then(Note::deadline), self.view_due, self.hold, self.reader_due(), self.away_deadline()].into_iter().flatten().min()
+        [self.note.as_ref().and_then(Note::deadline), self.view_due, self.hold, self.reader_due(), self.away_deadline(), self.embeds.as_ref().and_then(embeds::Embeds::due)].into_iter().flatten().min()
     }
 
     pub fn tick(&mut self, root: &mut RenderRoot, now: Instant) {
@@ -20,6 +20,9 @@ impl App {
         }
         self.settle_reader(root, now);
         self.tick_away(now);
+        if let Some(embeds) = &self.embeds {
+            embeds.tick(now);
+        }
         if let Some(note) = self.note.as_mut()
             && note.tick(&self.workspace.core, &self.text, now)
         {

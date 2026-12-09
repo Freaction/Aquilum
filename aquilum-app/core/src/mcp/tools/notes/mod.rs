@@ -2,7 +2,7 @@ use super::super::vault::Vault;
 use super::workspace::{indexed_vault, requested_vault, workspace_vault};
 use super::{listing, offset, text_window,
     asked, content, content_or_empty, flag, limit, open_after_write, optional_content, optional_names, optional_text,
-    require_write, shorten, text, tool, version_name_property, workspace_property,
+    require_write, shorten, text, tool, version_name_property, note_property, workspace_property,
 };
 use crate::files::document::read_head;
 use crate::search::pages::{read_chars, Pages};
@@ -25,7 +25,7 @@ pub fn definitions() -> Vec<Value> {
             "read_note",
             "Прочитать заметку целиком или один её раздел (аргумент heading). Несколько заметок за раз читаются через notes — ответ придёт списком, и по умолчанию каждая обрезается до 2000 символов. Поля frontmatter возвращаются отдельным объектом frontmatter, значения-списки в нём приходят массивом, менять их надо через set_frontmatter. Длинный текст отдаётся частями: смотрите поля truncated и nextOffset.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "notes": { "type": "array", "items": { "type": "string" }, "description": "Несколько заметок за один вызов, не больше 100; вместо note" },
                 "heading": { "type": "string", "description": "Читать только этот раздел: заголовок и текст до следующего заголовка того же или более высокого уровня" },
                 "offset": { "type": "integer", "description": "С какого символа читать" },
@@ -51,7 +51,7 @@ pub fn definitions() -> Vec<Value> {
             "update_note",
             "Изменить текст заметки. Правьте разделом (underHeading, replaceSection) или точной заменой (findReplace); mode=replace перезаписывает всю заметку целиком вместе с frontmatter, поэтому метаданные меняйте через set_frontmatter, а не режимом replace.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "mode": {
                     "type": "string",
                     "enum": ["append", "prepend", "replace", "findReplace", "underHeading", "replaceSection"],
@@ -71,7 +71,7 @@ pub fn definitions() -> Vec<Value> {
             "rename_note",
             "Переименовать заметку с обновлением всех входящих ссылок [[...]].",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "title": { "type": "string", "description": "Новое название без расширения" },
                 "workspace": workspace_property(),
             }),
@@ -81,7 +81,7 @@ pub fn definitions() -> Vec<Value> {
             "move_note",
             "Переместить заметку или пачку заметок (notes) в другую папку или в другую базу знаний. При переносе между базами вставленные картинки и файлы едут вместе с заметками: свои переносятся, общие с другими заметками копируются. brokenLinks — заметки исходной базы, чьи ссылки на перенесённые оборвутся (ссылки внутри пачки не считаются).",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "notes": { "type": "array", "items": { "type": "string" }, "description": "Несколько заметок за один вызов; вместо note" },
                 "folder": { "type": "string", "description": "Папка назначения, пусто — корень базы" },
                 "workspace": workspace_property(),
@@ -93,7 +93,7 @@ pub fn definitions() -> Vec<Value> {
             "delete_note",
             "Удалить заметку: файл переносится в корзину базы на то же место внутри .trash и хранится там по сроку из настроек. Вернуть можно через restore_note, посмотреть — через list_trash.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "workspace": workspace_property(),
             }),
             &["note"],
@@ -115,7 +115,7 @@ pub fn definitions() -> Vec<Value> {
             "note_outline",
             "Заголовки заметки с уровнем и размером раздела. Нужный раздел дальше читается через read_note с аргументом heading.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "workspace": workspace_property(),
             }),
             &["note"],

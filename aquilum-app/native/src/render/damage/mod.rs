@@ -90,15 +90,15 @@ pub struct Tracker {
     past: Vec<Past>,
     pub live: Vec<(u64, Rect, Affine, RoundedRect)>,
     pub sprites: Vec<Sprite>,
+    sprite_draws: Vec<Draw>,
     pub blit: Option<super::blit::Blit>,
-    covered: Vec<Rect>,
     #[cfg(test)]
     pub causes: Vec<Rect>,
 }
 
 impl Tracker {
     pub fn new() -> Self {
-        Tracker { frame: Rect::ZERO, stack: Vec::new(), draws: Vec::new(), previous: Vec::new(), forced: None, regions: Vec::new(), past: Vec::new(), live: Vec::new(), sprites: Vec::new(), blit: None, covered: Vec::new(), #[cfg(test)] causes: Vec::new() }
+        Tracker { frame: Rect::ZERO, stack: Vec::new(), draws: Vec::new(), previous: Vec::new(), forced: None, regions: Vec::new(), past: Vec::new(), live: Vec::new(), sprites: Vec::new(), sprite_draws: Vec::new(), blit: None, #[cfg(test)] causes: Vec::new() }
     }
 
     pub fn forget(&mut self) {
@@ -113,6 +113,7 @@ impl Tracker {
         self.draws.clear();
         self.live.clear();
         self.sprites.clear();
+        self.sprite_draws.clear();
         self.blit = None;
         self.forced = None;
         self.regions = scroll::snapshot()
@@ -126,12 +127,17 @@ impl Tracker {
     }
 
     pub fn damage(&mut self) -> Damage {
+        let covered: Vec<Draw> = self.sprites.iter().zip(&self.sprite_draws).filter(|(sprite, _)| sprite.covered).map(|(_, draw)| *draw).collect();
+        for draw in covered {
+            if draw.region.is_none() {
+                self.outside(draw.rect, None);
+            }
+            self.draws.push(draw);
+        }
         self.draws.sort_unstable_by_key(|d| d.hash);
         let shifts: Vec<Option<f64>> = self.regions.iter().map(|r| self.shift(r)).collect();
         let mut rects = Vec::new();
         rects.extend(self.forced);
-        let covered: Vec<Rect> = self.sprites.iter().filter(|s| s.covered).map(Sprite::bounds).collect();
-        rects.extend(covered.iter().copied().chain(std::mem::replace(&mut self.covered, covered.clone())));
         super::sprite::cover(&self.sprites);
         let (mut i, mut j) = (0, 0);
         let (mut added, mut gone) = (Vec::new(), Vec::new());

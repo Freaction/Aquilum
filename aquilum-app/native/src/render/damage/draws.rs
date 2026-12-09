@@ -60,7 +60,7 @@ impl Tracker {
         Some((key, radii.into_iter().fold(0.0, f64::max) * scale_x.abs().max(scale_y.abs())))
     }
 
-    fn outside(&mut self, rect: Rect, steady: Option<(f64, f64)>) {
+    pub(super) fn outside(&mut self, rect: Rect, steady: Option<(f64, f64)>) {
         let (top, bottom) = (rect.y0.floor(), rect.y1.ceil());
         let (y0, y1) = steady.map_or((bottom, bottom), |(y0, y1)| (y0.max(top), y1.min(bottom)));
         for region in &mut self.regions {

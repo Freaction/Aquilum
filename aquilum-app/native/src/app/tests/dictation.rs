@@ -28,7 +28,7 @@ fn the_dictation_capsule_floats_in_the_bottom_right_corner_and_setup_opens_model
     h.settle();
     let canvas = bounds(&h, h.app.note_ids.as_ref().unwrap().scroll.id());
     let pill = capsule(&h);
-    assert!((canvas.x1 - pill.x1 - crate::ui::tokens::size::DICTATION_INSET - 4.0).abs() <= 1.0, "капсула не задевает ползунок прокрутки: {pill:?} in {canvas:?}");
+    assert!((canvas.x1 - pill.x1 - crate::ui::tokens::size::DICTATION_INSET).abs() <= 1.0, "капсула стоит у правого края: {pill:?} in {canvas:?}");
     assert!((canvas.y1 - pill.y1 - crate::ui::tokens::size::DICTATION_INSET).abs() <= 1.0, "{pill:?} in {canvas:?}");
     assert_eq!(pill.height(), crate::ui::dictation::METRICS.idle);
     let sources = control(&h, Control::Sources);

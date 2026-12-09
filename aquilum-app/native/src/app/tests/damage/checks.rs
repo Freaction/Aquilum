@@ -130,3 +130,27 @@ fn phone_settings_editor_scroll_shifts_pixels() {
     let report = frames.draw(&mut h);
     assert!(!report.moved.is_empty(), "прокрутка настроек на телефоне не сдвигает пиксели!");
 }
+
+#[test]
+fn a_thumb_under_the_dictation_capsule_scrolls_without_traces_and_rests_without_repaint() {
+    if !aquilum_core::speech::supported() { return; }
+    let mut h = setup(FIXED, &plain_body(24));
+    let (width, height) = (f64::from(FIXED.width), f64::from(FIXED.height));
+    let center = (width * 0.55, height * 0.5);
+    let scroll = rect_of(&h, h.app.note_ids.as_ref().unwrap().scroll.id(), FIXED.scale);
+    let thumb = scroll.x1 - (crate::ui::tokens::size::SCROLLBAR_WIDTH - crate::ui::scroll::bar::THUMB_INSET) * FIXED.scale;
+    let slot = h.app.chrome.as_ref().unwrap().dictation.get(&h.root).unwrap();
+    let shadow = slot.children()[0].children()[0].ctx().bounding_box().scale_from_origin(FIXED.scale);
+    assert!(shadow.x1 > thumb + 1.0, "тень капсулы не достаёт до ползунка: {shadow:?}, ползунок с {thumb}");
+    let mut frames = fixed_frames(&mut h);
+    for (i, dy) in [-100_000.0, 19.0, 19.0, -31.0, 19.0, 19.0, -31.0, -100_000.0].into_iter().enumerate() {
+        h.scroll(center, FIXED.scale, (0.0, dy));
+        h.anim(std::time::Duration::from_millis(16));
+        let report = frames.draw(&mut h);
+        assert_eq!(report.differ, 0, "шаг {i}: ползунок под капсулой оставил след в {} пикселях", report.differ);
+    }
+    for _ in 0..2 {
+        let report = frames.draw(&mut h);
+        assert_eq!(report.raster, 0, "ползунок под тенью капсулы перерисовывается в покое: {:?}", report.rects);
+    }
+}

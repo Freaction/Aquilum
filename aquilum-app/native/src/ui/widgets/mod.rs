@@ -29,7 +29,8 @@ pub use sash::{Edge, Edged, Sash, SashAction};
 pub use size::*;
 pub use tip::Tip;
 
-use masonry::core::{EventCtx, PointerButtonEvent, PointerEvent};
+use masonry::accesskit::Action;
+use masonry::core::{AccessEvent, EventCtx, PointerButtonEvent, PointerEvent};
 
 /// Нажатие кнопки.
 #[derive(Debug)]
@@ -44,6 +45,18 @@ pub struct Press {
 impl Press {
     pub fn pointer(&mut self, ctx: &mut EventCtx<'_>, event: &PointerEvent) -> bool {
         self.click(ctx, event).is_some()
+    }
+
+    pub fn tap(&mut self, ctx: &mut EventCtx<'_>, event: &PointerEvent) {
+        if self.pointer(ctx, event) {
+            ctx.submit_action::<Pressed>(Pressed);
+        }
+    }
+
+    pub fn access(ctx: &mut EventCtx<'_>, event: &AccessEvent) {
+        if event.action == Action::Click {
+            ctx.submit_action::<Pressed>(Pressed);
+        }
     }
 
     pub fn click<'e>(&mut self, ctx: &mut EventCtx<'_>, event: &'e PointerEvent) -> Option<&'e PointerButtonEvent> {

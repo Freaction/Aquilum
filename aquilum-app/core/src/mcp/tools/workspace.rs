@@ -4,7 +4,7 @@ use super::workspace_locator::{
     address, known_paths, known_workspace, open_guest, wait_until,
 };
 pub use super::workspace_locator::workspace_vault;
-use super::{optional_text, text, tool, workspace_property};
+use super::{optional_text, text, tool, note_property, workspace_property};
 use crate::search::paths::{canonical_path, same_path};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -41,7 +41,7 @@ pub fn definitions() -> Vec<Value> {
             "open_note",
             "Открыть заметку в интерфейсе приложения и сделать её активной вкладкой. ВНИМАНИЕ: это визуальное переключение экрана пользователя! Вызывать ТОЛЬКО по прямой просьбе пользователя открыть заметку на экране. Заметка из другой базы (workspace) переключит приложение на эту базу.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "workspace": workspace_property(),
             }),
             &["note"],

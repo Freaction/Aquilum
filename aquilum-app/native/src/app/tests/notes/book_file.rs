@@ -1,11 +1,11 @@
 use super::*;
-use crate::frontmatter::{BOOK_FILE, PAGES, READ_PERCENT, READER_POSITION};
+use crate::frontmatter::{BOOK_FILE, PAGES, READ_PERCENT};
 use crate::ui::menu::MenuChoice;
 
 fn book(h: &mut Harness) -> (std::path::PathBuf, std::path::PathBuf) {
     let file = h.vault.path().join("old.fb2");
     std::fs::write(&file, crate::reader::tests::sample_fb2()).unwrap();
-    let page = h.write_note("Book.md", &format!("---\ntype: book\n{BOOK_FILE}: old.fb2\npages: 40/80\nreader_position: old-position\nread_percent: 50\n---\nBook notes"));
+    let page = h.write_note("Book.md", &format!("---\ntype: book\n{BOOK_FILE}: old.fb2\npages: 40/80\nread_percent: 50\n---\nBook notes"));
     h.open(page.clone());
     h.settle();
     (file, page)
@@ -31,7 +31,7 @@ fn book_file_menu_uses_joined_base_buttons_and_removal_resets_progress() {
     h.snapshot("book-file-menu.png");
     h.act(layer, MenuChoice::Item(1));
     let fields = h.app.fields().unwrap();
-    for key in [BOOK_FILE, PAGES, READER_POSITION, READ_PERCENT] {
+    for key in [BOOK_FILE, PAGES, READ_PERCENT] {
         assert!(fields.text(key).is_none(), "{key} survived removal");
     }
     assert!(h.app.note_ids.as_ref().unwrap().hero.1.book_menu.is_some(), "upload state lost the dropdown");
@@ -49,7 +49,6 @@ fn book_file_replacement_resets_progress_but_picker_cancellation_keeps_it() {
     let fields = h.app.fields().unwrap();
     assert!(fields.text(BOOK_FILE).unwrap().ends_with("new.pdf"));
     assert!(fields.text(PAGES).is_none());
-    assert!(fields.text(READER_POSITION).is_none());
     assert_eq!(fields.text(READ_PERCENT), Some("0"));
     h.snapshot("book-file-replaced.png");
 }
@@ -71,7 +70,6 @@ fn book_file_lifecycle_persists_for_every_supported_extension() {
         let relative = fields.text(BOOK_FILE).unwrap().to_owned();
         assert!(relative.ends_with(&format!("replacement.{extension}")), "{extension}: {replaced}");
         assert_eq!(fields.text(READ_PERCENT), Some("0"));
-        assert!(fields.text(READER_POSITION).is_none());
         if extension != "pdf" {
             assert_eq!(crate::frontmatter::parse_pages(fields.text(PAGES).unwrap()).unwrap().0, 0);
         }
@@ -81,13 +79,13 @@ fn book_file_lifecycle_persists_for_every_supported_extension() {
         h.app.book_command(&mut h.root, crate::app::book::BookCommand::Remove);
         h.save_now();
         let removed = std::fs::read_to_string(&page).unwrap();
-        for key in [BOOK_FILE, PAGES, READ_PERCENT, READER_POSITION] {
+        for key in [BOOK_FILE, PAGES, READ_PERCENT] {
             assert!(!removed.lines().any(|line| line.starts_with(&format!("{key}:"))), "{extension}: metadata row survived removal: {removed}");
         }
         assert!(removed.ends_with("Book notes"), "{extension}: removal changed note text");
         let mut h = h.restarted(1.0);
         h.open(page);
-        for key in [BOOK_FILE, PAGES, READ_PERCENT, READER_POSITION] {
+        for key in [BOOK_FILE, PAGES, READ_PERCENT] {
             assert!(h.app.fields().unwrap().text(key).is_none(), "{extension}: {key} returned after restart");
         }
     }
@@ -102,7 +100,6 @@ fn failed_book_file_import_does_not_reset_the_previous_book() {
     let fields = h.app.fields().unwrap();
     assert_eq!(fields.text(BOOK_FILE), Some("old.fb2"));
     assert_eq!(fields.text(PAGES), Some("40/80"));
-    assert_eq!(fields.text(READER_POSITION), Some("old-position"));
     assert_eq!(fields.text(READ_PERCENT), Some("50"));
 }
 

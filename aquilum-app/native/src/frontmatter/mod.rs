@@ -18,7 +18,6 @@ pub const CREATED: &str = "created";
 pub const TAGS: &str = "tags";
 pub const STATUS: &str = "status";
 pub const RATING: &str = "rating";
-pub const READER_POSITION: &str = "reader_position";
 pub const READ_PERCENT: &str = "read_percent";
 
 pub const KEYS: &[&str] = &[
@@ -35,7 +34,6 @@ pub const KEYS: &[&str] = &[
     STATUS,
     PAGES,
     RATING,
-    READER_POSITION,
     READ_PERCENT,
 ];
 

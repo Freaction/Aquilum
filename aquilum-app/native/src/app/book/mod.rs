@@ -10,7 +10,7 @@ use masonry::kurbo::Rect;
 
 use super::{App, MenuCommand, Outcome, Popup};
 use crate::cover;
-use crate::frontmatter::{self, BOOK_COVER, BOOK_FILE, COVER, PAGE_COVER, PAGE_COVER_POSITION, PAGES, READER_POSITION, READ_PERCENT};
+use crate::frontmatter::{self, BOOK_COVER, BOOK_FILE, COVER, PAGE_COVER, PAGE_COVER_POSITION, PAGES, READ_PERCENT};
 use crate::i18n::t;
 use crate::ui::book::{CoverAction, ThumbAction};
 use crate::ui::menu::{Entry, Menu};
@@ -97,7 +97,7 @@ impl App {
     pub(super) fn book_command(&mut self, root: &mut RenderRoot, command: BookCommand) {
         match command {
             BookCommand::Upload => self.pick_book(root),
-            BookCommand::Remove => self.set_fields(root, &[(BOOK_FILE, String::new()), (PAGES, String::new()), (READER_POSITION, String::new()), (READ_PERCENT, String::new())]),
+            BookCommand::Remove => self.set_fields(root, &[(BOOK_FILE, String::new()), (PAGES, String::new()), (READ_PERCENT, String::new())]),
         }
     }
 

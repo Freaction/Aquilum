@@ -7,10 +7,7 @@ use masonry::layout::{LenDef, LenReq, Length};
 use super::METRICS;
 use crate::ui::menu::{box_shadow, shadow_reach};
 use crate::ui::theme;
-use crate::ui::scroll::bar::THUMB_INSET;
 use crate::ui::tokens::size;
-
-const CLEARANCE: f64 = 4.0;
 use crate::ui::widgets::MaxContent;
 
 const DIVIDER: f64 = size::SIZE_16;
@@ -182,18 +179,16 @@ impl Widget for Dock {
         match (axis, len_req) {
             (Axis::Vertical, _) => Length::px(ctx.max_content(&mut self.child, Axis::Vertical, None).get() + size::DICTATION_INSET),
             (Axis::Horizontal, LenReq::FitContent(space)) => space,
-            (Axis::Horizontal, _) => Length::px(ctx.max_content(&mut self.child, Axis::Horizontal, None).get() + size::DICTATION_INSET * 2.0 + CLEARANCE),
+            (Axis::Horizontal, _) => Length::px(ctx.max_content(&mut self.child, Axis::Horizontal, None).get() + size::DICTATION_INSET * 2.0),
         }
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size_: Size) {
-        let right = (size_.width - CLEARANCE).max(0.0);
-        let room = (right - size::DICTATION_INSET * 2.0).max(0.0);
+        let room = (size_.width - size::DICTATION_INSET * 2.0).max(0.0);
         let width = ctx.compute_length(&mut self.child, LenDef::FitContent(Length::px(room)), size_.into(), Axis::Horizontal, None).get();
         let height = ctx.max_content(&mut self.child, Axis::Vertical, Some(Length::px(width))).get();
         ctx.run_layout(&mut self.child, Size::new(width, height));
-        ctx.place_child(&mut self.child, Point::new((right - size::DICTATION_INSET - width).max(0.0).round(), size_.height - size::DICTATION_INSET - height));
-        ctx.set_clip_path(Rect::new(0.0, -size_.height, size_.width - size::SCROLLBAR_WIDTH + THUMB_INSET - size::BORDER_1, size_.height));
+        ctx.place_child(&mut self.child, Point::new((size_.width - size::DICTATION_INSET - width).max(0.0).round(), size_.height - size::DICTATION_INSET - height));
     }
 
     fn paint(&mut self, _ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, _painter: &mut Painter<'_>) {}

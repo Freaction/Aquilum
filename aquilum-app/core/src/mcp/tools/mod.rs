@@ -80,6 +80,10 @@ pub fn open_after_write(core: &Core, vault: &Vault, note: &Path, arguments: &Val
     }
 }
 
+pub fn note_property() -> Value {
+    json!({ "type": "string", "description": "Путь или название заметки" })
+}
+
 pub fn workspace_property() -> Value {
     json!({ "type": "string", "description": "База знаний, если не текущая: address из list_workspaces или полный путь" })
 }

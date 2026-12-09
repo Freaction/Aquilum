@@ -4,7 +4,7 @@ use masonry::app::RenderRoot;
 
 use super::super::{App, jobs};
 use super::BOOK_EXTENSIONS;
-use crate::frontmatter::{self, BOOK_COVER, BOOK_FILE, COVER, PAGE_COVER, PAGE_COVER_POSITION, PAGES, READER_POSITION, READ_PERCENT};
+use crate::frontmatter::{self, BOOK_COVER, BOOK_FILE, COVER, PAGE_COVER, PAGE_COVER_POSITION, PAGES, READ_PERCENT};
 use crate::ui::widgets::TextButton;
 use crate::vault_files::{self, Source};
 
@@ -74,7 +74,7 @@ impl App {
             Ok(relative) => {
                 let bytes = std::fs::metadata(file).map_or(0, |m| m.len());
                 let pages = if crate::reader::pdf::is_pdf(file) { String::new() } else { synthetic_pages(None, bytes) };
-                self.set_fields(root, &[(BOOK_FILE, relative), (PAGES, pages), (READER_POSITION, String::new()), (READ_PERCENT, "0".into())]);
+                self.set_fields(root, &[(BOOK_FILE, relative), (PAGES, pages), (READ_PERCENT, "0".into())]);
             }
             Err(error) => report!("книга не загружена: {error:?}"),
         }

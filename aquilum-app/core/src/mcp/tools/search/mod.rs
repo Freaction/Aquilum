@@ -2,7 +2,7 @@ mod links;
 mod query;
 mod related;
 
-use super::{tool, workspace_property};
+use super::{tool, note_property, workspace_property};
 use crate::app_core::Core;
 use crate::search::analysis::models::AnalysisMethod;
 use serde_json::{json, Value};
@@ -34,7 +34,7 @@ pub fn definitions() -> Vec<Value> {
             "related_notes",
             "Похожие заметки по тексту (BM25F): что писать рядом, что дублируется, что развить.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "limit": { "type": "integer", "description": "Сколько заметок вернуть, по умолчанию 10" },
                 "workspace": workspace_property(),
             }),
@@ -44,7 +44,7 @@ pub fn definitions() -> Vec<Value> {
             "linked_notes",
             "Связанные заметки по графу ссылок [[...]] (Adamic-Adar): общие соседи, а не общий текст.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "limit": { "type": "integer", "description": "Сколько заметок вернуть, по умолчанию 10" },
                 "workspace": workspace_property(),
             }),
@@ -54,7 +54,7 @@ pub fn definitions() -> Vec<Value> {
             "backlinks",
             "Заметки, которые ссылаются на указанную: по одной строке на заметку, mentions — сколько раз ссылка встречается, heading и context — раздел и строка первого упоминания.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "workspace": workspace_property(),
             }),
             &["note"],
@@ -63,7 +63,7 @@ pub fn definitions() -> Vec<Value> {
             "outgoing_links",
             "Ссылки [[...]] из указанной заметки, включая ещё не созданные, по одной строке на цель; mentions — сколько раз она упомянута.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "workspace": workspace_property(),
             }),
             &["note"],
@@ -72,7 +72,7 @@ pub fn definitions() -> Vec<Value> {
             "wiki_sources",
             "Статьи Wikipedia по теме заметки.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "workspace": workspace_property(),
             }),
             &["note"],

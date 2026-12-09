@@ -12,13 +12,13 @@ pub use media::{forget_recent, prune_remote};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use aquilum_core::Core;
 use aquilum_core::search::paths::is_markdown;
 use aquilum_core::threads::Work;
 
-use super::jobs::{self, Queue};
+use super::jobs::Queue;
 use crate::ui::editor::resolve::{Book, Fetch, Grid, Media, Request, Resolver};
 use cache::{Cache, Entry, claim, commit, settle, wanted};
 
@@ -40,6 +40,7 @@ struct Inner {
     links: Mutex<links::Links>,
     book_queue: Mutex<BookQueue>,
     requests: Mutex<Vec<Request>>,
+    timers: Mutex<Vec<(String, Instant, u64)>>,
 }
 
 #[derive(Default)]
@@ -85,6 +86,7 @@ impl Embeds {
             links: Mutex::default(),
             book_queue: Mutex::default(),
             requests: Mutex::new(Vec::new()),
+            timers: Mutex::default(),
         }))
     }
 
@@ -135,6 +137,26 @@ impl Embeds {
         }
     }
 
+    pub fn due(&self) -> Option<Instant> {
+        self.0.timers.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(_, at, _)| *at).min()
+    }
+
+    pub fn tick(&self, now: Instant) {
+        let epoch = self.0.grids.epoch.load(Ordering::Acquire);
+        let due: Vec<String> = {
+            let mut timers = self.0.timers.lock().unwrap_or_else(|e| e.into_inner());
+            let (due, waiting) = std::mem::take(&mut *timers).into_iter().partition(|(_, at, _)| *at <= now);
+            *timers = waiting;
+            due.into_iter().filter(|(_, _, set)| *set == epoch).map(|(query, _, _)| query).collect()
+        };
+        for query in due {
+            if let Some(entry) = self.0.grids.entries.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&query) {
+                entry.epoch = u64::MAX;
+            }
+            self.dataview(&query);
+        }
+    }
+
     pub fn take_changed(&self) -> bool {
         if !self.0.changed.swap(false, Ordering::AcqRel) {
             return false;
@@ -169,16 +191,11 @@ fn forget(inner: &Arc<Inner>) {
     inner.touch(true);
 }
 
-fn refresh_after(inner: &Arc<Inner>, query: String, seconds: u32) {
-    let weak = Arc::downgrade(inner);
+fn refresh_after(inner: &Inner, query: String, seconds: u32) {
+    let at = Instant::now() + Duration::from_secs(u64::from(seconds.max(1)));
     let epoch = inner.grids.epoch.load(Ordering::Acquire);
-    jobs::detach("вставки: обновление запроса", move || {
-        std::thread::sleep(Duration::from_secs(u64::from(seconds.max(1))));
-        let Some(inner) = weak.upgrade().filter(|inner| inner.grids.epoch.load(Ordering::Acquire) == epoch) else { return };
-        if let Some(entry) = inner.grids.entries.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&query) {
-            entry.epoch = u64::MAX;
-        }
-        Embeds(inner).dataview(&query);
-    });
+    let mut timers = inner.timers.lock().unwrap_or_else(|e| e.into_inner());
+    timers.retain(|(other, _, _)| *other != query);
+    timers.push((query, at, epoch));
 }
 

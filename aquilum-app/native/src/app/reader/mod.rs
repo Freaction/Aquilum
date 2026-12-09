@@ -13,7 +13,7 @@ use uuid::Uuid;
 use super::book::synthetic_pages;
 use super::tabs::open::Reveal;
 use super::{App, Outcome};
-use crate::frontmatter::{self, PAGES, READER_POSITION};
+use crate::frontmatter::{self, PAGES};
 use crate::reader::page;
 use crate::reader::session::{Session, Target};
 use crate::tabs::{Book, Tab};
@@ -126,8 +126,7 @@ impl App {
         }
         crate::disk::wait();
         let synced = self.workspace.core.last_position(&workspace, &key).and_then(|(_, place)| place);
-        let saved = fields.as_ref().and_then(|f| f.text(READER_POSITION)).map(str::to_owned);
-        let target_position = match book.quote.clone().or(synced).or(saved) {
+        let target_position = match book.quote.clone().or(synced) {
             Some(cfi) => Target::Cfi(cfi),
             None if current == 0 => Target::Start,
             None => Target::Fraction(f64::from(current) / f64::from(total)),

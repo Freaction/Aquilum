@@ -207,3 +207,26 @@ fn tiny_window_and_back_keeps_the_note_consistent() {
     }
     assert_eq!(h.body_text(), body);
 }
+
+#[test]
+fn a_query_with_every_reruns_on_the_app_clock() {
+    let mut h = Harness::new();
+    let query = "TABLE EVERY 30s";
+    let note = h.write_note("Часы.md", &format!("```dataview
+{query}
+```
+"));
+    h.open(note);
+    assert!(h.wait_for(|h| h.app.embeds.as_ref().unwrap().cached_rows(query).is_some()), "таблица не загрузилась");
+    assert!(h.wait_for(|h| !h.app.embeds.as_ref().unwrap().busy()));
+    let embeds = h.app.embeds.clone().unwrap();
+    let first = embeds.due().expect("запрос с EVERY ждёт своего срока");
+    let late = std::time::Instant::now() + std::time::Duration::from_secs(31);
+    assert!(first <= late && first > late - std::time::Duration::from_secs(32), "срок не через полминуты: {first:?}");
+    assert!(h.app.deadline().is_some_and(|at| at <= first), "приложение проснётся позже срока запроса");
+    h.app.tick(&mut h.root, first - std::time::Duration::from_millis(1));
+    assert_eq!(embeds.due(), Some(first), "запрос перезапустился раньше срока");
+    h.app.tick(&mut h.root, late);
+    assert_ne!(embeds.due(), Some(first), "срок наступил, а запрос не перезапустился по часам приложения");
+    assert!(h.wait_for(|h| h.app.embeds.as_ref().unwrap().due().is_some_and(|at| at > first)), "запрос не перезапустился по часам приложения");
+}

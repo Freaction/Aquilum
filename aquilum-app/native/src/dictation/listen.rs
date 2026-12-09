@@ -79,17 +79,27 @@ pub(super) fn run(root: &Path, inbox: &Receiver<Order>, shared: &Mutex<Heard>, w
                 return Err(t("dictation.microphoneDenied"));
             }
             // Запись открывается раньше моделей: сказанное, пока они грузятся, ждёт в очереди и распознаётся следом.
-            let live = Live::open(&sources, chosen, sender)?;
+            let mut live = Live::open(&sources, chosen, sender)?;
             publish(shared, wake, |s| s.phase = Phase::Listening);
-            let mut session = match cached.take() {
-                Some((language, session)) if language == english => session,
-                _ => Session::open(root, threads::count(Work::Burst), english)?,
+            let (session, waiting) = match cached.take() {
+                Some((language, session)) if language == english => (Ok(session), Vec::new()),
+                _ => {
+                    let root = root.to_path_buf();
+                    meanwhile(move || Session::open(&root, threads::count(Work::Burst), english), &signals, |fresh| {
+                        fresh.iter().for_each(|signal| live.hear(signal));
+                        live.levels()
+                    }, shared, wake)
+                }
             };
+            let mut session = session?;
             session.set_terms(&terms);
             session.start(&live.rates())?;
             let lane = |wanted: Source| sources.iter().position(|&source| source == wanted);
             if let Some(microphone) = lane(Source::Microphone) {
                 session.process_microphone(microphone, lane(Source::System));
+            }
+            for signal in waiting {
+                live.feed(signal, &mut session);
             }
             Ok::<_, String>((session, live))
         })();
@@ -127,6 +137,32 @@ pub(super) fn run(root: &Path, inbox: &Receiver<Order>, shared: &Mutex<Heard>, w
 #[derive(Clone, Copy)]
 enum End { Stop, Pause, Closed }
 
+fn meanwhile<T: Send + 'static>(job: impl FnOnce() -> Result<T, String> + Send + 'static, signals: &Receiver<Signal>, mut heard: impl FnMut(&[Signal]) -> Vec<Level>, shared: &Mutex<Heard>, wake: &Wake) -> (Result<T, String>, Vec<Signal>) {
+    let mut waiting = Vec::new();
+    let job = match threads::spawn("модели диктовки", job) {
+        Ok(job) => job,
+        Err(error) => return (Err(error.to_string()), waiting),
+    };
+    let mut levels = Vec::new();
+    while !job.is_finished() {
+        let from = waiting.len();
+        match signals.recv_timeout(POLL) {
+            Ok(signal) => {
+                waiting.push(signal);
+                waiting.extend(signals.try_iter());
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+        let fresh = heard(&waiting[from..]);
+        if fresh != levels {
+            levels = fresh;
+            publish(shared, wake, |s| s.levels.clone_from(&levels));
+        }
+    }
+    (job.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)), waiting)
+}
+
 fn listen(session: &mut Session, live: &mut Live, inbox: &Receiver<Order>, signals: &Receiver<Signal>, out: &mut Vec<(usize, Update)>, shared: &Mutex<Heard>, wake: &Wake) -> End {
     let started = live.started;
     let microphone = live.sources.iter().position(|&source| source == Source::Microphone);
@@ -151,7 +187,8 @@ fn listen(session: &mut Session, live: &mut Live, inbox: &Receiver<Order>, signa
         };
         let mut broken = false;
         for signal in first.into_iter().chain(signals.try_iter()) {
-            broken |= live.take(signal, session);
+            live.hear(&signal);
+            broken |= live.feed(signal, session);
         }
         if broken || followed.elapsed() >= FOLLOW {
             followed = Instant::now();
@@ -174,5 +211,60 @@ fn listen(session: &mut Session, live: &mut Live, inbox: &Receiver<Order>, signa
                 s.levels.clone_from(&levels);
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dictation::capture::Feed;
+    use std::sync::Arc;
+
+    fn sound(value: f32) -> Signal {
+        Signal::Sound(Feed { lane: 0, index: 0 }, vec![value; 160])
+    }
+
+    fn loud(fresh: &[Signal]) -> Vec<Level> {
+        let value = u8::from(fresh.iter().any(|signal| matches!(signal, Signal::Sound(_, samples) if samples.iter().any(|&sample| sample > 0.0)))) * 6;
+        vec![Level { source: Source::Microphone, value, lost: false, devices: vec!["Микрофон".into()] }]
+    }
+
+    #[test]
+    fn the_wave_moves_while_the_models_are_still_loading_and_no_sound_is_lost() {
+        let shared = Arc::new(Mutex::new(Heard::default()));
+        let watched = Arc::clone(&shared);
+        let wakes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&wakes);
+        let wake: Wake = Arc::new(move || { counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed); });
+        let (sender, signals) = mpsc::channel();
+        for value in [0.25, 0.5, 0.75] {
+            sender.send(sound(value)).unwrap();
+        }
+        let (seen, waiting) = meanwhile(move || {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline {
+                if watched.lock().unwrap().levels.iter().any(|level| level.value > 0) {
+                    return Ok(());
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err("уровня так и не было".to_owned())
+        }, &signals, loud, &shared, &wake);
+        assert_eq!(seen, Ok(()), "уровень звука дошёл до капсулы, пока модели грузились");
+        assert!(wakes.load(std::sync::atomic::Ordering::Relaxed) > 0, "интерфейс разбужен");
+        let order: Vec<f32> = waiting.iter().map(|signal| match signal { Signal::Sound(_, samples) => samples[0], Signal::Broken(_) => -1.0 }).collect();
+        assert_eq!(order, vec![0.25, 0.5, 0.75], "звук, записанный во время загрузки, уходит в распознавание целиком и по порядку");
+    }
+
+    #[test]
+    fn a_failed_load_still_returns_the_recorded_sound_and_a_closed_microphone_does_not_spin() {
+        let shared = Mutex::new(Heard::default());
+        let wake: Wake = Arc::new(|| {});
+        let (sender, signals) = mpsc::channel();
+        sender.send(sound(0.5)).unwrap();
+        drop(sender);
+        let (result, waiting) = meanwhile(|| { std::thread::sleep(Duration::from_millis(200)); Err::<(), String>("нет модели".into()) }, &signals, loud, &shared, &wake);
+        assert_eq!(result, Err("нет модели".into()));
+        assert_eq!(waiting.len(), 1);
     }
 }

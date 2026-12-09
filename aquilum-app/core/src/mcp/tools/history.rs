@@ -1,7 +1,7 @@
 use super::workspace::requested_vault;
 use super::{listing, offset, text_window,
     limit, open_after_write, optional_text, require_write, text, tool, version_name_property,
-    workspace_property,
+    note_property, workspace_property,
 };
 use crate::files::gate;
 use crate::history::{version_at, Source};
@@ -18,7 +18,7 @@ pub fn definitions() -> Vec<Value> {
             "note_history",
             "Версии заметки из её истории, от новых к старым. id — для read_version, restore_version и name_version; atMs — время в миллисекундах Unix; source — кто правил: me — пользователь, agent — агент (каждый вызов агента — отдельная версия), external — правка снаружи, links — ссылки после переименования другой заметки, start — исходный текст, restore и revert — восстановление версии и отмена её изменений (fromMs — время той версии); name — название версии.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "offset": { "type": "integer", "description": "Сколько версий пропустить, чтобы получить следующую страницу" },
                 "limit": { "type": "integer", "description": "Сколько версий вернуть, по умолчанию 50, максимум 200" },
                 "workspace": workspace_property(),
@@ -29,7 +29,7 @@ pub fn definitions() -> Vec<Value> {
             "read_version",
             "Текст одной версии заметки по id из note_history. Длинный текст отдаётся частями: смотрите поля truncated и nextOffset.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "version": { "type": "string", "description": "id версии из note_history" },
                 "offset": { "type": "integer", "description": "С какого символа читать" },
                 "limit": { "type": "integer", "description": "Сколько символов вернуть, по умолчанию 8000" },
@@ -41,7 +41,7 @@ pub fn definitions() -> Vec<Value> {
             "restore_version",
             "Восстановить версию заметки: её текст становится текущим. Текст до восстановления сам остаётся в истории, поэтому восстановление обратимо. Вызывайте по просьбе пользователя.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "version": { "type": "string", "description": "id версии из note_history" },
                 "versionName": version_name_property(),
                 "open": { "type": "boolean", "description": "Открыть заметку вкладкой в приложении, по умолчанию да; в другой базе вкладка не открывается" },
@@ -53,7 +53,7 @@ pub fn definitions() -> Vec<Value> {
             "name_version",
             "Назвать версию заметки, переименовать её или снять название пустым name. Без version называется последняя версия заметки. Названные версии не удаляются по сроку хранения истории.",
             json!({
-                "note": { "type": "string", "description": "Путь или название заметки" },
+                "note": note_property(),
                 "version": { "type": "string", "description": "id версии из note_history; без него — последняя версия заметки" },
                 "name": { "type": "string", "description": "Название; пустая строка снимает его" },
                 "workspace": workspace_property(),

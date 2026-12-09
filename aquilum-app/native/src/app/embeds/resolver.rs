@@ -13,11 +13,10 @@ const SUGGESTIONS: usize = 12;
 impl Resolver for Embeds {
     fn dataview(&self, query: &str) -> (Fetch<Grid>, u64) {
         let text = query.to_owned();
-        let weak = Arc::downgrade(&self.0);
         self.fetch(&QUERIES, |i| &i.grids, query, move |inner| {
             let (result, refresh) = dataview::run(inner, &text);
-            if let (Some(seconds), Some(strong)) = (refresh, weak.upgrade()) {
-                refresh_after(&strong, text, seconds);
+            if let Some(seconds) = refresh {
+                refresh_after(inner, text, seconds);
             }
             result
         })
