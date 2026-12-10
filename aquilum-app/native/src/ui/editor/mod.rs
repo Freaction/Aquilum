@@ -1,5 +1,5 @@
 mod caret;
-mod change;
+pub mod change;
 mod document;
 mod embed;
 mod grip;
@@ -9,6 +9,7 @@ mod markdown;
 pub mod resolve;
 mod table;
 mod rename;
+mod sheet;
 pub mod slash;
 mod widget;
 

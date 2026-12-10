@@ -1,6 +1,6 @@
 use super::super::vault::Vault;
-use crate::search::paths::{canonical_path, same_path};
-use std::path::{Component, Path, PathBuf};
+use crate::search::paths::{base_name, canonical_path, roots_ending_with, same_path};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use crate::app_core::Core;
 
@@ -51,15 +51,7 @@ pub fn known_paths(core: &Core) -> Result<Vec<PathBuf>, String> {
 }
 
 pub fn address(known: &[PathBuf], root: &Path) -> String {
-    let parts = root_parts(root);
-    for length in 1..=parts.len() {
-        let tail = &parts[parts.len() - length..];
-        let lowered = tail.iter().map(|part| part.to_lowercase()).collect::<Vec<_>>();
-        if known.iter().filter(|other| ends_with(other, &lowered)).count() == 1 {
-            return tail.join("/");
-        }
-    }
-    root.to_string_lossy().into_owned()
+    base_name(known, root).unwrap_or_else(|| root.to_string_lossy().into_owned())
 }
 
 pub fn wait_until(timeout: Duration, ready: impl Fn() -> bool) -> bool {
@@ -76,17 +68,7 @@ pub fn wait_until(timeout: Duration, ready: impl Fn() -> bool) -> bool {
 }
 
 fn workspace_by_tail(known: &[PathBuf], input: &str) -> Result<PathBuf, String> {
-    let wanted = input
-        .split(['/', '\\'])
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .map(str::to_lowercase)
-        .collect::<Vec<_>>();
-    let matching = known
-        .iter()
-        .filter(|root| ends_with(root, &wanted))
-        .collect::<Vec<_>>();
-    match matching.as_slice() {
+    match roots_ending_with(known, input).as_slice() {
         [root] => Ok((*root).clone()),
         [] => Err(unknown_workspace(input)),
         many => Err(format!(
@@ -97,25 +79,6 @@ fn workspace_by_tail(known: &[PathBuf], input: &str) -> Result<PathBuf, String> 
                 .join(", ")
         )),
     }
-}
-
-fn ends_with(root: &Path, wanted: &[String]) -> bool {
-    let parts = root_parts(root);
-    !wanted.is_empty()
-        && parts.len() >= wanted.len()
-        && parts[parts.len() - wanted.len()..]
-            .iter()
-            .zip(wanted)
-            .all(|(part, wanted)| part.to_lowercase() == *wanted)
-}
-
-fn root_parts(root: &Path) -> Vec<String> {
-    root.components()
-        .filter_map(|component| match component {
-            Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
-            _ => None,
-        })
-        .collect()
 }
 
 fn unknown_workspace(input: &str) -> String {

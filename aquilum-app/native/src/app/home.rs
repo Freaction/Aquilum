@@ -25,7 +25,7 @@ impl App {
         }
         let core = Arc::clone(&self.workspace.core);
         jobs::deliver("домашняя страница", self.home_tx.clone(), &self.workspace.wake, move || {
-            let result = core.search.resolve_wiki_links(&workspace, &workspace, std::slice::from_ref(&page));
+            let result = core.resolve_wiki_links(&workspace, &workspace, std::slice::from_ref(&page));
             if matches!(result, Err(aquilum_core::search::error::SearchError::Unavailable { .. })) {
                 return None;
             }

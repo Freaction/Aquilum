@@ -22,7 +22,7 @@ impl TextEditor {
             local.y1 += size::SELECTION_HANDLE_SIZE;
         }
         let media = self.allows_media();
-        let inserts = media && !self.table_active();
+        let inserts = media && !self.table_active() && self.relay.is_none();
         let menu = ContextMenu { around: transform.transform_rect_bbox(local), selected: bounds.is_some(), inserts, media };
         self.menu = Menu::Shown(Some(local), menu, None);
         submit(TextAction::Menu(Some(menu)));
@@ -73,13 +73,6 @@ impl TextEditor {
     }
 
     pub(super) fn context_press(&mut self, ctx: &mut EventCtx<'_>, point: Point, reach: f64) {
-        if self.table.as_ref().is_some_and(|s| s.active.is_some()) {
-            self.media.selected = None;
-            ctx.request_focus();
-            self.open_menu(ctx.window_transform(), point, |shown| ctx.submit_action::<TextAction>(shown));
-            self.refresh(ctx);
-            return;
-        }
         if self.table_context(ctx, point) {
             return;
         }
@@ -128,9 +121,6 @@ impl TextEditor {
         if let Some(start) = self.media.selected {
             return self.media_view(start).map(|view| view.frame + self.embed_origin(self.doc.at_offset(start)));
         }
-        if let Some((_, rects)) = self.table_caret() {
-            return rects.into_iter().reduce(|a, b| a.union(b));
-        }
         if let Some(session) = &self.table
             && let Some(cells) = session.range
             && let Some((range, view)) = self.doc.table_at(session.start)
@@ -151,8 +141,8 @@ impl TextEditor {
         }
         if self.table_active() {
             let (session, view) = self.table_parts()?;
-            let text = session.selected(view).or_else(|| session.range_text(view))?;
-            if cut && let Outcome::Write(model) = if session.active.is_some() { session.insert(view, "") } else { session.clear_range(view) } {
+            let text = session.range_text(view)?;
+            if cut && let Outcome::Write(model) = session.clear_range(view) {
                 self.write_table(&model);
             }
             return Some(text);

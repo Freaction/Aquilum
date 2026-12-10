@@ -80,6 +80,11 @@ impl Note {
         self.dirty = compose(&self.dirty, Splice { at: range.start, removed: range.len(), inserted });
     }
 
+    #[cfg(test)]
+    pub fn unsaved_growth(&self) -> isize {
+        self.dirty.iter().map(|region| region.grows()).sum()
+    }
+
     pub fn hash(&self) -> String {
         lock(&self.disk).hash.clone()
     }

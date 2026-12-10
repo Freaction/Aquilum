@@ -52,14 +52,16 @@ fn table_cells_use_editor_markdown() {
     let doc = laid(markdown("| **жирный** | [[Заметка\\|алиас]] |\n| --- | --- |\n| `код` | #тег и [сайт](https://e.com) |"));
     let (_, view) = doc.table_at(0).expect("таблица свёрстана");
     let cell = |r, c| view.cell(r, c).expect("ячейка");
-    let link = &cell(0, 1).decor.links[0];
+    let decor = |r, c| cell(r, c).doc.paragraph(0).decor();
+    let link = &decor(0, 1).links[0];
     assert_eq!((link.target.as_str(), link.wiki, &view.model.value(0, 1)[link.label.clone()]), ("Заметка", true, "алиас"));
-    assert_eq!(cell(1, 0).decor.codes.len(), 1, "код в ячейке не оформлен");
-    assert_eq!(cell(1, 1).decor.tags.len(), 1, "тег в ячейке не оформлен");
-    assert_eq!(cell(1, 1).decor.links[0].target, "https://e.com");
-    let layout = &cell(0, 1).layout;
+    assert_eq!(decor(1, 0).codes.len(), 1, "код в ячейке не оформлен");
+    assert_eq!(decor(1, 1).tags.len(), 1, "тег в ячейке не оформлен");
+    assert_eq!(decor(1, 1).links[0].target, "https://e.com");
+    let layout = cell(0, 1).doc.paragraph(0).layout();
     let b = Cursor::from_byte_index(layout, link.label.start + 2, Affinity::Downstream).geometry(layout, 0.0);
-    assert_eq!(cell(0, 1).decor.link_at(layout, b.x0 + 1.0, (b.y0 + b.y1) / 2.0).map(|l| l.target.as_str()), Some("Заметка"), "щелчок по псевдониму не находит ссылку");
+    let point = masonry::kurbo::Point::new(b.x0 + 1.0, (b.y0 + b.y1) / 2.0) + cell(0, 1).doc.origin(0);
+    assert_eq!(cell(0, 1).doc.link_at(point).map(|l| l.target.as_str()), Some("Заметка"), "щелчок по псевдониму не находит ссылку");
 }
 
 #[test]
@@ -68,14 +70,15 @@ fn clicks_in_a_table_cell_place_caret_word_and_cell() {
     let (_, view) = doc.table_at(0).unwrap();
     let cell = view.cell(0, 0).unwrap();
     let at = |byte: usize| {
-        let b = Cursor::from_byte_index(&cell.layout, byte, Affinity::Downstream).geometry(&cell.layout, 0.0);
-        view.cell_origin(cell, 0.0) + masonry::kurbo::Vec2::new(b.x0 + 2.0, (b.y0 + b.y1) / 2.0)
+        let layout = cell.doc.paragraph(0).layout();
+        let b = Cursor::from_byte_index(layout, byte, Affinity::Downstream).geometry(layout, 0.0);
+        view.cell_origin(cell, 0.0) + cell.doc.origin(0) + masonry::kurbo::Vec2::new(b.x0 + 2.0, (b.y0 + b.y1) / 2.0)
     };
     let word = "слово ".len();
     let mut session = crate::ui::editor::table::Session::new(0);
     for count in 1..=3 {
         let _ = session.press(view, at(word + 2), false, count, crate::ui::keymap::gesture::GRIP);
-        let (anchor, caret) = (session.anchor.min(session.caret), session.anchor.max(session.caret));
+        let (anchor, caret) = session.entry.map(|(a, b)| (a.min(b), a.max(b))).unwrap();
         let expected = match count {
             1 => word + 2..word + 2,
             2 => word..word + "другое".len(),

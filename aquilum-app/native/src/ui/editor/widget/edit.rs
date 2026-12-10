@@ -27,9 +27,15 @@ impl TextEditor {
     }
 
     pub(super) fn remember(&mut self, changes: Vec<Change>, before: (usize, usize), kind: Kind, undoable: bool) {
-        if undoable {
+        if let Some(relay) = &mut self.relay {
+            let from = changes.iter().map(|change| change.at).min().unwrap_or(self.focus);
+            relay.edit = Some(match relay.edit {
+                Some((_, first, at)) => (kind, first, at.min(from)),
+                None => (kind, before, from),
+            });
+        } else if undoable {
             self.history.record(Step { changes, before, after: (self.anchor, self.focus), kind, time: std::time::Instant::now() });
-        } else if !matches!(changes.as_slice(), [change] if self.history.rebase(change, kind)) {
+        } else if !changes.iter().all(|change| self.history.rebase(change, kind)) {
             self.history = Default::default();
         }
     }
@@ -51,21 +57,25 @@ impl TextEditor {
         let removed = self.doc.copy(range.clone());
         self.doc.replace(range.clone(), &inserted);
         let change = Change { at: range.start, removed, inserted };
-        let map = |at: usize| change.map(at);
+        let map = |at: usize| self.doc.floor(change.map(at));
+        let span = |range: &Range<usize>| {
+            let range = change.map_range(range);
+            self.doc.floor(range.start)..self.doc.floor(range.end)
+        };
         for (anchor, focus) in &mut self.extra_cursors {
             (*anchor, *focus) = (map(*anchor), map(*focus));
         }
         if let Some(session) = &mut self.table {
             session.start = map(session.start);
         }
-        if let Some((at, _)) = &mut self.speech_preview {
-            *at = map(*at);
+        if let Some((place, _)) = &mut self.speech_preview {
+            *place = span(place);
         }
         self.embed_scrolls = self.embed_scrolls.drain().map(|(start, x)| (map(start), x)).collect();
-        self.hovered_table = self.hovered_table.map(map);
+        self.table_hover = self.table_hover.map(|(start, hit)| (map(start), hit));
         self.hovered_link = self.hovered_link.map(|(start, hit)| (map(start), hit));
-        self.unit = self.unit.take().map(|(count, range)| (count, map(range.start)..map(range.end)));
-        self.flash = self.flash.take().map(|(range, at)| (map(range.start)..map(range.end), at));
+        self.unit = self.unit.take().map(|(count, range)| (count, span(&range)));
+        self.flash = self.flash.take().map(|(range, at)| (span(&range), at));
         self.media.remap(map);
         change
     }
@@ -114,7 +124,6 @@ impl TextEditor {
     }
 
     pub(super) fn rewind(&mut self, redo: bool) -> bool {
-        self.leave_table();
         let Some(step) = self.history.take(redo) else { return false };
         let edits: Vec<(Range<usize>, String)> = if redo {
             step.changes.into_iter().map(|c| (c.at..c.at + c.removed.len(), c.inserted)).collect()
@@ -127,6 +136,7 @@ impl TextEditor {
         }
         let applied: Vec<Change> = edits.into_iter().map(|(range, text)| self.splice(range, text)).collect();
         self.place(if redo { step.after } else { step.before }, &applied);
+        self.follow_cell();
         true
     }
 }

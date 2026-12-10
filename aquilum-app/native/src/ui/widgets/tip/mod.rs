@@ -30,11 +30,21 @@ pub struct Tip {
     keys: Option<String>,
     axis: Axis,
     state: State,
+    spot: Option<Rect>,
 }
 
 impl Tip {
     pub fn new(label: bool) -> Self {
-        Tip { label, keys: None, axis: Axis::Vertical, state: State::Idle }
+        Tip { label, keys: None, axis: Axis::Vertical, state: State::Idle, spot: None }
+    }
+
+    pub fn aim(&mut self, ctx: &mut EventCtx<'_>, spot: Option<Rect>) {
+        if spot != self.spot {
+            self.spot = spot;
+            self.label = spot.is_some();
+            self.state = State::Idle;
+            ctx.request_anim_frame();
+        }
     }
 
     pub fn keys(&mut self, command: Command) {
@@ -69,6 +79,7 @@ impl Tip {
     }
 
     pub fn anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, text: &str) {
+        self.sync(ctx);
         if let State::Waiting(due) = self.state {
             if Instant::now() < due {
                 crate::ui::timer::wake(ctx.widget_id(), due);
@@ -76,12 +87,12 @@ impl Tip {
             }
             self.state = if ctx.is_hovered() { State::Shown } else { State::Idle };
             if self.state == State::Shown {
-                let trigger = ctx.window_transform().transform_rect_bbox(Rect::from_origin_size(Point::ORIGIN, ctx.border_box().size()));
+                let area = self.spot.unwrap_or_else(|| Rect::from_origin_size(Point::ORIGIN, ctx.border_box().size()));
+                let trigger = ctx.window_transform().transform_rect_bbox(area);
                 let layer = TipLayer::new(text, self.keys.as_deref(), trigger, self.axis);
                 ctx.create_attached_layer(LayerType::Tooltip(text.to_owned()), layer, Point::ORIGIN);
             }
         }
-        self.sync(ctx);
     }
 
     fn sync(&mut self, ctx: &mut UpdateCtx<'_>) {

@@ -144,41 +144,6 @@ fn caret_moves_and_selects_inside_image_source() {
     assert!(selected(&root).contains("a.p"), "мышью не выделяется исходник картинки: {:?}", selected(&root));
 }
 
-fn laid(text: &str, caret: Option<usize>) -> crate::ui::editor::document::Document {
-    use masonry::parley::{FontContext, LayoutContext};
-    let mut doc = crate::ui::editor::document::Document::new(text);
-    doc.set_markdown(Some(crate::ui::editor::markdown::Fonts::new(16.0, true, true)));
-    doc.resolver = Some(Arc::new(FakeMedia));
-    doc.keep = (0.0, 10_000.0);
-    doc.layout(&mut FontContext::default(), &mut LayoutContext::new(), &masonry::core::StyleSet::new(16.0), Some(600.0), None, caret.map(|c| c..c));
-    doc
-}
-
-fn pictures(decor: &crate::ui::editor::markdown::Decor) -> usize {
-    decor.boxes.iter().filter(|b| matches!(b, crate::ui::editor::markdown::Boxed::Image { .. })).count()
-}
-
-fn widths(doc: &crate::ui::editor::document::Document) -> Vec<f32> {
-    use masonry::parley::PositionedLayoutItem;
-    doc.paragraph(0).layout().lines().flat_map(|line| line.items()).filter_map(|item| if let PositionedLayoutItem::InlineBox(b) = item { Some(b.width) } else { None }).collect()
-}
-
-#[test]
-fn an_image_inside_a_line_is_drawn_in_place_of_its_source() {
-    let cases = [("- ![[a.png|120]]", 120.0), ("> текст ![](a.png)", 300.0), ("текст ![|40](a.png) и дальше", 40.0), ("<img src=\"a.png\" width=\"150\" />", 150.0), ("[![ссылка](a.png)](https://example.com)", 300.0), ("1. ![alt](https://example.com/picture)", 300.0)];
-    for (text, width) in cases {
-        let doc = laid(text, None);
-        assert_eq!((pictures(doc.paragraph(0).decor()), widths(&doc)), (1, vec![width]), "{text}");
-        let inside = text.find("png").or_else(|| text.find("picture"));
-        assert_eq!(pictures(laid(text, inside).paragraph(0).decor()), 0, "под кареткой нет исходника: {text}");
-    }
-    let table = laid("| a | b |\n|---|---|\n| ![x](a.png) | t |", None);
-    let cells = table.paragraphs().find_map(|p| p.embed).map(|e| e.view.decors().map(pictures).sum::<usize>());
-    assert_eq!(cells, Some(1), "картинка в ячейке таблицы");
-    assert!(laid("> ![](a.png)", None).paragraph(0).embed.is_some_and(|embed| embed.x > 0.0), "картинка в цитате встаёт правее полосы");
-    assert_eq!(pictures(laid("![[Заметка]] и ![[clip.mp4]]", None).paragraph(0).decor()), 0);
-}
-
 #[test]
 fn a_linked_image_shows_the_picture_and_its_source_only_under_the_caret() {
     let text = "Изображение-ссылка:\n\n[![Миниатюра](https://via.placeholder.com/120x60.png)](https://example.com)\n\nпосле";

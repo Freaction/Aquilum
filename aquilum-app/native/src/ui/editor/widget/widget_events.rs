@@ -19,6 +19,7 @@ impl TextEditor {
     }
 
     pub(super) fn do_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, interval: u64) {
+        self.tip.anim_frame(ctx, &self.tip_text);
         if self.doc.next_frame() {
             ctx.request_compose();
         }
@@ -54,9 +55,16 @@ impl TextEditor {
     }
 
     pub(super) fn do_pointer_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &PointerEvent) {
+        if ctx.target() != ctx.widget_id() && !matches!(event, PointerEvent::Scroll(_)) {
+            return self.cell_pointer(ctx, event);
+        }
         if !self.laid_out() || self.compose.is_some() {
             return;
         }
+        if let PointerEvent::Move(update) = event {
+            self.hover_text(ctx, ctx.local_position(update.current.position));
+        }
+        self.tip.pointer(ctx, event);
         #[cfg(target_os = "linux")]
         if self.paste_primary(ctx, event) {
             return;
@@ -102,7 +110,6 @@ impl TextEditor {
             }
             PointerEvent::Move(PointerUpdate { current, pointer: device, .. }) => {
                 let point = ctx.local_position(current.position);
-                self.hover_text(ctx, point);
                 if self.media_move(ctx, point, pointer::reach(device.pointer_type)) || self.table_move(ctx, point, !current.buttons.is_empty()) || self.bar_drag(ctx, point) {
                     ctx.set_handled();
                     return;
@@ -145,6 +152,9 @@ impl TextEditor {
     }
 
     pub(super) fn do_text_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &TextEvent) {
+        if ctx.target() != ctx.widget_id() {
+            return self.cell_key(ctx, event);
+        }
         self.restart_blink(ctx);
         if self.menu_text(ctx, event) {
             return;
@@ -158,9 +168,7 @@ impl TextEditor {
                     self.keyboard(ctx, key);
                 }
             }
-            TextEvent::Ime(ime) if self.table_ime(ctx, ime) => {}
             TextEvent::Ime(ime) => self.ime(ctx, ime),
-            TextEvent::ClipboardPaste(text) if self.table_text(ctx, text) => {}
             TextEvent::ClipboardPaste(text) => {
                 let text = aquilum_core::files::document::normalize_line_endings(text.clone());
                 let separated = paste::separate_pasted_frontmatter(&text);

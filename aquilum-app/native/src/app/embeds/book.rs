@@ -21,7 +21,7 @@ pub(super) fn drain(inner: &Inner) {
         };
         let targets: Vec<String> = batch.iter().map(|(target, _)| target.clone()).collect();
         let (workspace, document) = (inner.workspace(), inner.source());
-        let found = inner.core.search.resolve_wiki_links(&workspace, &document, &targets);
+        let found = inner.core.resolve_wiki_links(&workspace, &document, &targets);
         let waiting = matches!(found, Err(SearchError::Unavailable { .. }));
         let mut paths: Vec<Option<PathBuf>> = found.map(|r| r.paths.into_iter().map(|p| p.map(PathBuf::from)).collect()).unwrap_or_default();
         paths.resize(targets.len(), None);

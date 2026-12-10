@@ -1,9 +1,21 @@
 use std::path::{Path, PathBuf};
 
+use aquilum_core::Core;
+use aquilum_core::bases::Elsewhere;
 use aquilum_core::search::paths::strip_markdown_extension;
 use aquilum_core::search::wiki::target::split;
 
 use crate::file_ops::sanitize_file_name;
+use crate::i18n::t_with;
+
+pub fn base_warning(core: &Core, target: &str) -> Option<String> {
+    let (key, name) = match core.elsewhere(target)? {
+        Elsewhere::Base(..) => return None,
+        Elsewhere::Twins(name) => ("workspaces.linkTwins", name),
+        Elsewhere::Unknown(name) => ("workspaces.linkUnknown", name),
+    };
+    Some(t_with(key, &[("name", name)]))
+}
 
 pub fn linked_file_path(workspace: &Path, target: &str) -> Option<PathBuf> {
     let note = split(target).note.replace('\\', "/");

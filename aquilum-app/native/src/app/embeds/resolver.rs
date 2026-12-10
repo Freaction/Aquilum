@@ -1,11 +1,10 @@
-use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::sync::atomic::Ordering;
 
 use super::{Embeds, Entry, MEDIA, QUERIES, book, claim, dataview, links, media, refresh_after};
-use crate::ui::editor::resolve::{Book, Fetch, Grid, Media, Request, Resolver};
+use crate::ui::editor::resolve::{Book, Fetch, Grid, Media, Request, Resolver, Unresolved};
 use crate::video::Memory;
 
 const SUGGESTIONS: usize = 12;
@@ -62,10 +61,7 @@ impl Resolver for Embeds {
         let (text, key) = (query.to_owned(), query.to_lowercase());
         self.0.suggestions.entries.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| *k == key);
         let (fetched, _) = self.fetch(&QUERIES, |i| &i.suggestions, &key, move |inner| {
-            match inner.core.search.suggest_notes(&inner.workspace(), &text, SUGGESTIONS) {
-                Ok(notes) => Fetch::Ready(notes.into_iter().map(|n| n.title).collect()),
-                Err(_) => Fetch::Ready(Vec::new()),
-            }
+            Fetch::Ready(inner.core.suggest_notes(&inner.workspace(), &text, SUGGESTIONS).unwrap_or_default())
         });
         match fetched {
             Fetch::Ready(titles) => Some(titles),
@@ -73,7 +69,7 @@ impl Resolver for Embeds {
         }
     }
 
-    fn unresolved(&self) -> (Arc<HashSet<String>>, u64) {
+    fn unresolved(&self) -> (Arc<Unresolved>, u64) {
         self.0.links.lock().unwrap_or_else(|e| e.into_inner()).unresolved()
     }
 

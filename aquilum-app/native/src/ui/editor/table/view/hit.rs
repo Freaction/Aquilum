@@ -1,6 +1,7 @@
-use masonry::kurbo::Point;
+use masonry::kurbo::{Axis, Point};
 
 use super::{ADD, GAP, Hit, Line, PAD_Y, TOP, TableView};
+use crate::ui::scroll::bar::Scrollbar;
 
 impl TableView {
     pub fn hit(&self, p: Point, scroll_x: f64, grip: f64) -> Hit {
@@ -8,7 +9,8 @@ impl TableView {
         let tx = self.table_x(scroll_x);
         let table_bottom = TOP + self.ys[n];
         if self.bar_track().is_some_and(|t| t.contains(p)) {
-            return Hit::Bar;
+            let thumb = self.bar_span(scroll_x).is_some_and(|span| Scrollbar::new(Axis::Horizontal).over(p, &span));
+            return if thumb { Hit::Thumb } else { Hit::Bar };
         }
         if p.y < PAD_Y - grip || p.y > table_bottom + ADD + grip {
             return Hit::Outside;

@@ -164,8 +164,8 @@ impl<W: Widget> Widget for ScrollArea<W> {
         if over_bar { Some(WidgetRef::new(self as &dyn Widget, ctx)) } else { find_widget_under_pointer(self, ctx, pos) }
     }
 
-    fn get_cursor(&self, _ctx: &QueryCtx<'_>, _pos: Point) -> CursorIcon {
-        self.bar.cursor()
+    fn get_cursor(&self, ctx: &QueryCtx<'_>, pos: Point) -> CursorIcon {
+        if self.overflow { self.bar.cursor(ctx.to_local(pos), &self.span()) } else { CursorIcon::Default }
     }
 
     fn accessibility_role(&self) -> Role {

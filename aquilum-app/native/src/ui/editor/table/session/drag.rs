@@ -1,7 +1,6 @@
 use masonry::kurbo::Point;
 
 use super::{Drag, Outcome, Session};
-use crate::ui::editor::caret;
 use crate::ui::editor::table::model::{MIN_COL, MIN_ROW, Range2, Table};
 use crate::ui::editor::table::view::{Hit, Line, TableView};
 use crate::ui::keymap::gesture::DRAG_SLOP;
@@ -23,21 +22,15 @@ impl Session {
         match self.drag {
             Drag::Cells { from, at, moved } => {
                 let far = moved || (p - at).hypot() >= DRAG_SLOP;
-                if let Hit::Cell(r, c, local) = view.hit(p, self.scroll_x, grip) {
-                    if far && (r, c) != from {
+                match view.hit(p, self.scroll_x, grip) {
+                    Hit::Cell(r, c, _) if far && (r, c) != from => {
                         self.drag = Drag::Cells { from, at, moved: true };
                         self.range_anchor = Some(from);
                         self.select(view, Range2::span(from, (r, c)));
-                        return (Outcome::Repaint, Line::None);
+                        (Outcome::Repaint, Line::None)
                     }
-                    if self.active == Some((r, c))
-                        && let Some(cell) = view.cell(r, c)
-                    {
-                        self.caret = caret::hit(&cell.layout, view.model.value(r, c), local).0;
-                        return (Outcome::Repaint, Line::None);
-                    }
+                    _ => (Outcome::None, Line::None),
                 }
-                (Outcome::None, Line::None)
             }
             Drag::Strip { rows, block, at, moved, .. } => {
                 let far = moved || (p - at).hypot() >= DRAG_SLOP;
@@ -75,17 +68,7 @@ impl Session {
                 }
                 (Outcome::Repaint, Line::None)
             }
-            Drag::None => {
-                let hit = view.hit(p, self.scroll_x, grip);
-                let hover = Some(hit);
-                let line = view.border_line(hit, self.scroll_x);
-                let thumb = view.bar_span(self.scroll_x).is_some_and(|span| self.bar.hover(Some(p), &span));
-                if hover != self.hover || thumb {
-                    self.hover = hover;
-                    return (Outcome::Repaint, line);
-                }
-                (Outcome::None, line)
-            }
+            Drag::None => (Outcome::None, Line::None),
         }
     }
 

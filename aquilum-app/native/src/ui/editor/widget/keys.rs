@@ -36,7 +36,7 @@ impl TextEditor {
                     edited = clip == Command::Cut;
                 }
             }
-            (Some(Command::Undo | Command::Redo), _) => edited = self.rewind(command == Some(Command::Redo)),
+            (Some(Command::Undo | Command::Redo), _) if self.relay.is_none() => edited = self.rewind(command == Some(Command::Redo)),
             (Some(Command::SelectAll), _) => self.select_all(),
             (Some(Command::Bold | Command::Italic | Command::Strike | Command::Code), _) if rich => {
                 let mark = match command {
@@ -47,7 +47,7 @@ impl TextEditor {
                 };
                 edited = self.toggle_mark(mark);
             }
-            (Some(Command::Indent | Command::Outdent), _) if rich => edited = self.indent(command == Some(Command::Indent)),
+            (Some(Command::Indent | Command::Outdent), _) if rich && self.indents() => edited = self.indent(command == Some(Command::Indent)),
             (Some(Command::PageUp | Command::PageDown), _) if !self.single_line => {
                 ctx.submit_action::<TextAction>(TextAction::Page { down: command == Some(Command::PageDown), extend });
                 ctx.set_handled();

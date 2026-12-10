@@ -60,11 +60,12 @@ impl App {
     pub(in crate::app) fn open_commands(&mut self, root: &mut RenderRoot, editor: WidgetId, caret: Rect, slash: usize) {
         let Some(widget) = root.get_widget(editor).and_then(|w| w.downcast::<TextEditor>()).filter(|w| w.inner().slash_waits(slash)) else { return };
         let transform = widget.ctx().window_transform();
-        let labels: Vec<String> = slash::ALL.iter().map(slash::Slash::name).collect();
+        let offered: Vec<usize> = (0..slash::ALL.len()).filter(|&index| widget.inner().offers(&slash::ALL[index])).collect();
+        let labels: Vec<String> = offered.iter().map(|&index| slash::ALL[index].name()).collect();
         let entries: Vec<Entry<'_>> = labels.iter().map(|label| Entry { label, icon: None, disabled: false, divided: false }).collect();
         let menu = Menu::searchable(&t("editor.commands"), &entries, &t("editor.findCommand"));
         let field = menu.widget.search_field();
-        let commands = (0..labels.len()).map(|index| MenuCommand::Slash { editor, slash, index }).collect();
+        let commands = offered.into_iter().map(|index| MenuCommand::Slash { editor, slash, index }).collect();
         self.show_menu(root, menu, transform.transform_rect_bbox(caret), |layer| Popup::Menu { layer, commands });
         root.focus_on(field);
     }

@@ -18,6 +18,7 @@ pub struct WorkerHandle {
 enum WorkerMessage {
     Paths(Vec<PathBuf>),
     Rescan,
+    Barrier(mpsc::SyncSender<()>),
 }
 
 struct WorkerContext {
@@ -74,6 +75,11 @@ impl WorkerHandle {
         let _ = self.sender.send(WorkerMessage::Rescan);
     }
 
+    pub fn barrier(&self) -> Option<mpsc::Receiver<()>> {
+        let (passed, barrier) = mpsc::sync_channel(1);
+        self.sender.send(WorkerMessage::Barrier(passed)).ok().map(|()| barrier)
+    }
+
 }
 
 impl Drop for WorkerHandle {
@@ -99,8 +105,13 @@ fn run(
     let stopped = || context.cancelled.load(Ordering::Relaxed);
     let mut message = WorkerMessage::Rescan;
     loop {
-        let (paths, rescan) = collect_batch(message, &receiver);
-        let outcome = if rescan { synchronizer.full_scan(&context.cancelled).map(|()| true) } else { synchronizer.apply_paths(paths) };
+        let (paths, rescan, barriers) = collect_batch(message, &receiver);
+        let outcome = match (rescan, paths.is_empty()) {
+            (true, _) => synchronizer.full_scan(&context.cancelled).map(|()| true),
+            (false, true) => Ok(false),
+            (false, false) => synchronizer.apply_paths(paths),
+        };
+        drop(barriers);
         let retry = match outcome {
             Ok(changed) => {
                 if changed && !stopped() {
@@ -132,15 +143,16 @@ fn notify_index(context: &WorkerContext) {
 fn collect_batch(
     first: WorkerMessage,
     receiver: &mpsc::Receiver<WorkerMessage>,
-) -> (HashSet<PathBuf>, bool) {
-    let (mut paths, mut rescan) = (HashSet::new(), false);
+) -> (HashSet<PathBuf>, bool, Vec<mpsc::SyncSender<()>>) {
+    let (mut paths, mut rescan, mut barriers) = (HashSet::new(), false, Vec::new());
     for message in std::iter::once(first).chain(receiver.try_iter()) {
         match message {
             WorkerMessage::Paths(next) => paths.extend(next),
             WorkerMessage::Rescan => rescan = true,
+            WorkerMessage::Barrier(passed) => barriers.push(passed),
         }
     }
-    (paths, rescan)
+    (paths, rescan, barriers)
 }
 
 fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
@@ -173,5 +185,28 @@ mod tests {
         drop(worker);
 
         assert!(started.elapsed() < Duration::from_millis(100), "остановка ждала {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_barrier_passes_after_the_paths_queued_before_it_and_at_once_when_idle() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = crate::search::paths::canonical_path(directory.path()).join("vault");
+        std::fs::create_dir_all(&root).unwrap();
+        let index = Arc::new(SearchIndex::open(&directory.path().join("index")).unwrap());
+        let (scanned, done) = mpsc::channel();
+        let notifier: IndexNotifier = Arc::new(move |_| {
+            let _ = scanned.send(());
+        });
+        let worker = WorkerHandle::spawn(root.clone(), Arc::clone(&index), directory.path().join("documents.sqlite3"), Arc::new(IndexProgress::new(0, 1)), notifier).unwrap();
+        done.recv_timeout(Duration::from_secs(20)).expect("первый проход завершился");
+
+        let passed = || worker.barrier().unwrap().recv_timeout(Duration::from_secs(5));
+        assert_eq!(passed(), Err(mpsc::RecvTimeoutError::Disconnected), "барьер простаивающего индекса не прошёл");
+        assert!(done.try_recv().is_err(), "пустой барьер запустил проход по индексу");
+
+        std::fs::write(root.join("Заметка.md"), "текст").unwrap();
+        worker.queue_paths(vec![root.join("Заметка.md")]);
+        assert_eq!(passed(), Err(mpsc::RecvTimeoutError::Disconnected));
+        assert!(done.try_recv().is_ok(), "барьер прошёл раньше, чем заметка попала в индекс");
     }
 }

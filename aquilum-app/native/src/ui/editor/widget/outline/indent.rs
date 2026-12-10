@@ -9,6 +9,10 @@ fn outdent_width(line: &str) -> usize {
 }
 
 impl TextEditor {
+    pub(in super::super) fn indents(&self) -> bool {
+        self.relay.is_none() || matches!(self.doc.paragraph(self.doc.at_offset(self.selection().start)).block, Block::Item(_))
+    }
+
     pub(in super::super) fn indent(&mut self, more: bool) -> bool {
         let range = self.selection();
         let last = if range.end > range.start && self.doc.byte(range.end - 1) == b'\n' { range.end - 1 } else { range.end };

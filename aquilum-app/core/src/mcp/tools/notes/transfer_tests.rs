@@ -64,14 +64,61 @@ fn move_notes(vaults: &Vaults, notes: &[&str]) -> Result<Value, String> {
     call(&vaults.core, "move_note", &arguments)
 }
 
+fn rename(vaults: &Vaults, note: &str, title: &str) -> Value {
+    call(&vaults.core, "rename_note", &json!({ "workspace": vaults.from.to_string_lossy(), "note": note, "title": title })).unwrap()
+}
+
 #[test]
-fn a_batch_moves_its_own_files_copies_shared_ones_and_reports_only_outside_links() {
+fn each_rename_finds_the_links_the_rename_just_before_it_moved() {
     let vaults = vaults();
+    let (mut retro, mut call_note) = ("Ретро".to_owned(), "Созвон".to_owned());
+    for round in 1..=5 {
+        rename(&vaults, &retro, &format!("Ретро {round}"));
+        retro = format!("Ретро {round}");
+        let renamed = rename(&vaults, &call_note, &format!("Созвон {round}"));
+        call_note = format!("Созвон {round}");
+
+        assert_eq!(renamed["updatedLinks"], 2, "круг {round}: {renamed}");
+        assert_eq!(fs::read_to_string(vaults.from.join(format!("{retro}.md"))).unwrap(), format!("[[{call_note}]]\n"));
+        assert!(fs::read_to_string(vaults.from.join(format!("{call_note}.md"))).unwrap().contains(&format!("[[{retro}]]")), "круг {round}");
+    }
+}
+
+#[test]
+fn a_move_right_after_a_rename_names_the_notes_by_their_new_paths() {
+    let vaults = vaults();
+    rename(&vaults, "Ретро", "Ретро 2");
+
+    let moved = move_notes(&vaults, &["Созвон"]).unwrap();
+
+    assert_eq!(moved["updatedLinks"], json!(["Общая.md", "Ретро 2.md", "Работа:Созвон.md"]));
+    assert_eq!(fs::read_to_string(vaults.from.join("Ретро 2.md")).unwrap(), "[[Работа:Созвон]]
+");
+    assert!(fs::read_to_string(vaults.to.join("Созвон.md")).unwrap().ends_with("[[Личная:Ретро 2]] и [[Личная:Общая]]
+"));
+}
+
+#[test]
+fn a_batch_moves_its_own_files_copies_shared_ones_and_rewrites_links_across_the_border() {
+    let vaults = vaults();
+    write(&vaults.to, "План.md", "[[Личная:Созвон#Итоги|созвон]] и [[Личная:Общая]]
+");
 
     let moved = move_notes(&vaults, &["Созвон", "Ретро"]).unwrap();
 
     assert_eq!(moved["moved"], json!(["Созвон.md", "Ретро.md"]));
-    assert_eq!(moved["brokenLinks"], json!(["Общая.md"]));
+    assert_eq!(moved["updatedLinks"], json!(["Общая.md", "Работа:Созвон.md", "Работа:План.md"]));
+    let read = |path: &Path| fs::read_to_string(path).unwrap();
+    assert_eq!(read(&vaults.from.join("Общая.md")), "[[Работа:Созвон]]
+
+![[схема.png]]
+");
+    assert!(read(&vaults.to.join("Созвон.md")).ends_with("[[Ретро]] и [[Личная:Общая]]
+"), "ссылка внутри пачки осталась простой");
+    assert_eq!(read(&vaults.to.join("Ретро.md")), "[[Созвон]]
+");
+    assert_eq!(read(&vaults.to.join("План.md")), "[[Созвон#Итоги|созвон]] и [[Личная:Общая]]
+", "в своей базе имя базы не нужно");
     assert_eq!(moved["files"], json!({ "moved": ["Files/кадр.png"], "copied": ["Files/схема.png"] }));
     for path in ["Созвон.md", "Ретро.md", "Files/кадр.png", "Files/схема.png"] {
         assert!(vaults.to.join(path).is_file(), "{path} не в новой базе");
@@ -126,4 +173,16 @@ fn a_name_taken_in_the_target_stops_the_whole_batch_before_anything_moves() {
 
     assert!(error.contains("Ретро.md"), "{error}");
     assert!(vaults.from.join("Созвон.md").is_file() && !vaults.to.join("Созвон.md").exists());
+}
+
+#[test]
+fn backlinks_name_a_note_of_the_other_base_by_that_base() {
+    let vaults = vaults();
+    write(&vaults.to, "Папка/План.md", "[[Личная:Созвон]]");
+
+    let found = call(&vaults.core, "backlinks", &json!({ "workspace": vaults.from.to_string_lossy(), "note": "Созвон" })).unwrap();
+
+    let mut paths = found["backlinks"].as_array().unwrap().iter().map(|link| link["path"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    paths.sort();
+    assert_eq!(paths, ["Общая.md", "Работа:Папка/План.md", "Ретро.md"]);
 }

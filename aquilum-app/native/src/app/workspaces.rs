@@ -56,7 +56,8 @@ impl App {
         self.show_workspaces(root, None);
     }
 
-    fn show_workspaces(&mut self, root: &mut RenderRoot, mut error: Option<String>) {
+    pub(in crate::app) fn show_workspaces(&mut self, root: &mut RenderRoot, mut error: Option<String>) {
+        self.close_workspaces(root);
         let (vaults, rows, list) = self.vault_rows(None, &mut error);
         let (layer, dialog) = workspaces::dialog(list, self.signed_in());
         let cloud = dialog.cloud.map(|slot| self.list_cloud(slot));
@@ -100,6 +101,9 @@ impl App {
                 Open::List | Open::Rename(_) => {}
             }
             crate::ui::dialog::close(root, state.dialog.layer);
+            if let Some(embeds) = &self.embeds {
+                embeds.forget_queries();
+            }
         }
     }
 

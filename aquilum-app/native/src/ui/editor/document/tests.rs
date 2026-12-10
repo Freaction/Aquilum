@@ -1,9 +1,8 @@
-use std::collections::HashSet;
-
 use masonry::core::StyleSet;
-use masonry::parley::{Alignment, FontContext, LayoutContext};
+use masonry::parley::{FontContext, LayoutContext};
 
 use super::super::markdown::{self, Block, Fonts, Frame};
+use super::super::resolve::Unresolved;
 use super::{Document, text};
 
 pub(super) fn markdown(text: &str) -> Document {
@@ -39,14 +38,14 @@ fn typing_markdown_never_breaks_layout() {
     let mut lcx = LayoutContext::new();
     let styles = StyleSet::new(16.0);
     let fonts = Fonts { ch: 8.0, ..Fonts::new(16.0, true, true) };
-    let unresolved = HashSet::new();
+    let unresolved = Unresolved::new();
     let context = markdown::Context { fonts: &fonts, unresolved: &unresolved, resolver: None, inside: false, gutter: 0, print: false };
     for line in TYPED.lines() {
         for end in line.char_indices().map(|(i, _)| i).chain([line.len()]) {
             let text = &line[..end];
             let (frame, block) = markdown::classify(std::iter::once(text)).remove(0);
             for caret in [None, Some(end..end)] {
-                let _ = text::build(&mut fcx, &mut lcx, &styles, text, Some(end..end), Some(400.0), Alignment::Start, Some((&context, &frame, &block, caret)));
+                let _ = text::build(&mut fcx, &mut lcx, &styles, text, Some(end..end), Some(400.0), Some((&context, &frame, &block, caret)));
             }
         }
     }

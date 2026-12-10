@@ -44,6 +44,10 @@ impl Slash {
         t(&format!("slash.{}", self.id))
     }
 
+    pub fn fits_cell(&self) -> bool {
+        matches!(self.body, Body::Text(before, after) if !before.contains('\n') && after.is_empty())
+    }
+
     pub fn text(&self) -> (String, usize) {
         let (before, after) = match self.body {
             Body::Text(before, after) => (apply_placeholders(before), apply_placeholders(after)),

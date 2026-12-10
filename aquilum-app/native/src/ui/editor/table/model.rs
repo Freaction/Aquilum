@@ -105,7 +105,7 @@ impl Table {
 
     pub fn set(&mut self, r: usize, c: usize, value: &str) {
         let region = self.region(r, c);
-        let value = value.replace(['\n', '\r'], " ");
+        let value = value.replace("\r\n", "\n").replace('\r', "\n");
         for rr in region.top..=region.bottom {
             for cc in region.left..=region.right {
                 self.cells[rr][cc] = value.clone();

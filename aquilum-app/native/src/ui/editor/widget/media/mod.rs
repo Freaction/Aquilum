@@ -179,20 +179,4 @@ impl TextEditor {
         }
         left
     }
-
-    pub(super) fn media_cursor(&self) -> Option<CursorIcon> {
-        if let Some((_, Drag::Resize { .. })) = self.media.drag {
-            return Some(CursorIcon::NwseResize);
-        }
-        Some(match self.media.hover?.1 {
-            MediaHit::Grip | MediaHit::Handle(0 | 4) => CursorIcon::NwseResize,
-            MediaHit::Handle(2 | 6) => CursorIcon::NeswResize,
-            MediaHit::Handle(1 | 5) => CursorIcon::NsResize,
-            MediaHit::Handle(_) => CursorIcon::EwResize,
-            MediaHit::Bar => CursorIcon::Grab,
-            MediaHit::Zoom | MediaHit::Align | MediaHit::Crop | MediaHit::Source | MediaHit::Play | MediaHit::Toggle | MediaHit::Mute | MediaHit::Full => CursorIcon::Pointer,
-            MediaHit::CropBox => CursorIcon::Move,
-            MediaHit::Image | MediaHit::Outside => CursorIcon::Default,
-        })
-    }
 }

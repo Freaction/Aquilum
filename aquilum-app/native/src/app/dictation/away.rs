@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -6,13 +7,14 @@ use aquilum_core::speech::Update;
 use aquilum_core::search::paths::same_path;
 use masonry::app::RenderRoot;
 
-use super::{App, Phase, Source, text};
+use super::{App, Source, text};
 use crate::note::Note;
 
-/// Заметка с диктовкой, пока на экране другая: остаётся открытой в фоне, фразы дописываются в конец.
+/// Заметка с диктовкой, пока на экране другая: остаётся открытой в фоне, фразы встают на место диктовки `place`.
 pub(in crate::app) struct Away {
     note: Note,
     text: crop::Rope,
+    place: Range<usize>,
 }
 
 impl Away {
@@ -22,12 +24,19 @@ impl Away {
             if phrase.is_empty() {
                 continue;
             }
-            let end = self.text.byte_len();
-            let piece = text::joined(&text::context(&self.text, end), source, &phrase);
-            self.text.insert(end, &piece);
-            self.note.touch(end..end, piece.len());
+            let piece = text::joined(&text::context(&self.text, self.place.start), source, &phrase);
+            self.text.replace(self.place.clone(), &piece);
+            self.note.touch(self.place.clone(), piece.len());
             self.note.edit();
+            let end = self.place.start + piece.len();
+            self.place = end..end;
         }
+    }
+
+    fn replace(&mut self, text: crop::Rope) {
+        let place = crate::ui::editor::change::map_range(self.place.clone(), &crate::ui::editor::change::between(&self.text, &text));
+        self.place = crate::rope::floor(&text, place.start)..crate::rope::floor(&text, place.end);
+        self.text = text;
     }
 
     pub(super) fn name(&self) -> String {
@@ -41,15 +50,14 @@ impl Away {
 
 impl App {
     /// Уходим с заметки: она сохраняется, а если в неё идёт диктовка — не закрывается, а уходит в фон.
-    pub(in crate::app) fn keep_dictating(&mut self, note: Option<Note>) {
+    pub(in crate::app) fn keep_dictating(&mut self, root: &RenderRoot, note: Option<Note>) {
         let Some(mut note) = note else { return };
-        let shown = self.note_ids.as_ref().is_some_and(|ids| Some(ids.body.id()) == self.spoken.attached);
-        let dictated = self.spoken.phase != Phase::Off && (shown || self.spoken.target.as_deref().is_some_and(|target| note.is(target)));
-        note.keep_file(dictated);
+        let place = self.dictation_spot(root);
+        note.keep_file(place.is_some());
         note.commit(&self.workspace.core, &self.text);
-        if dictated {
-            self.spoken.target = Some(note.path.clone());
-            self.spoken.away = Some(Away { note, text: self.text.clone() });
+        if let Some(place) = place {
+            (self.spoken.attached, self.spoken.drafts) = (None, Default::default());
+            self.spoken.away = Some(Away { note, text: self.text.clone(), place });
         }
     }
 
@@ -75,7 +83,8 @@ impl App {
         match Note::open(target.clone()) {
             Ok((mut note, text)) => {
                 note.keep_file(true);
-                self.spoken.away = Some(Away { note, text });
+                let end = text.byte_len();
+                self.spoken.away = Some(Away { note, place: end..end, text });
             }
             Err(error) => report!("диктовка: заметка {} не открылась: {error}", target.display()),
         }
@@ -92,7 +101,7 @@ impl App {
         if let Some(away) = self.spoken.away.as_mut().filter(|away| rescan || touched.iter().any(|path| away.note.is(path)))
             && let Some(text) = away.note.reload()
         {
-            away.text = text;
+            away.replace(text);
         }
     }
 
@@ -100,6 +109,7 @@ impl App {
     pub(in crate::app) fn come_back(&mut self, path: &Path) -> Option<(Note, crop::Rope)> {
         let mut away = self.spoken.away.take_if(|away| away.note.is(path))?;
         away.note.keep_file(false);
+        self.spoken.returning = Some(away.place);
         Some((away.note, away.text))
     }
 
@@ -115,7 +125,7 @@ impl App {
             report!("диктовка: заметка {} не сохранена: {error}", away.note.path.display());
         }
         if let Some(text) = away.note.take_replaced() {
-            away.text = text;
+            away.replace(text);
         }
     }
 
@@ -131,13 +141,13 @@ impl App {
         if let Some(editor) = self.note_ids.as_ref().map(|ids| ids.body) {
             self.attach_dictation(root, editor);
         }
-        self.dictation.hear(Phase::Listening, Vec::new());
+        self.dictation.hear(super::Phase::Listening, Vec::new());
         self.on_dictation(root);
     }
 
     pub(super) fn release_dictation(&mut self) {
         self.flush_away();
-        self.spoken.away = None;
+        (self.spoken.away, self.spoken.returning) = (None, None);
         (self.spoken.target, self.spoken.attached) = (None, None);
     }
 }

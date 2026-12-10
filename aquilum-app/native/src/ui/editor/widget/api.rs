@@ -10,6 +10,10 @@ impl TextEditor {
         self.doc.len()
     }
 
+    pub fn offers(&self, command: &crate::ui::editor::slash::Slash) -> bool {
+        self.relay.is_none() || command.fits_cell()
+    }
+
     pub fn slash_waits(&self, slash: usize) -> bool {
         self.slash_typed() == Some(slash)
     }
@@ -88,20 +92,8 @@ impl TextEditor {
     }
 
     pub fn reset_rope(this: &mut WidgetMut<'_, Self>, text: crop::Rope) {
-        let widget = &mut *this.widget;
-        widget.videos.stop();
-        widget.doc.set_rope(text);
-        widget.history = Default::default();
-        widget.refind(&[]);
-        widget.embed_scrolls.clear();
-        widget.compose = None;
-        widget.speech_preview = None;
-        widget.extra_cursors.clear();
-        widget.media = Default::default();
-        (widget.table, widget.hovered_table, widget.hovered_link, widget.unit) = (None, None, None, None);
-        widget.anchor = widget.doc.floor(widget.anchor);
-        widget.focus = widget.doc.floor(widget.focus);
-        Self::repaint(this);
+        let changes = crate::ui::editor::change::between(&this.widget.doc.rope(), &text);
+        Self::apply_outside(this, changes.into_iter().map(|change| (change.at..change.at + change.removed.len(), change.inserted)).collect(), false);
     }
 
     pub fn margin(this: &mut WidgetMut<'_, Self>, window: Point, left: bool) {
@@ -129,17 +121,11 @@ impl TextEditor {
             return false;
         }
         let text = lines.join("\n");
-        if this.widget.table.as_ref().is_some_and(|s| s.active.is_some()) {
-            let Some((session, view)) = this.widget.table_parts() else { return false };
-            return match session.insert(view, &text) {
-                crate::ui::editor::table::Outcome::Write(model) => {
-                    this.widget.write_table(&model);
-                    this.widget.sync_editing();
-                    Self::edited(this);
-                    true
-                }
-                _ => false,
-            };
+        if this.widget.table.as_ref().is_some_and(|s| s.active.is_some())
+            && let Some(cell) = &mut this.widget.cell
+        {
+            Self::insert_text(&mut this.ctx.get_mut(cell), &text);
+            return true;
         }
         if this.widget.table_active() {
             return false;
@@ -149,11 +135,21 @@ impl TextEditor {
     }
 
     pub fn apply_external(this: &mut WidgetMut<'_, Self>, range: Range<usize>, insert: &str, undoable: bool) {
+        Self::apply_outside(this, vec![(range, insert.to_owned())], undoable);
+    }
+
+    fn apply_outside(this: &mut WidgetMut<'_, Self>, edits: Vec<(Range<usize>, String)>, undoable: bool) {
+        Self::sync_cell(this);
         let widget = &mut *this.widget;
         let before = (widget.anchor, widget.focus);
-        let change = widget.apply_change(range, insert.to_owned());
-        (widget.anchor, widget.focus) = (change.map(widget.anchor), change.map(widget.focus));
-        widget.remember(vec![change], before, Kind::Other, undoable);
+        let changes: Vec<Change> = edits.into_iter().map(|(range, text)| widget.apply_change(range, text)).collect();
+        let map = |at: usize| widget.doc.floor(crate::ui::editor::change::map(at, &changes));
+        (widget.anchor, widget.focus) = (map(widget.anchor), map(widget.focus));
+        widget.refind(&changes);
+        widget.remember(changes, before, Kind::Other, undoable);
+        if widget.table.as_ref().is_some_and(|s| s.active.is_some()) {
+            widget.follow_cell();
+        }
         Self::repaint(this);
     }
 
@@ -162,36 +158,47 @@ impl TextEditor {
         widget.remember(vec![change], (widget.anchor, widget.focus), Kind::Outside, undoable);
     }
 
-    pub fn dictate_at(this: &mut WidgetMut<'_, Self>, at: usize) {
-        let at = this.widget.doc.floor(at.min(this.widget.doc.len()));
-        this.widget.speech_preview = Some((at, String::new()));
+    pub fn dictate_at(this: &mut WidgetMut<'_, Self>, place: Range<usize>) {
+        let doc = &this.widget.doc;
+        let place = doc.floor(place.start.min(doc.len()))..doc.floor(place.end.min(doc.len()));
+        this.widget.speech_preview = Some((place, String::new()));
     }
 
-    pub fn dictation_point(&self) -> usize {
-        self.speech_preview.as_ref().map_or(self.doc.len(), |(at, _)| *at)
+    pub fn dictation_place(&self) -> Option<Range<usize>> {
+        self.speech_preview.as_ref().map(|(place, _)| place.clone())
     }
 
     pub fn preview_dictation(this: &mut WidgetMut<'_, Self>, text: &str) {
+        if !text.is_empty() {
+            Self::vacate_place(this);
+        }
         let widget = &mut *this.widget;
-        let at = widget.dictation_point();
-        widget.follow_speech |= widget.watching(at);
-        widget.doc.invalidate(widget.doc.floor(at));
-        widget.speech_preview = Some((at, text.to_owned()));
+        let Some(place) = widget.dictation_place() else { return };
+        widget.follow_speech |= widget.watching(place.start);
+        widget.doc.invalidate(widget.doc.floor(place.start));
+        widget.speech_preview = Some((place, text.to_owned()));
         Self::repaint(this);
     }
 
     pub fn dictate(this: &mut WidgetMut<'_, Self>, text: &str) {
+        Self::vacate_place(this);
         let widget = &mut *this.widget;
-        let at = widget.dictation_point();
+        let Some(at) = widget.dictation_place().map(|place| place.start) else { return };
         widget.follow_speech |= widget.watching(at);
-        widget.speech_preview = Some((at, String::new()));
+        widget.speech_preview = Some((at..at, String::new()));
         widget.dispatch(vec![(at..at, text.to_owned())], None, Kind::Other);
         Self::edited(this);
     }
 
+    fn vacate_place(this: &mut WidgetMut<'_, Self>) {
+        let Some(place) = this.widget.dictation_place().filter(|place| !place.is_empty()) else { return };
+        this.widget.dispatch(vec![(place, String::new())], None, Kind::Other);
+        Self::edited(this);
+    }
+
     pub fn end_dictation(this: &mut WidgetMut<'_, Self>) {
-        if let Some((at, _)) = this.widget.speech_preview.take() {
-            this.widget.doc.invalidate(this.widget.doc.floor(at));
+        if let Some((place, _)) = this.widget.speech_preview.take() {
+            this.widget.doc.invalidate(this.widget.doc.floor(place.start));
             Self::repaint(this);
         }
     }

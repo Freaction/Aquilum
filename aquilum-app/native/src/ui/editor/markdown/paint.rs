@@ -1,13 +1,13 @@
 use masonry::core::BrushIndex;
 use masonry::imaging::{PaintSink, Painter};
 use masonry::kurbo::{BezPath, Cap, Circle, Join, Point, Rect, RoundedRect, Stroke, Vec2};
-use masonry::parley::{Affinity, Cursor, Layout, LineMetrics, PositionedLayoutItem, Selection};
+use masonry::parley::{Affinity, Cursor, Layout, LineMetrics, Selection};
 use masonry::peniko::{Brush, Color};
 
 use super::super::embed::media::draw_image;
-use super::metrics::{BULLET, CHECKBOX_RADIUS, INLINE_CODE_PADDING, TAG_PADDING};
+use super::metrics::{BULLET, CHECKBOX_RADIUS, INLINE_CODE_PADDING, TAG_PADDING, WARNING_STROKE};
 use super::{Boxed, Decor};
-use crate::ui::{palette, theme};
+use crate::ui::{icons, palette, theme};
 
 const TAG_PAD_X: f64 = TAG_PADDING as f64;
 const TAG_HEIGHT: f64 = 24.0;
@@ -99,15 +99,12 @@ pub fn paint_boxes(painter: &mut Painter<'_, impl PaintSink + ?Sized>, layout: &
     if decor.boxes.is_empty() {
         return;
     }
-    for item in layout.lines().flat_map(|line| line.items()) {
-        if let PositionedLayoutItem::InlineBox(b) = item
-            && let Some(boxed) = decor.boxes.get(b.id as usize)
-        {
-            let at = origin + Vec2::new(f64::from(b.x), f64::from(b.y));
-            match boxed {
-                Boxed::Formula(formula) => formula.paint(painter, at, palette),
-                Boxed::Image { image, crop } => draw_image(painter, image, Rect::from_origin_size(at.to_point(), (f64::from(b.width), f64::from(b.height))), *crop),
-            }
+    for (rect, boxed) in decor.placed(layout) {
+        let rect = rect + origin;
+        match boxed {
+            Boxed::Formula(formula) => formula.paint(painter, rect.origin().to_vec2(), palette),
+            Boxed::Image { image, crop } => draw_image(painter, image, rect, *crop),
+            Boxed::Warning(_) => icons::TRIANGLE_ALERT.draw(painter, Point::new(rect.x1 - rect.height(), rect.y0), rect.height(), WARNING_STROKE, theme::current().icon_warning),
         }
     }
 }

@@ -1,7 +1,6 @@
 use masonry::kurbo::Point;
 
 use super::{Drag, Outcome, Session};
-use crate::ui::editor::caret;
 use crate::ui::editor::table::model::Range2;
 use crate::ui::editor::table::view::{Hit, TableView};
 
@@ -23,10 +22,10 @@ impl Session {
             Hit::AddCol => {
                 let mut model = view.model.clone();
                 model.add_col();
-                self.enter((0, model.cols() - 1), 0);
+                self.enter((0, model.cols() - 1), (0, 0));
                 Outcome::Write(model)
             }
-            Hit::Bar => {
+            Hit::Bar | Hit::Thumb => {
                 if let Some(next) = view.bar_span(self.scroll_x).and_then(|span| self.bar.press(p, &span)) {
                     self.scroll_x = next;
                     if self.bar.dragging() {
@@ -41,16 +40,17 @@ impl Session {
 
     fn press_cell(&mut self, view: &TableView, p: Point, (r, c): (usize, usize), local: Point, shift: bool, count: u8) -> Outcome {
         if shift {
-            let from = self.range_anchor.or(self.range.map(|g| (g.top, g.left))).unwrap_or((r, c));
+            let from = self.range_anchor.or(self.active).or(self.range.map(|g| (g.top, g.left))).unwrap_or((r, c));
             self.range_anchor = Some(from);
             self.select(view, Range2::span(from, (r, c)));
             return Outcome::Repaint;
         }
-        if self.active != Some((r, c)) {
-            self.activate(view, r, c, Some(local));
-        } else if let Some(cell) = view.cell(r, c) {
-            let unit = caret::unit(&cell.layout, view.model.value(r, c), local, count);
-            (self.anchor, self.caret) = (unit.start, unit.end);
+        match view.cell(r, c).filter(|_| self.active == Some((r, c))) {
+            Some(cell) => {
+                let unit = cell.doc.unit(cell.doc.hit(local).0, local, count);
+                self.entry = Some((unit.start, unit.end));
+            }
+            None => self.activate(view, r, c, Some(local)),
         }
         self.drag = Drag::Cells { from: (r, c), at: p, moved: false };
         Outcome::Repaint

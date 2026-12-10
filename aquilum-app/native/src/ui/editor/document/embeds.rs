@@ -1,17 +1,19 @@
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
+use std::sync::Arc;
 
 use aquilum_core::search::paths::strip_markdown_extension;
 use aquilum_core::search::wiki::target::split;
 use masonry::core::{BrushIndex, StyleSet};
-use masonry::parley::{FontContext, LayoutContext};
+use masonry::parley::{Alignment, FontContext, Layout, LayoutContext};
 
 use super::super::embed::{self, Font, MediaView, Spec, View};
 use super::super::embed::media;
 use super::super::highlight::Lang;
-use super::super::resolve::{Fetch, Grid, Media};
-use super::super::markdown::{self, Block, Callout, Frame};
-use super::super::table::{self, TableView};
+use super::super::resolve::{Fetch, Grid, Media, Resolver};
+use super::super::markdown::{self, Block, Callout, Fonts};
+use super::super::table::{self, TableView, Typeset};
 use super::{Document, Embed, text};
 
 const LABEL_SIZE: u8 = 12;
@@ -24,6 +26,33 @@ enum Fetched {
     Preview(Lang, String),
 }
 
+struct Cells<'a> {
+    fcx: &'a mut FontContext,
+    lcx: &'a mut LayoutContext<BrushIndex>,
+    styles: &'a StyleSet,
+    fonts: &'a Fonts,
+    resolver: Option<Arc<dyn Resolver>>,
+    print: bool,
+    laid: HashMap<String, Vec<table::Laid>>,
+}
+
+impl Typeset for Cells<'_> {
+    fn label(&mut self, text: &str) -> Layout<BrushIndex> {
+        text::spec_layout(self.fcx, self.lcx, self.styles, self.fonts, &Spec::plain(text, Font::Mono(LABEL_SIZE), markdown::SYNTAX))
+    }
+
+    fn cell(&mut self, text: &str, align: Alignment) -> table::Laid {
+        if let Some(laid) = self.laid.get_mut(text).and_then(Vec::pop).filter(|(doc, _)| doc.align == align) {
+            return laid;
+        }
+        (Document::cell(text, self.fonts.clone(), self.resolver.clone(), align, self.print), None)
+    }
+
+    fn fit(&mut self, doc: &mut Document, width: Option<f64>) {
+        doc.layout(self.fcx, self.lcx, self.styles, width.map(|w| w as f32), None, None);
+    }
+}
+
 fn book_header(header: &str) -> (bool, String, String) {
     let header = header.trim();
     let Some(rest) = header.strip_prefix("[[") else {
@@ -34,6 +63,13 @@ fn book_header(header: &str) -> (bool, String, String) {
 }
 
 impl Document {
+    pub fn cell(text: &str, fonts: Fonts, resolver: Option<Arc<dyn Resolver>>, align: Alignment, print: bool) -> Document {
+        let mut doc = Document::new(text);
+        doc.set_markdown(Some(fonts));
+        (doc.resolver, doc.cell, doc.align, doc.print, doc.keep) = (resolver, true, align, print, (f64::NEG_INFINITY, f64::INFINITY));
+        doc
+    }
+
     pub fn table_at(&self, start: usize) -> Option<(Range<usize>, &TableView)> {
         let i = self.at_offset(start);
         let (end, _) = self.run_end(i)?;
@@ -54,10 +90,10 @@ impl Document {
         let available = (f64::from(width?) - x - frame.right()).max(0.0);
         let start = self.start(first);
         let source = &self.text[self.lines.start(first)..self.lines.end(last)];
-        let editing = self.editing.filter(|(at, _)| *at == start).map(|(_, cell)| cell);
+        let editing = self.editing.filter(|(at, ..)| *at == start).map(|(_, cell, height)| (cell, height));
         let lines: Vec<&str> = (first..=last).map(|k| &self.line(k)[self.blocks.get(k).0.lead..]).collect();
         let (fetched, stamp) = match (head, self.resolver.as_ref()) {
-            (Block::Table { .. }, _) => (Fetched::Table, 0),
+            (Block::Table { .. }, _) if !self.cell => (Fetched::Table, 0),
             (Block::Code { lang, .. }, resolver) => {
                 let closed = lines.len() > 1 && matches!(self.blocks.get(last).1, Block::Code { fence: true, .. });
                 let body = lines[1..lines.len() - usize::from(closed)].join("\n");
@@ -106,7 +142,7 @@ impl Document {
         let mut hasher = std::hash::DefaultHasher::new();
         source.hash(&mut hasher);
         available.to_bits().hash(&mut hasher);
-        editing.hash(&mut hasher);
+        editing.map(|(cell, height)| (cell, height.to_bits())).hash(&mut hasher);
         (self.uncropped == Some(start)).hash(&mut hasher);
         self.resized.filter(|(at, _)| *at == start).map(|(_, w)| w.to_bits()).hash(&mut hasher);
         stamp.hash(&mut hasher);
@@ -117,11 +153,15 @@ impl Document {
             return Some(embed.view.height());
         }
         let view = match fetched {
-            Fetched::Table => View::Table(table::parse_with(&lines, editing)?.layout(available, editing, self.print, |text, wrap, align, styled| match wrap {
-                Some(w) if styled => text::build(fcx, lcx, styles, text, None, Some(w as f32), align, Some((&context, &Frame::default(), &Block::Text, None))),
-                Some(w) => (text::spec_layout(fcx, lcx, styles, fonts, &Spec { wrap: Some(w), align, ..Spec::plain(text, Font::Editor, markdown::TEXT) }), markdown::Decor::default()),
-                None => (text::spec_layout(fcx, lcx, styles, fonts, &Spec::plain(text, Font::Mono(LABEL_SIZE), markdown::SYNTAX)), markdown::Decor::default()),
-            })),
+            Fetched::Table => {
+                let model = table::parse_with(&lines, editing.map(|(cell, _)| cell))?;
+                let mut laid = std::mem::take(&mut self.spare);
+                if let Some(Embed { view: View::Table(old), .. }) = self.embeds.remove(first) {
+                    old.into_laid(&mut laid);
+                }
+                let mut cells = Cells { fcx, lcx, styles, fonts, resolver: self.resolver.clone(), print: self.print, laid };
+                View::Table(model.layout(available, editing, self.print, &mut cells))
+            }
             Fetched::Grid(grid) => View::Drawing(embed::dataview(&grid, available, self.print, &mut |spec| text::spec_layout(fcx, lcx, styles, fonts, spec))),
             Fetched::Media(line, fetched) => View::Media(MediaView::new(&fetched, line, available, self.uncropped == Some(start))),
             Fetched::Books(rows) => View::Drawing(embed::books(&rows, available, &mut |spec| text::spec_layout(fcx, lcx, styles, fonts, spec))),

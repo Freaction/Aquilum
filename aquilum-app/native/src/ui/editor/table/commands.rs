@@ -110,7 +110,8 @@ impl Session {
             }
             Command::DeleteTable => return Outcome::Remove,
         };
-        self.enter(model.anchor(resume.0, resume.1), model.value(resume.0, resume.1).len());
+        let end = model.value(resume.0, resume.1).len();
+        self.enter(model.anchor(resume.0, resume.1), (end, end));
         Outcome::Write(model)
     }
 }

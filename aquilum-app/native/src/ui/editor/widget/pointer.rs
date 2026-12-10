@@ -7,7 +7,7 @@ impl TextEditor {
     }
 
     pub(super) fn embed_x(&self, i: usize) -> f64 {
-        self.shift().x + self.doc.paragraph(i).embed.map_or(0.0, |embed| embed.x)
+        self.sheet().embed_x(i)
     }
 
     pub(super) fn embed_origin(&self, i: usize) -> Vec2 {

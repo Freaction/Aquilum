@@ -12,7 +12,7 @@ impl TextEditor {
         match (p.fold, p.embed.map(|embed| &embed.view)) {
             (Fold::Head, Some(View::Drawing(drawing))) => drawing.scrollbar(self.embed_x(i), self.doc.top(i), self.embed_scroll_x(start)),
             (Fold::Head, _) => None,
-            _ if p.block.is_code() => self.code_span(&self.code(i, self.doc.markdown.as_ref()?)),
+            _ if p.block.is_code() => self.code_span(&self.sheet().code(i, self.doc.markdown.as_ref()?)),
             _ => None,
         }
     }
@@ -28,7 +28,7 @@ impl TextEditor {
         if self.doc.paragraph(i).fold == Fold::Head {
             self.embed_scrolls.insert(start, x);
         } else if let Some(fonts) = self.doc.markdown.as_ref() {
-            let code = self.code(i, fonts);
+            let code = self.sheet().code(i, fonts);
             self.scroll_code(&code, x);
         }
     }
@@ -72,6 +72,12 @@ impl TextEditor {
             ctx.request_render();
         }
         self.block_bar = next;
+    }
+
+    pub(super) fn bar_cursor(&self, point: Point) -> Option<CursorIcon> {
+        let held = self.block_bar.filter(|(_, bar)| bar.dragging()).and_then(|(start, _)| Some((start, self.block_span(start)?)));
+        let (start, span) = held.or_else(|| self.block_under(point).filter(|(_, span)| span.track.contains(point)))?;
+        Some(self.bar_of(start).cursor(point, &span))
     }
 
     pub(super) fn bar_drag(&mut self, ctx: &mut EventCtx<'_>, point: Point) -> bool {

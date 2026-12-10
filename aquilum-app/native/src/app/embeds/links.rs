@@ -2,18 +2,21 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, MutexGuard};
 
 use super::Inner;
+use crate::ui::editor::resolve::Unresolved;
+
+type Found = Result<(), Option<String>>;
 
 #[derive(Default)]
 pub(super) struct Links {
-    known: HashMap<String, bool>,
+    known: HashMap<String, Found>,
     pending: HashSet<String>,
-    unresolved: Arc<HashSet<String>>,
+    unresolved: Arc<Unresolved>,
     stamp: u64,
     epoch: u64,
 }
 
 impl Links {
-    pub(super) fn unresolved(&self) -> (Arc<HashSet<String>>, u64) {
+    pub(super) fn unresolved(&self) -> (Arc<Unresolved>, u64) {
         (Arc::clone(&self.unresolved), self.stamp)
     }
 
@@ -33,15 +36,15 @@ impl Links {
         self.epoch
     }
 
-    fn answer(&mut self, epoch: u64, targets: Vec<String>, resolved: impl Fn(usize) -> bool) -> bool {
+    fn answer(&mut self, epoch: u64, answers: Vec<(String, Found)>) -> bool {
         if epoch != self.epoch {
             return false;
         }
-        for (i, target) in targets.into_iter().enumerate() {
+        for (target, found) in answers {
             self.pending.remove(&target);
-            self.known.insert(target, resolved(i));
+            self.known.insert(target, found);
         }
-        let unresolved: HashSet<String> = self.known.iter().filter(|(_, resolved)| !**resolved).map(|(target, _)| target.clone()).collect();
+        let unresolved: Unresolved = self.known.iter().filter_map(|(target, found)| found.clone().err().map(|warning| (target.clone(), warning))).collect();
         if unresolved == *self.unresolved {
             return false;
         }
@@ -74,9 +77,13 @@ fn spawn(inner: &Arc<Inner>, links: &mut Links, targets: Vec<String>) {
     let epoch = links.ask(&targets);
     let inner = Arc::clone(inner);
     super::QUERIES.push(move || {
-        let found = inner.core.search.resolve_wiki_links(&inner.workspace(), &inner.source(), &targets);
+        let found = inner.core.resolve_wiki_links(&inner.workspace(), &inner.source(), &targets);
         let resolved = |i: usize| found.as_ref().map_or(true, |found| !found.complete || found.paths.get(i).is_some_and(Option::is_some));
-        if lock(&inner).answer(epoch, targets, resolved) {
+        let answers = targets.into_iter().enumerate().map(|(i, target)| {
+            let found = if resolved(i) { Ok(()) } else { Err(crate::links::base_warning(&inner.core, &target)) };
+            (target, found)
+        });
+        if lock(&inner).answer(epoch, answers.collect()) {
             inner.touch(true);
         }
     });
@@ -84,10 +91,14 @@ fn spawn(inner: &Arc<Inner>, links: &mut Links, targets: Vec<String>) {
 
 #[cfg(test)]
 mod tests {
-    use super::Links;
+    use super::{Found, Links};
 
     fn note(name: &str) -> Vec<String> {
         vec![name.to_owned()]
+    }
+
+    fn all(targets: &[String], found: impl Fn(usize) -> Found) -> Vec<(String, Found)> {
+        targets.iter().enumerate().map(|(i, target)| (target.clone(), found(i))).collect()
     }
 
     #[test]
@@ -98,12 +109,12 @@ mod tests {
             let again = links.stale();
             assert_eq!(again, note("Новая"), "ссылка, которую проверяли во время изменения базы, проверяется заново");
             let new = links.ask(&again);
-            let mut answers = vec![(new, true), (old, false)];
+            let mut answers = vec![(new, Ok(())), (old, Err(None))];
             if !fresh_first {
                 answers.reverse();
             }
-            for (epoch, resolved) in answers {
-                links.answer(epoch, note("Новая"), |_| resolved);
+            for (epoch, found) in answers {
+                links.answer(epoch, all(&note("Новая"), |_| found.clone()));
             }
             assert!(links.unresolved().0.is_empty(), "устаревший ответ пометил созданную заметку несуществующей, свежий первым: {fresh_first}");
             assert!(links.pending.is_empty());
@@ -115,7 +126,7 @@ mod tests {
         let mut links = Links::default();
         assert!(links.stale().is_empty());
         let first = links.ask(&note("А"));
-        assert!(links.answer(first, note("А"), |_| false), "новая несуществующая ссылка меняет вид");
+        assert!(links.answer(first, all(&note("А"), |_| Err(None))), "новая несуществующая ссылка меняет вид");
         let stamp = links.unresolved().1;
         assert!(links.fresh(vec!["А".into(), "Б".into(), "Б".into()]) == note("Б"), "известная ссылка не спрашивается, повтор схлопывается");
         links.ask(&note("Б"));
@@ -124,8 +135,30 @@ mod tests {
         again.sort();
         assert_eq!(again, vec!["А".to_owned(), "Б".to_owned()]);
         let epoch = links.ask(&again);
-        assert!(!links.answer(epoch, again, |at| at != 0), "тот же набор несуществующих ссылок не перерисовывает");
+        assert!(!links.answer(epoch, all(&again, |at| if at == 0 { Err(None) } else { Ok(()) })), "тот же набор несуществующих ссылок не перерисовывает");
         assert_eq!(links.unresolved().1, stamp);
         assert!(links.pending.is_empty());
+    }
+
+    #[test]
+    fn a_changed_warning_repaints_and_a_found_link_drops_it() {
+        let mut links = Links::default();
+        let target = note("Работа:Отчёт");
+        let again = |links: &mut Links| {
+            let stale = links.stale();
+            links.ask(&stale)
+        };
+        let epoch = links.ask(&target);
+        assert!(links.answer(epoch, all(&target, |_| Err(Some("нет базы".into())))));
+        assert_eq!(links.unresolved().0.get("Работа:Отчёт"), Some(&Some("нет базы".to_owned())));
+        let epoch = again(&mut links);
+        assert!(links.answer(epoch, all(&target, |_| Err(Some("две базы".into())))), "та же ссылка с другим предупреждением перерисовывается");
+        assert_eq!(links.unresolved().0.get("Работа:Отчёт"), Some(&Some("две базы".to_owned())));
+        let epoch = again(&mut links);
+        assert!(links.answer(epoch, all(&target, |_| Err(None))), "предупреждение снято, ссылка остаётся приглушённой");
+        assert_eq!(links.unresolved().0.get("Работа:Отчёт"), Some(&None));
+        let epoch = again(&mut links);
+        assert!(links.answer(epoch, all(&target, |_| Ok(()))));
+        assert!(links.unresolved().0.is_empty());
     }
 }

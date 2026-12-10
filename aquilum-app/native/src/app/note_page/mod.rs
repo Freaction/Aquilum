@@ -80,6 +80,8 @@ impl App {
         if let Some(chrome) = &self.chrome {
             chrome.note_page.edit(root, |mut slot| Slot::set_child(&mut slot, page));
         }
+        let returning = self.spoken.returning.take();
+        self.place_dictation(root, returning);
         self.refresh_save_error(root);
     }
 

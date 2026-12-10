@@ -1,5 +1,5 @@
 use super::repository::candidate_sources;
-use super::target::{notes_titled, relative_key, split, target_key, title_key};
+use super::target::{notes_titled, relative_key, select_candidate, split, target_key, title_key};
 use super::{
     backlinks, outgoing_links, plan_for_rename, resolve_many, LinkRewrite,
 };
@@ -47,7 +47,7 @@ impl SearchService {
         self.with_metadata(workspace, |root, connection| outgoing_links(connection, root, &inside(root, document)?))
     }
 
-    pub fn resolve_wiki_links(
+    pub(crate) fn resolve_wiki_links(
         &self,
         workspace: &str,
         source: &str,
@@ -65,14 +65,15 @@ impl SearchService {
         })
     }
 
-    pub fn resolve_wiki_link(&self, workspace: &Path, source: &Path, target: &str) -> Option<PathBuf> {
+    pub(crate) fn resolve_wiki_link(&self, workspace: &Path, source: &Path, target: &str) -> Option<PathBuf> {
         let found = self.resolve_wiki_links(&workspace.to_string_lossy(), &source.to_string_lossy(), &[target.to_owned()]).ok();
         if let Some(path) = found.and_then(|found| found.paths.into_iter().next().flatten()) {
             return Some(PathBuf::from(path));
         }
         let (key, kind) = target_key(target);
         let title = split(target).note.rsplit(['/', '\\']).next()?;
-        notes_titled(workspace, title).into_iter().find(|path| kind == "name" || relative_key(workspace, path) == key)
+        let found = notes_titled(workspace, title).into_iter().filter(|path| kind == "name" || relative_key(workspace, path) == key);
+        select_candidate(workspace, source, &found.map(|path| path.to_string_lossy().into_owned()).collect::<Vec<_>>())
     }
 
     pub fn plan_links_for_rename(
@@ -126,6 +127,11 @@ mod tests {
         std::fs::create_dir_all(vault.path().join("Папка")).unwrap();
         let note = vault.path().join("Папка").join("Книга.MD");
         std::fs::write(&note, "").unwrap();
+        std::fs::create_dir_all(vault.path().join("Папка/Глубже")).unwrap();
+        std::fs::write(vault.path().join("Папка/Глубже/книга.md"), "").unwrap();
+        std::fs::create_dir_all(vault.path().join("Другая/Ещё")).unwrap();
+        let near = vault.path().join("Другая/Ещё/Книга.md");
+        std::fs::write(&near, "").unwrap();
         let service = SearchService::new(vault.path().join("indexes"), Arc::new(|_: &std::path::Path| {}));
         let resolve = |target: &str| service.resolve_wiki_link(vault.path(), vault.path(), target);
         assert_eq!(resolve("книга#Раздел"), Some(note.clone()));
@@ -133,5 +139,6 @@ mod tests {
         assert_eq!(resolve("Другая/Книга"), None);
         assert_eq!(resolve("#Раздел"), None);
         assert_eq!(resolve("Нет такой"), None);
+        assert_eq!(service.resolve_wiki_link(vault.path(), &vault.path().join("Другая/Ещё/Источник.md"), "Книга"), Some(near), "соседка по папке важнее");
     }
 }

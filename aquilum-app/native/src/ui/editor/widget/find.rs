@@ -56,7 +56,7 @@ impl TextEditor {
             return;
         }
         for found in &mut self.find.matches {
-            *found = change::map(found.start, changes)..change::map(found.end, changes);
+            *found = change::map_range(found.clone(), changes);
         }
         self.search();
     }

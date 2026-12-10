@@ -87,6 +87,8 @@ pub(crate) struct RenderRootState {
     /// Last mouse position. Updated by `on_pointer_event` pass, used by other passes.
     pub(crate) last_mouse_pos: Option<LogicalPosition<f64>>,
 
+    pub(crate) last_pointer_type: crate::core::PointerType,
+
     /// Currently focused widget.
     pub(crate) focused_widget: Option<WidgetId>,
 
@@ -344,6 +346,7 @@ impl RenderRoot {
                 size_policy,
                 size,
                 last_mouse_pos: None,
+                last_pointer_type: crate::core::PointerType::default(),
                 focused_widget: None,
                 focused_path: Vec::new(),
                 next_focused_widget: None,

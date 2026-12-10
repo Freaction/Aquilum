@@ -22,7 +22,7 @@ pub struct Target<'a> {
     pub label: Option<&'a str>,
 }
 
-fn trimmed(raw: &str, range: Range<usize>) -> Range<usize> {
+pub fn trimmed(raw: &str, range: Range<usize>) -> Range<usize> {
     let part = &raw[range.clone()];
     let start = range.start + part.len() - part.trim_start().len();
     start..(range.end - (part.len() - part.trim_end().len())).max(start)
@@ -57,6 +57,18 @@ pub fn split(raw: &str) -> Target<'_> {
         anchor: parts.anchor.map(|range| &raw[range]),
         label: parts.label.map(|range| &raw[range]),
     }
+}
+
+pub fn base_ranges(raw: &str) -> Option<(Range<usize>, Range<usize>)> {
+    let note = parts(raw).note;
+    let colon = note.start + raw[note.clone()].find(':')?;
+    let name = trimmed(raw, note.start..colon);
+    (!name.is_empty()).then(|| (name, trimmed(raw, colon + 1..note.end)))
+}
+
+pub fn base_part(raw: &str) -> Option<(&str, &str)> {
+    let (name, inner) = base_ranges(raw)?;
+    Some((&raw[name], &raw[inner.start..]))
 }
 
 pub fn is_attachment(note: &str) -> bool {
@@ -130,7 +142,7 @@ fn candidate_rank(root: &Path, parent: Option<&Path>, value: &str) -> (bool, usi
 
 #[cfg(test)]
 mod tests {
-    use super::{is_attachment, split, target_key, Target};
+    use super::{base_part, is_attachment, split, target_key, Target};
 
     fn target<'a>(note: &'a str, anchor: Option<&'a str>, label: Option<&'a str>) -> Target<'a> {
         Target { note, anchor, label }
@@ -160,6 +172,24 @@ mod tests {
         assert_eq!(target_key("Заметка#Заголовок"), ("заметка".to_owned(), "name"));
         assert_eq!(target_key(r"Папка\Заметка.MD#h|x"), ("папка/заметка".to_owned(), "path"));
         assert_eq!(target_key("#Заголовок"), (String::new(), "name"));
+    }
+
+    #[test]
+    fn a_colon_in_the_note_part_names_another_base() {
+        assert_eq!(base_part("NeuroNet:Выгрузки"), Some(("NeuroNet", "Выгрузки")));
+        assert_eq!(base_part("NeuroNet:Выгрузки#Раздел|подпись"), Some(("NeuroNet", "Выгрузки#Раздел|подпись")));
+        assert_eq!(base_part("  Глубокие перемены :  Папка/Заметка "), Some(("Глубокие перемены", "Папка/Заметка ")));
+        assert_eq!(base_part("NeuroNet:"), Some(("NeuroNet", "")));
+        assert_eq!(base_part("NeuroNet:#Раздел"), Some(("NeuroNet", "#Раздел")));
+        assert_eq!(base_part("а:б:в"), Some(("а", "б:в")), "база — до первого двоеточия");
+        assert_eq!(base_part(r"NeuroNet:Заметка\|подпись"), Some(("NeuroNet", r"Заметка\|подпись")));
+    }
+
+    #[test]
+    fn a_colon_outside_the_note_part_or_without_a_name_is_not_a_base() {
+        for raw in ["Заметка", "", ":Заметка", "  :Заметка", "Заметка#Раздел: подробности", "Заметка|подпись: текст", "#Раздел:1", r"Заметка\|а:б"] {
+            assert_eq!(base_part(raw), None, "{raw}");
+        }
     }
 
     #[test]

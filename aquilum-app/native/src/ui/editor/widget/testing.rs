@@ -5,8 +5,18 @@ impl TextEditor {
         self.selected_text().unwrap_or_default()
     }
 
-    pub fn table_marks(&self) -> Option<(bool, usize)> {
-        self.table.as_ref().map(|s| (s.range.is_some(), s.caret.abs_diff(s.anchor)))
+    pub fn cell_rects(&self) -> Vec<(usize, usize, Rect)> {
+        let pad = crate::ui::tokens::size::EDITOR_TABLE_CELL_PADDING;
+        let table = |i: usize| Some((i, self.doc.table_at(self.doc.paragraph(i).start)?.1));
+        (0..self.doc.line_count()).filter_map(table).flat_map(|(i, view)| view.cells.iter().map(move |cell| (cell.row, cell.col, cell.rect.inset(-pad).with_origin(view.cell_origin(cell, 0.0) + self.embed_origin(i))))).collect()
+    }
+
+    pub fn hovered_table(&self) -> Option<usize> {
+        self.table_hover.map(|(start, _)| start)
+    }
+
+    pub fn table_marks(&self) -> Option<bool> {
+        self.table.as_ref().map(|s| s.range.is_some())
     }
 
     pub fn grips_at(&self) -> [Option<Point>; 2] {
@@ -29,6 +39,19 @@ impl TextEditor {
 
     pub fn inline_boxes(&self, line: usize) -> usize {
         self.doc.paragraph(line).decor().boxes.len()
+    }
+
+    pub fn warnings(&self) -> Vec<(Rect, String)> {
+        (0..self.doc.line_count())
+            .filter_map(|i| Some((i, self.doc.paragraph(i).laid()?)))
+            .flat_map(|(i, layout)| {
+                let origin = self.doc.origin(i) + self.shift();
+                self.doc.paragraph(i).decor().placed(layout).filter_map(move |(rect, boxed)| match boxed {
+                    markdown::Boxed::Warning(text) => Some((rect + origin, text.clone())),
+                    _ => None,
+                })
+            })
+            .collect()
     }
 
     pub fn brush_at(&self, offset: usize) -> Option<BrushIndex> {

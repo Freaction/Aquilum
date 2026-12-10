@@ -822,6 +822,8 @@
     "createFailed": "Could not create the base: {{reason}}",
     "openFailed": "Could not open “{{path}}”. The folder may have been renamed, deleted, or left on a disconnected drive.",
     "noAccess": "No access to “{{path}}”. Tap “Open folder” and allow Aquilum to access all files.",
+    "linkTwins": "Several bases are named “{{name}}”. Add the folder that holds the right one before the name",
+    "linkUnknown": "There is no base “{{name}}” in the list of knowledge bases",
     "listFailed": "Could not read the list of knowledge bases: {{reason}}",
     "cloud": "In the cloud",
     "cloudLoading": "Loading…",

@@ -1,25 +1,22 @@
 use super::*;
 use super::moves::free;
+use crate::bases::links::{after, qualified};
 use crate::files::attachments::resolve_attachments_impl;
+use crate::files::rename::unchanged;
+use crate::search::wiki::LinkRewrite;
 use crate::progress;
 use crate::search::fields::note_fields;
 use crate::search::fields::value::FieldKind;
-use crate::search::paths::{is_note, slash_path, strip_root};
+use crate::search::paths::{is_note, relative_slash_path, slash_path, strip_root};
 use crate::search::wiki::parser::attachments;
 use std::collections::{BTreeSet, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub(super) fn across(core: &Core, vault: &Vault, destination: &Vault, notes: &[PathBuf], targets: &[PathBuf]) -> Result<Value, String> {
     for target in targets {
         free(destination, target)?;
     }
     let moving: HashSet<String> = notes.iter().map(|note| vault.relative(note)).collect();
-    let broken: BTreeSet<String> = notes
-        .iter()
-        .flat_map(|note| core.search.backlinks(&vault.root.to_string_lossy(), &note.to_string_lossy()).unwrap_or_default())
-        .map(|link| vault.relative(Path::new(&link.path)))
-        .filter(|path| !moving.contains(path))
-        .collect();
     let files = embedded(vault, notes);
     let taken = |file: &&String| {
         let (from, to) = (vault.root.join(file), destination.root.join(file));
@@ -29,6 +26,9 @@ pub(super) fn across(core: &Core, vault: &Vault, destination: &Vault, notes: &[P
         return Err(format!("В базе назначения уже есть другой файл: {file}"));
     }
     let shared = shared(vault, &moving, &files);
+    let moves = notes.iter().cloned().zip(targets.iter().cloned()).collect::<Vec<_>>();
+    let rewrites = core.plan_moves(Some(&vault.root), &moves);
+    unchanged(&rewrites).map_err(|error| error.to_string())?;
     for (note, target) in notes.iter().zip(targets) {
         gate::move_across(core, note, target).map_err(|error| error.to_string())?;
     }
@@ -47,10 +47,16 @@ pub(super) fn across(core: &Core, vault: &Vault, destination: &Vault, notes: &[P
         }
         core.carry_position(&destination.root, &to).map_err(|error| error.to_string())?;
     }
+    let rewrites = rewrites.into_iter().map(|rewrite| LinkRewrite { path: after(&moves, &rewrite.path), ..rewrite }).collect();
+    let bases = core.bases();
+    let updated = gate::rewrite(core, rewrites)
+        .iter()
+        .map(|path| qualified(&bases, &vault.root, path, |base| relative_slash_path(base, path)))
+        .collect::<Vec<_>>();
     Ok(json!({
         "moved": targets.iter().map(|target| destination.relative(target)).collect::<Vec<_>>(),
         "workspace": destination.root.to_string_lossy(),
-        "brokenLinks": broken,
+        "updatedLinks": updated,
         "files": { "moved": moved, "copied": copied },
     }))
 }

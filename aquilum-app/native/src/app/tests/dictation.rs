@@ -122,6 +122,7 @@ fn the_keyboard_cannot_commit_a_dictation_preview() {
     let body = h.app.note_ids.as_ref().unwrap().body;
     let initial = h.body_text();
     body.edit(&mut h.root, |mut w| {
+        TextEditor::dictate_at(&mut w, initial.len()..initial.len());
         TextEditor::preview_dictation(&mut w, "черновик");
         TextEditor::commit_compose(&mut w);
     });
@@ -155,7 +156,10 @@ fn closing_flushes_the_editor_and_undo_redo_survive_dictation() {
     body.edit(&mut h.root, |mut editor| TextEditor::undo(&mut editor, true));
     h.deliver();
     assert_eq!(h.body_text(), final_text);
-    body.edit(&mut h.root, |mut editor| TextEditor::preview_dictation(&mut editor, "временный"));
+    body.edit(&mut h.root, |mut editor| {
+        TextEditor::dictate_at(&mut editor, final_text.len()..final_text.len());
+        TextEditor::preview_dictation(&mut editor, "временный");
+    });
     h.app.finish_dictation(&mut h.root);
     h.app.persist();
     assert_eq!(std::fs::read_to_string(path).unwrap(), final_text);
@@ -186,6 +190,8 @@ fn simultaneous_sources_keep_separate_drafts_and_final_labels() {
     let body = h.app.note_ids.as_ref().unwrap().body;
     let mut drafts = Default::default();
     body.edit(&mut h.root, |mut editor| {
+        let end = editor.widget.len();
+        TextEditor::dictate_at(&mut editor, end..end);
         super::super::dictation::text::write(&mut editor, &mut drafts, Some(Source::Microphone), Update::Draft("hello".into()));
         super::super::dictation::text::write(&mut editor, &mut drafts, Some(Source::System), Update::Draft("answer".into()));
         super::super::dictation::text::write(&mut editor, &mut drafts, Some(Source::Microphone), Update::Final("Hello.".into()));

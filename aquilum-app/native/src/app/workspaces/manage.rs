@@ -109,15 +109,10 @@ impl App {
         }
         let open = self.open_under(from);
         if open.is_some() {
-            self.leave_note();
+            self.leave_note(root);
         }
         self.flush_away();
-        let moved = std::fs::rename(from, to).map_err(|error| error.to_string()).and_then(|()| {
-            self.workspace.core.ui_state.move_workspace(vault, to).map_err(|error| {
-                let _ = std::fs::rename(to, from);
-                format!("{error:?}")
-            })
-        });
+        let moved = aquilum_core::files::gate::rename_base(&self.workspace.core, vault, from, to).map(drop).map_err(|error| error.to_string());
         if moved.is_ok() {
             self.dictation_moved(root, from, to);
         }
@@ -174,7 +169,6 @@ impl App {
             Err(reason) => {
                 report!("база не создана: {reason}");
                 if self.popup.is_none() || matches!(self.popup, Some(Popup::Workspaces(_))) {
-                    self.close_workspaces(root);
                     self.show_workspaces(root, Some(t_with("workspaces.createFailed", &[("reason", &reason)])));
                 }
                 return false;

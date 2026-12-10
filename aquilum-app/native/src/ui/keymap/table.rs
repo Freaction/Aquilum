@@ -88,7 +88,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(Scope::Editor, Close, "cancel", &[]).hidden(&[named(K::Escape)]),
     bind(Scope::Table, NextCell, "nextCell", &[named(K::Tab)]),
     bind(Scope::Table, PreviousCell, "previousCell", &[named(K::Tab).shift()]),
-    bind(Scope::Table, CellBelow, "cellBelow", &[named(K::Enter)]),
+    bind(Scope::Table, CellBelow, "cellBelow", &[named(K::Enter).action()]),
     bind(Scope::Table, Close, "leaveTable", &[named(K::Escape)]),
     bind(Scope::Image, ImageSource, "imageSource", &[named(K::Enter)]),
     bind(Scope::Image, ImageDelete, "imageDelete", &[named(K::Delete), named(K::Backspace)]),

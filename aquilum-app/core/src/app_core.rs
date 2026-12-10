@@ -4,7 +4,7 @@ use crate::history::HistoryService;
 use crate::mcp::active::ActiveNote;
 use crate::mcp::bridge::Navigation;
 use crate::mcp::{McpServer, McpStatus};
-use crate::search::paths::{cache_key, canonical_path};
+use crate::search::paths::{cache_key, canonical_path, root_of};
 use crate::search::{IndexNotifier, SearchService};
 use crate::settings::SettingsManager;
 use crate::sync::Clouds;
@@ -111,6 +111,7 @@ impl Core {
         let (done, settled) = std::sync::mpsc::sync_channel(1);
         self.emit(CoreEvent::Settle(done));
         let _ = settled.recv_timeout(std::time::Duration::from_secs(2));
+        self.search.catch_up();
     }
 
     /// Starts, restarts or stops the MCP server to match the saved settings.
@@ -128,6 +129,10 @@ impl Core {
 
     pub fn known_roots(&self) -> Vec<PathBuf> {
         self.ui_state.workspace_roots().unwrap_or_default()
+    }
+
+    pub fn root_of(&self, path: &Path) -> Option<PathBuf> {
+        root_of(&self.known_roots(), path).cloned()
     }
 
     pub fn prune_caches(&self, now_ms: i64) {

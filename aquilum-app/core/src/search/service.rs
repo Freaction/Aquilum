@@ -10,6 +10,9 @@ use super::IndexNotifier;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
+use std::time::{Duration, Instant};
+
+const CATCH_UP: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub struct SearchService {
@@ -111,11 +114,28 @@ impl SearchService {
 
     pub fn queue(&self, paths: &[PathBuf], rescan: bool) {
         let canonical = paths.iter().map(|path| canonical_path(path)).collect::<Vec<_>>();
+        self.each_open(|open| open.queue(&canonical, rescan));
+    }
+
+    pub fn catch_up(&self) {
+        let mut barriers = Vec::new();
+        self.each_open(|open| {
+            if !open.progress.snapshot().updating {
+                barriers.extend(open.worker.barrier());
+            }
+        });
+        let deadline = Instant::now() + CATCH_UP;
+        for barrier in barriers {
+            let _ = barrier.recv_timeout(deadline.saturating_duration_since(Instant::now()));
+        }
+    }
+
+    fn each_open(&self, mut visit: impl FnMut(&OpenIndex)) {
         if let Some(active) = self.active.read().ok().as_deref().and_then(Option::as_ref) {
-            active.queue(&canonical, rescan);
+            visit(active);
         }
         if let Some(guest) = self.guest.read().ok().as_deref().and_then(Option::as_ref) {
-            guest.index.queue(&canonical, rescan);
+            visit(&guest.index);
         }
     }
 

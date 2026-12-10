@@ -1,9 +1,12 @@
 mod books;
 mod cards;
+mod cells;
+mod dictation;
 mod dataview_scroll;
 mod emoji;
 mod clipboard;
 mod images;
+mod inline_images;
 mod videos;
 mod input;
 mod keys;
@@ -18,3 +21,4 @@ mod suggest;
 mod tags;
 mod support;
 mod tables;
+mod warnings;

@@ -18,7 +18,7 @@ pub fn measure(fcx: &mut FontContext, lcx: &mut LayoutContext<BrushIndex>, style
         layout
     };
     fonts.ch = mono(SAMPLE).width() / SAMPLE.len() as f32;
-    fonts.digits = SAMPLE.char_indices().map(|(i, _)| mono(&i.to_string())).collect();
+    fonts.digits = std::sync::Arc::new(SAMPLE.char_indices().map(|(i, _)| mono(&i.to_string())).collect());
     let quote = spec_layout(fcx, lcx, styles, fonts, &Spec::plain("> >", Font::Editor, markdown::TEXT));
     let x = |at: usize| markdown::x_at(&quote, at) as f32;
     (fonts.mark, fonts.space, fonts.line) = (x(1), x(2) - x(1), quote.height());
@@ -71,7 +71,6 @@ pub fn build(
     text: &str,
     underline: Option<Range<usize>>,
     width: Option<f32>,
-    align: Alignment,
     markdown: Option<(&markdown::Context, &Frame, &Block, Option<Range<usize>>)>,
 ) -> (Layout<BrushIndex>, Decor) {
     let mut builder = lcx.ranged_builder(fcx, text, 1.0, true);
@@ -95,6 +94,6 @@ pub fn build(
         layout.set_text_indent(markdown::x_at(&layout, hang) as f32, IndentOptions { each_line: false, hanging: true });
     }
     layout.break_all_lines(wrap);
-    layout.align(align, AlignmentOptions::default());
+    layout.align(Alignment::Start, AlignmentOptions::default());
     (layout, decor)
 }

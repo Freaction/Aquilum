@@ -4,18 +4,18 @@ use masonry::accesskit::{Node, Role};
 pub(super) use masonry::core::keyboard::{Key, KeyState};
 pub(super) use masonry::core::Ime;
 pub(super) use masonry::imaging::Painter;
-pub(super) use masonry::kurbo::{Affine, Axis, Point, Rect, RoundedRect, Size, Vec2};
+pub(super) use masonry::kurbo::{Affine, Axis, Point, Rect, Size, Vec2};
 pub(super) use masonry::parley::{Affinity, BoundingBox, Cursor, Layout, Selection};
 pub(super) use masonry::core::BrushIndex;
 pub(super) use super::markdown;
 pub(super) use super::document::{Fold, Paragraph};
-pub(super) use super::markdown::{Block, Callout};
+pub(super) use super::markdown::Block;
 pub(super) use super::history::Kind;
 pub(super) use crate::ui::tokens::size;
 use masonry::core::{
-    AccessCtx, ChildrenIds, ComposeCtx, CursorIcon, EventCtx, LayoutCtx, MeasureCtx, PaintCtx,
+    AccessCtx, ActionCtx, ChildrenIds, ComposeCtx, ErasedAction, CursorIcon, EventCtx, LayoutCtx, MeasureCtx, PaintCtx,
     PointerEvent, PropertiesMut, PropertiesRef, QueryCtx, RegisterCtx, StyleProperty, StyleSet, TextEvent, Update,
-    UpdateCtx, Widget, WidgetMut,
+    UpdateCtx, Widget, WidgetId, WidgetMut,
 };
 use masonry::layout::{LenReq, Length};
 use crate::ui::editor::TextAction;
@@ -23,7 +23,6 @@ use crate::ui::editor::TextAction;
 use super::document::Document;
 use super::markdown::Fonts;
 use super::history::History;
-use crate::ui::theme;
 
 mod api;
 mod build;
@@ -44,7 +43,6 @@ mod keys;
 mod lifecycle;
 mod links;
 mod media;
-mod marks;
 mod menu;
 mod multicursor;
 mod outline;

@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -24,6 +25,7 @@ use aquilum_core::speech::Update;
 pub(super) struct Spoken {
     target: Option<PathBuf>,
     attached: Option<WidgetId>,
+    pub(super) returning: Option<Range<usize>>,
     away: Option<away::Away>,
     phase: Phase,
     error: Option<String>,
@@ -108,11 +110,21 @@ impl App {
 
     pub(super) fn attach_dictation(&mut self, root: &mut RenderRoot, editor: Handle<TextEditor>) {
         self.spoken.drafts = Default::default();
-        (self.spoken.target, self.spoken.attached) = (self.note.as_ref().map(|note| note.path.clone()), Some(editor.id()));
-        editor.edit(root, |mut widget| {
-            let at = widget.widget.selection().end;
-            TextEditor::dictate_at(&mut widget, at);
-        });
+        self.spoken.target = self.note.as_ref().map(|note| note.path.clone());
+        let place = editor.get(root).map(|widget| widget.inner().input_place());
+        self.place_dictation(root, place.map(|place| self.hidden + place.start..self.hidden + place.end));
+    }
+
+    pub(super) fn place_dictation(&mut self, root: &mut RenderRoot, place: Option<Range<usize>>) {
+        let (Some(place), Some(editor)) = (place, self.note_ids.as_ref().map(|ids| ids.body)) else { return };
+        self.spoken.attached = Some(editor.id());
+        let place = place.start.saturating_sub(self.hidden)..place.end.saturating_sub(self.hidden);
+        editor.edit(root, |mut widget| TextEditor::dictate_at(&mut widget, place));
+    }
+
+    pub(super) fn dictation_spot(&self, root: &RenderRoot) -> Option<Range<usize>> {
+        let place = self.dictation_editor().filter(|_| self.spoken.active())?.get(root)?.inner().dictation_place()?;
+        Some(self.hidden + place.start..self.hidden + place.end)
     }
 
     fn start_dictation(&mut self, root: &mut RenderRoot) {
@@ -138,28 +150,18 @@ impl App {
         }
     }
 
-    /// Редактор заметки с диктовкой, если она сейчас на экране: тот же виджет (заметку могли переименовать)
-    /// или та же заметка в новом редакторе (страницу пересобрали или к ней вернулись).
     fn dictation_editor(&self) -> Option<Handle<TextEditor>> {
-        let (body, target) = (self.note_ids.as_ref()?.body, self.spoken.target.as_deref()?);
-        (Some(body.id()) == self.spoken.attached || self.note.as_ref().is_some_and(|note| note.is(target))).then_some(body)
+        let body = self.note_ids.as_ref()?.body;
+        (Some(body.id()) == self.spoken.attached).then_some(body)
     }
 
     pub(super) fn on_dictation(&mut self, root: &mut RenderRoot) {
         let heard = self.dictation.take();
         let editor = self.dictation_editor();
-        if editor.is_some() && let Some(note) = &self.note {
-            self.spoken.target = Some(note.path.clone());
-        }
-        if editor.map(|editor| editor.id()) != self.spoken.attached {
-            self.spoken.drafts = Default::default();
-            self.spoken.attached = editor.map(|editor| editor.id());
-        }
         let finals = heard.updates.iter().any(|update| matches!(update, (_, Update::Final(_))));
         if finals && editor.is_none() && self.spoken.away.is_none() {
             self.reopen_dictation_note();
         }
-        let finalized = editor.is_some() && finals;
         match (editor, &mut self.spoken.away) {
             (Some(editor), _) => {
                 editor.edit(root, |mut widget| {
@@ -170,16 +172,6 @@ impl App {
             }
             (None, Some(away)) => away.hear(heard.updates),
             (None, None) => {}
-        }
-        if finalized {
-            let before = self.text.clone();
-            self.adopt_body(root);
-            if let Some(note) = &mut self.note {
-                let change = crate::rope::changed(&before, &self.text);
-                note.touch(change.at..change.at + change.removed, change.inserted);
-                note.edit();
-            }
-            self.persist();
         }
         if let Some(notice) = heard.notice {
             match notice {

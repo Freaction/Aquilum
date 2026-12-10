@@ -22,7 +22,7 @@ pub fn run(core: &Core, request: &Request) -> Listing {
     match (request.mode, request.method) {
         (Mode::History | Mode::Outline, _) => listing(Vec::new(), "history.empty"),
         (Mode::Backlinks, _) => {
-            let items = core.search.backlinks(&workspace, &document).unwrap_or_default();
+            let items = core.backlinks(&workspace, &document).unwrap_or_default();
             let items = counted(items.into_iter().map(|link| (link.title, Target::Note(PathBuf::from(link.path), Some(link.offset)))));
             listing(items, "backlinks.empty")
         }

@@ -3,13 +3,14 @@ use crate::ui::editor::resolve::Request;
 
 impl TextEditor {
     fn link_at(&self, point: Point) -> Option<&crate::ui::editor::markdown::Link> {
-        let i = self.index_at(point)?;
-        let p = self.doc.paragraph(i);
-        if matches!(p.fold, Fold::Head | Fold::Member) {
-            return None;
-        }
-        let local = point - self.shift() - self.doc.origin(i);
-        p.decor().link_at(p.laid()?, local.x, local.y)
+        self.index_at(point)?;
+        self.doc.link_at(point - self.shift())
+    }
+
+    fn warning_at(&self, point: Point) -> Option<(Rect, String)> {
+        self.index_at(point)?;
+        let (spot, text) = self.doc.warning_at(point - self.shift())?;
+        Some((spot + self.shift(), text.to_owned()))
     }
 
     fn task_at(&self, point: Point) -> Option<(Range<usize>, bool)> {
@@ -19,7 +20,7 @@ impl TextEditor {
         if p.laid().is_none() || matches!(p.fold, Fold::Head | Fold::Member) || markdown::Part::Task.shown(p.decor().selection.as_ref(), &range) {
             return None;
         }
-        let rect = self.checkbox_rect(i, range.start);
+        let rect = self.sheet().checkbox(i, range.start);
         rect.contains(point).then_some((p.start + range.start + 1..p.start + range.end - 1, done))
     }
 
@@ -40,12 +41,24 @@ impl TextEditor {
 
     pub(super) fn hover_text(&mut self, ctx: &mut EventCtx<'_>, point: Point) {
         self.bar_hover(ctx, point);
-        let link = self.card_link_at(point).or(self.copy_hover(point).map(|start| (start, 0)));
-        self.pointer_hover = self.link_at(point).is_some() || self.task_at(point).is_some() || self.card_action_at(point).is_some() || link.is_some();
+        let warning = self.warning_at(point);
+        self.tip.aim(ctx, warning.as_ref().map(|(spot, _)| *spot));
+        if let Some((_, text)) = warning {
+            self.tip_text = text;
+        }
+        let link = self.button_at(point);
         if link != self.hovered_link {
             self.hovered_link = link;
             ctx.request_render();
         }
+    }
+
+    fn button_at(&self, point: Point) -> Option<(usize, usize)> {
+        self.card_link_at(point).or(self.copy_hover(point).map(|start| (start, 0)))
+    }
+
+    pub(super) fn hand(&self, point: Point) -> bool {
+        self.link_at(point).is_some() || self.task_at(point).is_some() || self.card_action_at(point).is_some() || self.button_at(point).is_some()
     }
 
     pub(super) fn paint_link_hover(&self, painter: &mut Painter<'_>, i: usize) {

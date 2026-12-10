@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use masonry::core::{BrushIndex, StyleSet};
-use masonry::parley::{Alignment, FontContext, Layout, LayoutContext};
+use masonry::parley::{FontContext, Layout, LayoutContext};
 
 use super::super::embed::panel;
 use super::super::highlight::Lang;
@@ -63,7 +63,7 @@ impl Document {
         let context = self.markdown.as_ref().map(|fonts| markdown::Context { inside, gutter, ..self.context(fonts) });
         let (frame, block) = (self.view(line), &self.blocks.get(line).1);
         let markdown = context.as_ref().map(|context| (context, &frame, block, self.local_selection(line, selection)));
-        let (layout, decor) = text::build(fcx, lcx, styles, &text, underline, self.width, Alignment::Start, markdown);
+        let (layout, decor) = text::build(fcx, lcx, styles, &text, underline, self.width, markdown);
         Laid { layout, decor }
     }
 }

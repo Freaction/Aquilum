@@ -7,6 +7,7 @@ use crate::ui::editor::TextAction;
 
 impl TextEditor {
     pub(super) fn do_update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
+        self.tip.update(ctx, event);
         match event {
             Update::FontsChanged => {
                 if let Some(style) = self.style {
@@ -16,6 +17,10 @@ impl TextEditor {
                 }
                 self.doc.fonts_changed();
                 ctx.request_layout();
+            }
+            Update::RequestPanToChild(target) if self.pan_cell(*target) => {
+                ctx.request_layout();
+                ctx.request_render();
             }
             Update::HoveredChanged(false) => {
                 if self.media_leave() | self.hovered_link.take().is_some() | self.block_bar.take_if(|(_, bar)| !bar.dragging()).is_some() | self.table_unhover() {
@@ -52,6 +57,13 @@ impl TextEditor {
                 let width = cross.map_or(self.width, Length::get);
                 let (fcx, lcx) = ctx.text_contexts();
                 self.ensure_layout(fcx, lcx, width);
+                if let Some(mut cell) = self.cell.take() {
+                    if self.fit_cell(ctx.get_raw_mut(&mut cell)) {
+                        let (fcx, lcx) = ctx.text_contexts();
+                        self.ensure_layout(fcx, lcx, width);
+                    }
+                    self.cell = Some(cell);
+                }
                 Length::px(self.doc.height() + self.past_end)
             }
         }
@@ -60,6 +72,10 @@ impl TextEditor {
     pub(super) fn do_layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
         let (fcx, lcx) = ctx.text_contexts();
         self.ensure_layout(fcx, lcx, size.width);
+        self.place_cell(ctx);
+        if let Some(clip) = self.relay.as_ref().and_then(|relay| relay.clip) {
+            ctx.set_clip_path(clip);
+        }
         let shift = self.doc.take_shift();
         if shift != 0.0 {
             ctx.request_scroll_by(shift);
@@ -71,9 +87,9 @@ impl TextEditor {
             ctx.request_scroll_to(caret);
         }
         if std::mem::take(&mut self.follow_speech) && self.laid_out()
-            && let Some((at, draft)) = &self.speech_preview
+            && let Some((place, draft)) = &self.speech_preview
         {
-            ctx.request_scroll_to(self.caret_at(*at, draft.len(), Affinity::Downstream));
+            ctx.request_scroll_to(self.caret_at(place.start, draft.len(), Affinity::Downstream));
         }
         self.follow_code();
         if self.suggest.is_some() {
@@ -96,6 +112,7 @@ impl TextEditor {
             ctx.request_paint_only();
         }
         self.place_grips(ctx);
+        self.seat_cell(ctx);
         let (top, bottom) = super::visible(ctx.window_transform(), ctx.window_size());
         if top < self.painted.0 || bottom > self.painted.1 {
             ctx.request_paint_only();
@@ -123,11 +140,12 @@ impl TextEditor {
         }
     }
 
-    pub(super) fn do_get_cursor(&self, _ctx: &QueryCtx<'_>, _pos: Point) -> CursorIcon {
-        self.media_cursor()
-            .or_else(|| self.table_cursor().filter(|_| self.hovered_table.is_some()))
-            .or(self.block_bar.map(|(_, bar)| bar.cursor()))
-            .or(self.pointer_hover.then_some(CursorIcon::Pointer))
+    pub(super) fn do_get_cursor(&self, ctx: &QueryCtx<'_>, pos: Point) -> CursorIcon {
+        let point = ctx.to_local(pos);
+        self.media_cursor(point, crate::ui::keymap::pointer::reach(ctx.pointer_type()))
+            .or_else(|| self.table_cursor(point))
+            .or_else(|| self.bar_cursor(point))
+            .or_else(|| self.hand(point).then_some(CursorIcon::Pointer))
             .unwrap_or(CursorIcon::Text)
     }
 }

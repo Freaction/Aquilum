@@ -1,7 +1,8 @@
 use std::ops::Range;
 
+use super::super::embed::View;
 use super::super::{Edit, TextAction};
-use super::Document;
+use super::{Document, Embed};
 
 impl Document {
     pub fn report_edits(&mut self) {
@@ -32,18 +33,6 @@ impl Document {
         }
     }
 
-    pub fn set_rope(&mut self, text: crop::Rope) {
-        (self.anchor, self.editing, self.resized, self.uncropped, self.source, self.entered) = (None, None, None, None, None, None);
-        self.scrolls.clear();
-        if let Some(edits) = self.edits.as_mut() {
-            edits.clear();
-        }
-        let base = self.base;
-        self.full = text;
-        self.rescan();
-        self.load(base, None);
-    }
-
     pub fn report(&mut self, range: Range<usize>, insert: &str) {
         if let Some(edits) = self.edits.as_mut() {
             edits.push(Edit { head: range.start <= self.front, range, inserted: insert.len() });
@@ -55,7 +44,7 @@ impl Document {
         if let Some((at, _)) = self.anchor.as_mut().filter(|(at, _)| *at > range.start) {
             *at = shift(*at);
         }
-        for at in [self.editing.as_mut().map(|(at, _)| at), self.resized.as_mut().map(|(at, _)| at), self.uncropped.as_mut(), self.source.as_mut()].into_iter().flatten() {
+        for at in [self.editing.as_mut().map(|(at, ..)| at), self.resized.as_mut().map(|(at, _)| at), self.uncropped.as_mut(), self.source.as_mut()].into_iter().flatten() {
             *at = shift(*at);
         }
         for (first, last) in self.entered.iter_mut() {
@@ -99,6 +88,9 @@ impl Document {
         self.heights.splice(first..=last, count);
         self.blocks.splice(first..=last, count);
         self.laid.splice(first..=last, count);
+        if let Some(Embed { view: View::Table(old), .. }) = self.embeds.remove(first) {
+            old.into_laid(&mut self.spare);
+        }
         self.embeds.splice(first..=last, count);
         let remap = |i: usize, end: bool| match i {
             i if i < first || end && i == first => i,

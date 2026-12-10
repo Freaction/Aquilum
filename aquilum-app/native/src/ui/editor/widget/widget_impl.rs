@@ -23,7 +23,15 @@ impl Widget for TextEditor {
         true
     }
 
-    fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}
+    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
+        if let Some(cell) = &mut self.cell {
+            ctx.register_child(cell);
+        }
+    }
+
+    fn on_action(&mut self, ctx: &mut ActionCtx<'_>, _props: &mut PropertiesMut<'_>, action: &ErasedAction, source: WidgetId) {
+        self.cell_action(ctx, action, source);
+    }
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, props: &mut PropertiesMut<'_>, event: &Update) {
         self.do_update(ctx, props, event);
@@ -62,6 +70,8 @@ impl Widget for TextEditor {
     }
 
     fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::new()
+        self.cell.iter().map(|cell| cell.id()).collect()
     }
 }
+
+impl masonry::core::AllowRawMut for TextEditor {}

@@ -16,7 +16,7 @@ fn table_cells_are_edited_in_place() {
     named(&mut root, NamedKey::Tab);
     named(&mut root, NamedKey::Tab);
     typing(&mut root, "Q");
-    assert!(text(&root).contains("| Q | <!--q-empty--> |"), "{}", text(&root));
+    assert!(text(&root).contains("| Q |  |"), "{}", text(&root));
     named(&mut root, NamedKey::Escape);
     typing(&mut root, "!");
     assert!(text(&root).ends_with("!после"), "{}", text(&root));
@@ -67,9 +67,11 @@ fn a_composed_word_stays_in_the_tapped_cell() {
     click(&mut root, 60.0, 50.0);
     for (word, at) in [("ко", 4), ("кот", 6)] {
         root.handle_text_event(TextEvent::Ime(Ime::Preedit(word.into(), Some((at, at)))));
-        assert_eq!(text(&root), format!("| a{word} | b |\n| --- | --- |\n| 1 | 2 |\nпосле"));
-        let editor = root.get_widget(super::support::editor_id(&root)).unwrap();
-        assert_eq!(editor.downcast::<TextEditor>().unwrap().inner().surrounding(None), (0, "a".into(), 1, 1));
+        let _ = root.redraw();
+        assert_eq!(text(&root), "| a | b |\n| --- | --- |\n| 1 | 2 |\nпосле", "черновик набора попал в файл раньше подтверждения");
+        let cell = root.get_widget(root.focused_widget().expect("фокус")).unwrap();
+        let cell = cell.downcast::<TextEditor>().expect("фокус не в редакторе ячейки").inner();
+        assert_eq!(cell.surrounding(None), (0, "a".into(), 1, 1));
     }
     root.handle_text_event(TextEvent::Ime(Ime::Commit("кот".into())));
     typing(&mut root, "!");

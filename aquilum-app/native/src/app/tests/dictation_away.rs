@@ -16,6 +16,7 @@ pub(super) fn start(h: &mut Harness, note: std::path::PathBuf) {
 pub(super) fn say(h: &mut Harness, phrase: &str) {
     h.app.dictation.hear(Phase::Listening, vec![(None, Update::Final(phrase.to_owned()))]);
     h.app.on_dictation(&mut h.root);
+    h.deliver();
 }
 
 fn stop(h: &mut Harness) {
@@ -148,6 +149,7 @@ fn a_note_renamed_on_pause_still_receives_the_resumed_dictation() {
     say(&mut h, "После паузы.");
     assert_eq!(h.body_text(), "текст После паузы.");
     stop(&mut h);
+    h.app.persist();
     assert_eq!(std::fs::read_to_string(&call).unwrap(), "текст После паузы.");
 }
 

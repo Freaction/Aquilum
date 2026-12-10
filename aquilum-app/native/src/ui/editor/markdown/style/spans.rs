@@ -5,7 +5,7 @@ use super::super::super::embed::{MediaView, formula, media};
 use super::super::super::resolve::{Fetch, Media, Resolver};
 use super::super::brushes::{ACCENT, LINK, LINK_MISSING, MUTED, SYNTAX, tag_brush};
 use super::super::inline::{Kind, hashtags, inline};
-use super::super::metrics::{INLINE_CODE_PADDING, SCRIPT, TAG_PADDING};
+use super::super::metrics::{INLINE_CODE_PADDING, SCRIPT, TAG_PADDING, WARNING_BASELINE, WARNING_GAP, WARNING_ICON};
 use super::super::{Boxed, Decor, Link};
 use super::Context;
 use super::super::reveal::Part;
@@ -113,8 +113,15 @@ pub(super) fn style_spans(builder: &mut RangedBuilder<'_, BrushIndex>, text: &st
             Kind::BlockId => push(builder, StyleProperty::Brush(MUTED), inner),
             Kind::Footnote => push(builder, StyleProperty::Brush(ACCENT), inner),
             Kind::Link | Kind::Reader => {
-                let missing = span.target.as_ref().is_some_and(|(target, wiki)| *wiki && unresolved.contains(target.trim()));
-                let brush = if missing { LINK_MISSING } else { LINK };
+                let gap = span.target.as_ref().filter(|(_, wiki)| *wiki).and_then(|(target, _)| unresolved.get(target.trim()));
+                if let Some(Some(warning)) = gap
+                    && !shown
+                {
+                    let side = fonts.size * WARNING_ICON;
+                    builder.push_inline_box(InlineBox { id: decor.boxes.len() as u64, kind: InlineBoxKind::InFlow, index: inner.end, width: side * (1.0 + WARNING_GAP), height: side, baseline: Some(side * WARNING_BASELINE), vertical_align: VerticalAlign::BASELINE });
+                    decor.boxes.push(Boxed::Warning(warning.clone()));
+                }
+                let brush = if gap.is_some() { LINK_MISSING } else { LINK };
                 push(builder, StyleProperty::Brush(brush.clone()), inner.clone());
                 push(builder, StyleProperty::Underline(true), inner.clone());
                 push(builder, StyleProperty::UnderlineBrush(Some(brush)), inner);

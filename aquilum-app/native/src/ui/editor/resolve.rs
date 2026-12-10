@@ -1,10 +1,12 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use masonry::kurbo::Point;
 use masonry::peniko::ImageBrush;
 
 use super::table::Command;
+
+pub type Unresolved = HashMap<String, Option<String>>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Fetch<T> {
@@ -89,7 +91,7 @@ pub trait Resolver: Send + Sync {
     fn suggest_min(&self) -> Option<usize> {
         None
     }
-    fn unresolved(&self) -> (Arc<HashSet<String>>, u64) {
+    fn unresolved(&self) -> (Arc<Unresolved>, u64) {
         (Arc::default(), 0)
     }
     fn resolve(&self, _targets: Vec<String>) {}

@@ -27,10 +27,7 @@ impl TextEditor {
     }
 
     pub(super) fn caret(&self) -> Rect {
-        if let Some((caret, _)) = self.table_caret() {
-            return caret;
-        }
-        let preview = self.speech_preview.as_ref().filter(|(at, _)| *at <= self.focus && self.doc.at_offset(*at) == self.doc.at_offset(self.focus)).map_or(0, |(_, text)| text.len());
+        let preview = self.speech_preview.as_ref().filter(|(place, _)| place.start <= self.focus && self.doc.at_offset(place.start) == self.doc.at_offset(self.focus)).map_or(0, |(_, text)| text.len());
         let compose = self.compose.as_ref().map_or(preview, |(_, cursor)| cursor.map_or(0, |(start, _)| start));
         self.caret_at(self.focus, compose, self.affinity)
     }
@@ -83,18 +80,13 @@ impl TextEditor {
         if let Some((line, _)) = self.drawn_row(y) {
             return (self.doc.paragraph(line).start, Affinity::Downstream);
         }
-        let i = self.doc.at_y(y);
-        let p = self.doc.paragraph(i);
-        if let Some(head) = self.doc.fold_head(i) {
+        if let Some(head) = self.doc.fold_head(self.doc.at_y(y)) {
             let below = point.y > (self.doc.top(head) + self.doc.bottom(head)) / 2.0;
             return (if below { (self.doc.folded_end(head) + 1).min(self.doc.len()) } else { self.doc.paragraph(head).start }, Affinity::Downstream);
         }
-        let Some(layout) = p.laid() else { return (p.start, Affinity::Downstream) };
-        let (local, affinity) = caret::hit(layout, self.doc.slice(p.range()), point - self.doc.origin(i));
-        (p.start + local, affinity)
+        self.doc.hit(point)
     }
 
-    /// Ряд нарисованного блока под `y`: строка исходника, которую показывает ряд (книга группы, иначе первая строка блока), и верх ряда.
     pub(super) fn drawn_row(&self, y: f64) -> Option<(usize, f64)> {
         let head = self.doc.fold_head(self.doc.at_y(y))?;
         let Some(crate::ui::editor::embed::View::Drawing(drawing)) = self.doc.paragraph(head).embed.map(|e| &e.view) else { return None };
@@ -103,7 +95,6 @@ impl TextEditor {
         Some((head + line, top + row))
     }
 
-    /// Строка под нажатием остаётся под указателем, даже если нажатие раскрыло исходник блока и высоты поменялись.
     pub(super) fn hold_pressed(&mut self, point: Point) {
         let y = (point - self.shift()).y;
         if self.single_line || y < 0.0 || y >= self.doc.height() {

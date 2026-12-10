@@ -76,8 +76,12 @@ impl Document {
             self.anchor = Some((at, now));
         }
         self.evict(&pinned);
+        self.spare.clear();
+        self.seat();
         if let Some(resolver) = &self.resolver {
-            resolver.sweep();
+            if !self.cell {
+                resolver.sweep();
+            }
             if !wanted.is_empty() {
                 resolver.resolve(wanted);
             }

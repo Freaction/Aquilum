@@ -28,9 +28,11 @@ impl App {
     pub(in crate::app) fn replace_root(&mut self, root: &mut RenderRoot) {
         let reading = self.reader.is_some();
         self.close_reader(root);
+        let spot = self.dictation_spot(root);
         let widget = self.build_ui();
         root.set_default_properties(Arc::new(theme::default_properties()));
         root.edit_widget_with_tag(ROOT_TAG, |mut slot| Slot::set_child(&mut slot, widget));
+        self.place_dictation(root, spot);
         self.render_panel(root);
         self.update.bar = None;
         self.show_update_bar(root);

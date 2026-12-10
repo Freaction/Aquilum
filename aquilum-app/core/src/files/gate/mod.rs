@@ -6,7 +6,7 @@ mod write;
 #[cfg(test)]
 mod tests;
 
-pub use moves::{move_across, rename};
+pub use moves::{move_across, rename, rename_base, rewrite};
 pub use trash::{restore, restore_deletion, trash};
 pub use versions::{restore_version, retrying, revert_version};
 pub use write::{copy, create, create_binary, edit, name_version, save, write, Saving};

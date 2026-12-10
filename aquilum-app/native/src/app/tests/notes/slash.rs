@@ -211,3 +211,23 @@ fn a_click_outside_closes_the_menu_and_typing_goes_on_in_the_note() {
     h.type_text("a");
     assert_eq!(h.body_text(), "/a", "после щелчка мимо набор не вернулся в заметку");
 }
+
+#[test]
+fn a_slash_in_a_table_cell_offers_only_what_a_cell_can_hold_and_a_list_takes_its_own_line() {
+    let mut h = editing("| a | b |\n| --- | --- |\n| c | d |\n<!--q-table:{\"merges\":[],\"cols\":[150,150]}-->\n\nконец", &[]);
+    let cell = {
+        let editor = h.app.note_ids.as_ref().unwrap().body.get(&h.root).unwrap();
+        editor.ctx().window_transform() * masonry::kurbo::Point::new(60.0, editor.inner().top_of(0).unwrap() + 52.0)
+    };
+    super::menu::press(&mut h, cell, PointerButton::Primary, 1);
+    h.type_text(" /");
+    let (_, offered) = menu(&mut h).expect("меню команд в ячейке не открылось");
+    let names = |indices: &[usize]| indices.iter().map(|&i| ALL[i].name()).collect::<Vec<_>>();
+    let fits: Vec<usize> = (0..ALL.len()).filter(|&i| !ALL[i].text().0.contains('\n') && ALL[i].text().1 == ALL[i].text().0.len()).collect();
+    assert_eq!(names(&offered), names(&fits), "в ячейке предложено не то");
+    assert!(fits.len() < ALL.len() - 5, "{:?}", names(&fits));
+    let bullets = (0..ALL.len()).find(|&i| ALL[i].text().0 == "- ").unwrap();
+    pick(&mut h, bullets);
+    h.type_text("x");
+    assert!(h.body_text().starts_with("| a<br>- x | b |"), "{:?}", h.body_text());
+}

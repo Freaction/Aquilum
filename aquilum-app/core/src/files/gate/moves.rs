@@ -3,16 +3,38 @@ use crate::app_core::Core;
 use crate::files::entries::rename_file_impl;
 use crate::files::error::FileCommandError;
 use crate::files::models::FileRenameResult;
-use crate::files::rename::rename_with_links;
+use crate::files::rename::{rename_with_links, renamed};
 use crate::history::Source;
-use crate::search::paths::{is_note, strip_root};
+use crate::search::paths::is_note;
+use crate::search::wiki::LinkRewrite;
 use std::path::{Path, PathBuf};
+use uuid::Uuid;
 use walkdir::WalkDir;
 
 pub fn rename(core: &Core, from: &Path, to: &Path) -> Result<FileRenameResult, FileCommandError> {
-    let root = core.known_roots().into_iter().filter(|root| strip_root(root, from).is_some()).max_by_key(|root| root.components().count());
-    let (rewrites, relocation) = relocating(core, from, to, || rename_with_links(&core.search, root.as_deref(), from, to))?;
-    let rewritten: Vec<PathBuf> = rewrites
+    let root = core.root_of(from);
+    let (rewrites, relocation) = relocating(core, from, to, || rename_with_links(core, root.as_deref(), from, to))?;
+    let rewritten = rewrite(core, rewrites);
+    let mut changed = vec![from.to_path_buf(), to.to_path_buf()];
+    changed.extend(rewritten.iter().cloned());
+    announce(core, relocation);
+    paths_changed(core, changed);
+    Ok(FileRenameResult { updated_paths: rewritten })
+}
+
+pub fn rename_base(core: &Core, base: Uuid, from: &Path, to: &Path) -> Result<Vec<PathBuf>, FileCommandError> {
+    let rewrites = renamed(from, to, core.plan_base_rename(from, to))?;
+    if let Err(error) = core.ui_state.move_workspace(base, to) {
+        let _ = rename_file_impl(to, from);
+        return Err(FileCommandError::Task { message: format!("{error:?}") });
+    }
+    let rewritten = rewrite(core, rewrites);
+    paths_changed(core, rewritten.clone());
+    Ok(rewritten)
+}
+
+pub fn rewrite(core: &Core, rewrites: Vec<LinkRewrite>) -> Vec<PathBuf> {
+    rewrites
         .into_iter()
         .filter(|rewrite| {
             edit(core, &rewrite.path, &rewrite.changes, Some(&rewrite.original_hash), Source::Links, None)
@@ -20,12 +42,7 @@ pub fn rename(core: &Core, from: &Path, to: &Path) -> Result<FileRenameResult, F
                 .is_ok()
         })
         .map(|rewrite| rewrite.path)
-        .collect();
-    let mut changed = vec![from.to_path_buf(), to.to_path_buf()];
-    changed.extend(rewritten.iter().cloned());
-    announce(core, relocation);
-    paths_changed(core, changed);
-    Ok(FileRenameResult { updated_paths: rewritten })
+        .collect()
 }
 
 pub fn move_across(core: &Core, from: &Path, to: &Path) -> Result<(), FileCommandError> {

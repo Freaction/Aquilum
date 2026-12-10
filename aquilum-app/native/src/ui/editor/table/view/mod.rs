@@ -3,11 +3,13 @@ use masonry::kurbo::{Point, Rect};
 use masonry::parley::Layout;
 
 use super::model::{Range2, Table};
-use crate::ui::editor::markdown::Decor;
+use crate::ui::editor::document::Document;
 
 mod hit;
 mod layout;
 mod paint;
+
+pub use layout::{Laid, Typeset};
 
 const PAD_Y: f64 = 12.0;
 const STRIP: f64 = 24.0;
@@ -34,8 +36,8 @@ pub struct Cell {
     pub row: usize,
     pub col: usize,
     pub rect: Rect,
-    pub layout: Layout<BrushIndex>,
-    pub decor: Decor,
+    pub doc: Document,
+    natural: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,6 +50,7 @@ pub enum Hit {
     AddRow,
     AddCol,
     Bar,
+    Thumb,
     Empty,
     Outside,
 }
@@ -68,6 +71,7 @@ pub struct Overlay {
     pub scroll_x: f64,
     pub hovered: bool,
     pub bar_active: bool,
+    pub editing: Option<(usize, usize)>,
     pub search: Option<crate::ui::editor::Search>,
     pub print: bool,
 }

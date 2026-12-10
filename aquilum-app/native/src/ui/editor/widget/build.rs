@@ -43,15 +43,18 @@ impl TextEditor {
             scroll_x: 0.0,
             focused: false,
             table: None,
-            hovered_table: None,
+            cell: None,
+            relay: None,
+            table_hover: None,
             embed_scrolls: std::collections::HashMap::new(),
             clips: Vec::new(),
             block_bar: None,
             copied: None,
             media: media::MediaState::default(),
             videos: crate::video::Owned::default(),
-            pointer_hover: false,
             hovered_link: None,
+            tip: crate::ui::widgets::Tip::new(false),
+            tip_text: String::new(),
             unit: None,
             suggest: None,
             find: find::Find::default(),
@@ -95,6 +98,9 @@ impl TextEditor {
     pub fn markdown(mut self) -> Self {
         let size = self.styles.inner().values().find_map(|p| if let StyleProperty::FontSize(s) = p { Some(*s) } else { None }).unwrap_or(16.0);
         self.doc.set_markdown(Some(Fonts::new(size, self.smart.callouts, self.smart.tags)));
+        if self.relay.is_none() {
+            self.cell = Some(TextEditor::cell_pod());
+        }
         self
     }
 

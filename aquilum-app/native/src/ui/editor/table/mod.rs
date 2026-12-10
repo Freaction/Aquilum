@@ -21,4 +21,4 @@ pub use markdown::parse_with;
 pub use syntax::{is_meta, is_row, is_separator};
 pub use model::Table;
 pub use session::{Drag, Outcome, Session};
-pub use view::{Hit, Line, Overlay, TableView};
+pub use view::{Hit, Laid, Overlay, TableView, Typeset};

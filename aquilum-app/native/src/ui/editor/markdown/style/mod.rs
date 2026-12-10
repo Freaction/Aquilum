@@ -5,14 +5,13 @@ mod heading;
 mod item;
 mod spans;
 
-use std::collections::HashSet;
 use std::ops::Range;
 
 use masonry::core::{BrushIndex, StyleProperty};
 use masonry::parley::{FontStyle, RangedBuilder};
 
 use super::super::embed::panel::{KINDS, PAD};
-use super::super::resolve::Resolver;
+use super::super::resolve::{Resolver, Unresolved};
 use super::blocks::{Block, Callout, Frame};
 use super::brushes::{HIDDEN, MUTED, SYNTAX};
 use super::metrics::{Fonts, LIST_LEVEL, TAB_SIZE};
@@ -29,7 +28,7 @@ pub use builder::push;
 
 pub struct Context<'a> {
     pub fonts: &'a Fonts,
-    pub unresolved: &'a HashSet<String>,
+    pub unresolved: &'a Unresolved,
     pub resolver: Option<&'a dyn Resolver>,
     pub inside: bool,
     pub gutter: usize,

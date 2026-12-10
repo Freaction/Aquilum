@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use aquilum_core::bases::Elsewhere;
 use aquilum_core::files::gate;
 use aquilum_core::history::Source;
 use aquilum_core::search::paths::{is_markdown, is_plain_text};
@@ -33,28 +35,43 @@ impl App {
     }
 
     fn open_wiki(&mut self, root: &mut RenderRoot, raw: &str, new_tab: bool) -> bool {
-        let attachment = crate::vault_files::resolve(self.tree.root(), split(raw).note).filter(|file| file.is_file() && !is_markdown(file) && !is_plain_text(file));
-        if let Some(file) = attachment {
-            system::open(&file.to_string_lossy());
-            return false;
+        let Some(home) = self.tree.root().map(Path::to_path_buf) else { return false };
+        let place = match self.workspace.core.elsewhere(raw) {
+            None => Some((home.clone(), raw)),
+            Some(Elsewhere::Base(base, inner)) => Some((base, inner)),
+            Some(Elsewhere::Twins(_) | Elsewhere::Unknown(_)) => None,
+        };
+        if let Some((base, inner)) = &place {
+            let attachment = crate::vault_files::resolve(Some(base.as_path()), split(inner).note).filter(|file| file.is_file() && !is_markdown(file) && !is_plain_text(file));
+            if let Some(file) = attachment {
+                system::open(&file.to_string_lossy());
+                return false;
+            }
+            if split(inner).note.is_empty() && *base != home {
+                return self.switch_workspace(root, base.clone()).title;
+            }
         }
-        let Some(path) = self.wiki_note(root, raw) else { return false };
+        let Some(path) = self.wiki_note(root, &home, raw, place) else { return false };
         let offset = split(raw).anchor.and_then(|anchor| self.anchor_offset(&path, anchor));
         self.open_at(root, path, new_tab, offset.map(Reveal::At))
     }
 
-    fn wiki_note(&mut self, root: &mut RenderRoot, raw: &str) -> Option<PathBuf> {
+    fn wiki_note(&mut self, root: &mut RenderRoot, home: &Path, raw: &str, place: Option<(PathBuf, &str)>) -> Option<PathBuf> {
         let current = self.note.as_ref().map(|n| n.path.clone());
-        if split(raw).note.is_empty() {
+        if place.as_ref().is_some_and(|(_, inner)| split(inner).note.is_empty()) {
             return current;
         }
-        let workspace = self.tree.root()?.to_path_buf();
-        let source = current.unwrap_or_else(|| workspace.clone());
-        if let Some(path) = self.workspace.core.search.resolve_wiki_link(&workspace, &source, raw) {
+        let core = Arc::clone(&self.workspace.core);
+        let source = current.unwrap_or_else(|| home.to_path_buf());
+        if let Some(path) = core.resolve_wiki_link(home, &source, raw) {
             return Some(path);
         }
-        let base = if split(raw).note.contains(['/', '\\']) { workspace } else { crate::vault_files::notes_dir(&self.workspace.core, &workspace) };
-        let path = links::linked_file_path(&base, raw)?;
+        let Some((base, inner)) = place else {
+            self.show_workspaces(root, links::base_warning(&core, raw));
+            return None;
+        };
+        let folder = if split(inner).note.contains(['/', '\\']) { base } else { crate::vault_files::notes_dir(&core, &base) };
+        let path = links::linked_file_path(&folder, inner)?;
         self.create_linked_note(root, &path).then_some(path)
     }
 

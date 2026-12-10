@@ -1,3 +1,6 @@
+mod align;
+#[cfg(test)]
+mod cell_tests;
 mod checkpoints;
 mod classify;
 mod edges;
@@ -34,13 +37,12 @@ mod window;
 #[cfg(test)]
 mod window_tests;
 
-use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::Arc;
 
 use super::embed::View;
 use super::markdown::{self, Fonts};
-use super::resolve::Resolver;
+use super::resolve::{Resolver, Unresolved};
 pub use paragraph::Paragraph;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -81,8 +83,12 @@ pub struct Document {
     width: Option<f32>,
     pub markdown: Option<Fonts>,
     pub resolver: Option<Arc<dyn Resolver>>,
-    unresolved: (Arc<HashSet<String>>, u64),
-    pub editing: Option<(usize, (usize, usize))>,
+    unresolved: (Arc<Unresolved>, u64),
+    pub editing: Option<(usize, (usize, usize), f64)>,
+    pub cell: bool,
+    pub align: masonry::parley::Alignment,
+    slots: Vec<(f64, f64)>,
+    spare: std::collections::HashMap<String, Vec<super::table::Laid>>,
     pub uncropped: Option<usize>,
     pub resized: Option<(usize, f64)>,
     pub source: Option<usize>,
@@ -139,6 +145,10 @@ impl Document {
             resolver: None,
             unresolved: (Arc::default(), 0),
             editing: None,
+            cell: false,
+            align: masonry::parley::Alignment::Start,
+            slots: Vec::new(),
+            spare: Default::default(),
             uncropped: None,
             resized: None,
             source: None,

@@ -47,6 +47,39 @@ pub fn strip_root<'a>(root: &Path, path: &'a Path) -> Option<&'a Path> {
     inside.then_some(rest.as_path())
 }
 
+pub fn root_of<'a>(roots: &'a [PathBuf], path: &Path) -> Option<&'a PathBuf> {
+    roots.iter().filter(|root| strip_root(root, path).is_some()).max_by_key(|root| root.components().count())
+}
+
+pub fn roots_ending_with<'a>(roots: &'a [PathBuf], tail: &str) -> Vec<&'a PathBuf> {
+    let wanted = tail.split(['/', '\\']).map(str::trim).filter(|part| !part.is_empty()).map(fold).collect::<Vec<_>>();
+    roots
+        .iter()
+        .filter(|root| {
+            let parts = folders(root);
+            !wanted.is_empty() && parts.len() >= wanted.len() && parts[parts.len() - wanted.len()..].iter().zip(&wanted).all(|(part, wanted)| fold(part) == *wanted)
+        })
+        .collect()
+}
+
+pub fn base_name(roots: &[PathBuf], root: &Path) -> Option<String> {
+    let parts = folders(root);
+    (1..=parts.len()).map(|length| parts[parts.len() - length..].join("/")).find(|tail| roots_ending_with(roots, tail).len() == 1)
+}
+
+pub fn folders(root: &Path) -> Vec<String> {
+    root.components()
+        .filter_map(|component| match component {
+            Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn fold(text: &str) -> String {
+    text.nfc().collect::<String>().to_lowercase()
+}
+
 pub fn slash_path(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }

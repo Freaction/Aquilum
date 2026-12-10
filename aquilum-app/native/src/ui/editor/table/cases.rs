@@ -1,19 +1,16 @@
 use super::commands::Command;
 use super::markdown::{parse, parse_with};
-use super::model::{Align, Range2, Table};
+use super::model::{Align, Table};
 use super::session::{Outcome, Session};
 use super::syntax::{is_meta, is_row, is_separator};
 use super::tests::{blank_view, table};
 
-fn typed(source: &str, cell: (usize, usize), caret: usize, text: &str) -> Table {
-    let t = table(source);
-    let view = blank_view(&t);
-    let mut session = Session::new(0);
-    session.active = Some(cell);
-    session.caret = caret;
-    session.anchor = caret;
-    let Outcome::Write(model) = session.insert(&view, text) else { panic!("правка не записана") };
-    model
+fn typed(source: &str, (r, c): (usize, usize), caret: usize, text: &str) -> Table {
+    let mut t = table(source);
+    let mut value = t.value(r, c).to_owned();
+    value.insert_str(caret, text);
+    t.set(r, c, &value);
+    t
 }
 
 fn round_trip(source: &str) {
@@ -49,6 +46,47 @@ fn typed_pipe_is_escaped_and_survives_a_second_pass() {
 }
 
 #[test]
+fn line_breaks_in_a_cell_are_written_as_br_and_read_back_in_any_spelling() {
+    let t = table("| a<br>b | c<br/>d<br />e |\n| --- | --- |\n| - раз<br>- два |  |");
+    assert_eq!((t.value(0, 0), t.value(0, 1), t.value(1, 0)), ("a\nb", "c\nd\ne", "- раз\n- два"));
+    assert_eq!(t.serialize(), "| a<br>b | c<br>d<br>e |\n| --- | --- |\n| - раз<br>- два |  |");
+    let mut edited = t.clone();
+    edited.set(1, 1, "первая\n\nвторая\n");
+    assert_eq!(edited.value(1, 1), "первая\n\nвторая\n");
+    assert_eq!(table(&edited.serialize()).value(1, 1), "первая\n\nвторая\n");
+}
+
+#[test]
+fn a_place_in_a_cell_maps_to_its_source_offset_and_back() {
+    let source = "> | a\\|b | x<br>- y |\n> | --- | --- |\n> | ^^ | \\<br>z |\n> <!--q-table:{\"merges\":[[0,0,1,0]]}-->";
+    let lines: Vec<&str> = source.split('\n').map(|line| &line[2..]).collect();
+    let t = parse(&lines).unwrap();
+    let cases = [((0, 0), 0, "a"), ((0, 0), 1, "\\"), ((0, 0), 2, "b"), ((0, 0), 3, " "), ((0, 1), 1, "<"), ((0, 1), 2, "-"), ((0, 1), 5, " "), ((1, 1), 0, "\\"), ((1, 1), 4, "z")];
+    for (cell, local, at) in cases {
+        let offset = t.source_offset(source, 2, cell, local).unwrap();
+        assert_eq!(&source[offset..offset + 1], at, "{cell:?} {local}");
+        assert_eq!(t.place(source, 2, offset), Some((cell, local)), "{cell:?} {local}");
+    }
+    let inside = source.find("<br>").unwrap() + 2;
+    assert_eq!(t.place(source, 2, inside), Some(((0, 1), 1)));
+    let covered = source.find("^^").unwrap();
+    assert_eq!(t.place(source, 2, covered), Some(((0, 0), 0)));
+    assert_eq!(t.place(source, 2, source.find("---").unwrap()), None);
+    assert_eq!(t.place(source, 2, source.find("<!--").unwrap()), None);
+    assert_eq!(t.place(source, 2, 0), Some(((0, 0), 0)));
+    assert_eq!(t.source_offset(source, 2, (2, 0), 0), None);
+}
+
+#[test]
+fn a_br_tag_typed_as_text_stays_text() {
+    let mut t = table("| a | b |\n| --- | --- |\n| 1 | 2 |");
+    t.set(1, 0, "тег <br> и <br/>\nперенос");
+    let text = t.serialize();
+    assert!(text.contains("| тег \\<br> и \\<br/><br>перенос |"), "{text}");
+    assert_eq!(table(&text).value(1, 0), "тег <br> и <br/>\nперенос");
+}
+
+#[test]
 fn backslash_before_a_pipe_never_splits_a_cell() {
     let source = "| x\\\\|y | z |\n| --- | --- |\n| 1 | 2 |";
     let t = table(source);
@@ -63,18 +101,26 @@ fn short_rows_are_padded_with_explicit_empty_cells() {
     assert_eq!(t.cols(), 3);
     assert_eq!((t.value(1, 0), t.value(1, 1), t.value(1, 2)), ("только одна", "", ""));
     assert!(t.merges.is_empty());
-    assert_eq!(t.serialize(), "| A | B | C |\n| --- | --- | --- |\n| только одна | <!--q-empty--> | <!--q-empty--> |");
+    assert_eq!(t.serialize(), "| A | B | C |\n| --- | --- | --- |\n| только одна |  |  |");
     let single = table("| A | B |\n|---|---|\n| 1 |");
     assert!(single.merges.is_empty());
     assert_eq!(single.value(1, 1), "");
 }
 
 #[test]
-fn real_empty_cells_stay_distinct_from_padding() {
+fn an_empty_cell_after_a_value_is_its_own_cell_as_in_gfm() {
     let t = table("| A | B | C |\n|---|---|---|\n| 1 |   | 3 |\n| 4 |");
-    assert_eq!(t.merges, [Range2 { top: 1, left: 0, bottom: 1, right: 1 }]);
+    assert!(t.merges.is_empty(), "{:?}", t.merges);
     assert_eq!(t.value(2, 0), "4");
     assert!(t.merge_at(2, 1).is_none() && t.merge_at(2, 2).is_none());
+}
+
+#[test]
+fn the_old_empty_marker_reads_as_an_empty_cell_and_is_not_written_again() {
+    let t = table("| a | <!--q-empty--> |\n| --- | --- |\n| <!--q-empty--> | 2 |");
+    assert_eq!((t.value(0, 1), t.value(1, 0)), ("", ""));
+    assert!(t.merges.is_empty());
+    assert_eq!(t.serialize(), "| a |  |\n| --- | --- |\n|  | 2 |");
 }
 
 #[test]
@@ -93,7 +139,7 @@ fn rows_of_different_width_never_lose_cells() {
 #[test]
 fn blank_table_has_explicit_cells_and_parses_back() {
     let text = Table::empty(2, 2).serialize();
-    assert_eq!(text, "| <!--q-empty--> | <!--q-empty--> |\n| --- | --- |\n| <!--q-empty--> | <!--q-empty--> |");
+    assert_eq!(text, "|  |  |\n| --- | --- |\n|  |  |");
     let t = table(&text);
     assert_eq!((t.rows(), t.cols()), (2, 2));
     assert!(t.merges.is_empty());
@@ -116,7 +162,7 @@ fn meta_line_closes_the_table() {
 fn section_seven_cells_round_trip() {
     round_trip("| Левое | По центру | Правое |\n| :--- | :---: | ---: |\n| ячейка | `код` | **жирный** |");
     round_trip("| Символ | Описание | Ссылка |\n| --- | --- | --- |\n| `\\|` | вертикальная черта: \\| | [пример](https://example.com) |\n| `<>` | угловые скобки: &lt;&gt; | <https://example.com> |\n| ~~x~~ | зачёркнутый | ![img](https://via.placeholder.com/20) |");
-    round_trip("| [[вики-ссылкой]] | [[a\\|b]] | <https://example.com> |\n| --- | --- | --- |\n| ~~зачёркнутым~~ | <!--q-empty--> | x |");
+    round_trip("| [[вики-ссылкой]] | [[a\\|b]] | <https://example.com> |\n| --- | --- | --- |\n| ~~зачёркнутым~~ |  | x |");
 }
 
 #[test]
@@ -149,41 +195,6 @@ fn trailing_spaces_are_kept_only_in_the_cell_being_edited() {
     let padded = parse_with(&source, Some((1, 0))).unwrap();
     assert_eq!(padded.value(1, 0), format!("ячейка{}", " ".repeat(12)));
     assert_eq!(padded.serialize().lines().last(), Some("| ячейка             | 2 |"));
-}
-
-#[test]
-fn words_with_spaces_can_be_typed_one_key_at_a_time() {
-    let mut text = "| a | b |\n| --- | --- |\n| 1 | 2 |".to_owned();
-    let mut session = Session::new(0);
-    session.active = Some((0, 0));
-    session.caret = 1;
-    session.anchor = 1;
-    for key in " hello  world".chars() {
-        let lines: Vec<&str> = text.split('\n').collect();
-        let view = blank_view(&parse_with(&lines, Some((0, 0))).unwrap());
-        let Outcome::Write(model) = session.insert(&view, &key.to_string()) else { panic!("правка не записана") };
-        text = model.serialize();
-    }
-    assert_eq!(table(&text).value(0, 0), "a hello  world");
-    assert_eq!(session.caret, "a hello  world".len());
-}
-
-#[test]
-fn a_cell_deletes_by_character_and_by_word_in_both_directions() {
-    let deleted = |forward: bool, word: bool, caret: usize| {
-        let t = table("| раз два | b |\n| --- | --- |\n| 1 | 2 |");
-        let view = blank_view(&t);
-        let mut session = Session::new(0);
-        session.active = Some((0, 0));
-        (session.caret, session.anchor) = (caret, caret);
-        let Outcome::Write(model) = session.delete(&view, forward, word) else { panic!("правка не записана") };
-        model.value(0, 0).to_owned()
-    };
-    assert_eq!(deleted(false, false, 13), "раз дв");
-    assert_eq!(deleted(false, true, 13), "раз ");
-    assert_eq!(deleted(true, false, 0), "аз два");
-    assert_eq!(deleted(true, true, 0), " два");
-    assert_eq!(deleted(true, true, 6), "раз");
 }
 
 #[test]

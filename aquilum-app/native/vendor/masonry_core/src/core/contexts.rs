@@ -256,6 +256,10 @@ impl QueryCtx<'_> {
     pub fn property_cache(&self) -> &PropertyCache {
         &self.widget_state.property_cache
     }
+
+    pub fn pointer_type(&self) -> crate::core::PointerType {
+        self.global_state.last_pointer_type
+    }
 }
 
 impl_context_method!(
@@ -532,6 +536,26 @@ impl_context_method!(ActionCtx<'_>, EventCtx<'_>, {
         self.is_handled
     }
 
+    /// Gives up [text focus].
+    ///
+    /// This should only be called by a widget that currently has focus.
+    ///
+    /// [text focus]: crate::doc::masonry_concepts#text-focus
+    pub fn resign_focus(&mut self) {
+        trace!("resign_focus");
+        if self.has_focus_target() {
+            self.global_state.next_focused_widget = None;
+        } else {
+            warn!(
+                "resign_focus can only be called by the currently focused widget {} \
+                 or one of its ancestors.",
+                self.widget_id()
+            );
+        }
+    }
+});
+
+impl_context_method!(ActionCtx<'_>, EventCtx<'_>, LayoutCtx<'_>, {
     /// Requests [text focus].
     ///
     /// Because only one widget can be focused at a time, multiple focus requests
@@ -555,24 +579,6 @@ impl_context_method!(ActionCtx<'_>, EventCtx<'_>, {
     pub fn set_focus(&mut self, target: WidgetId) {
         trace!("set_focus target={:?}", target);
         self.global_state.next_focused_widget = Some(target);
-    }
-
-    /// Gives up [text focus].
-    ///
-    /// This should only be called by a widget that currently has focus.
-    ///
-    /// [text focus]: crate::doc::masonry_concepts#text-focus
-    pub fn resign_focus(&mut self) {
-        trace!("resign_focus");
-        if self.has_focus_target() {
-            self.global_state.next_focused_widget = None;
-        } else {
-            warn!(
-                "resign_focus can only be called by the currently focused widget {} \
-                 or one of its ancestors.",
-                self.widget_id()
-            );
-        }
     }
 });
 

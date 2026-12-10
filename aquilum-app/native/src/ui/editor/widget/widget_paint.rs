@@ -1,11 +1,10 @@
 use std::ops::{Range, RangeInclusive};
-use masonry::core::{PaintCtx, PropertiesRef, render_text};
+use masonry::core::{PaintCtx, PropertiesRef};
 use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, Rect, RoundedRect};
-use masonry::parley::{Affinity, BoundingBox, Cursor};
+use masonry::kurbo::RoundedRect;
 use masonry::properties::{ContentColor, SelectionColor};
-use super::Fold;
 use crate::ui::editor::markdown;
+use crate::ui::editor::sheet::{Chrome, Sheet};
 use super::TextEditor;
 use crate::ui::theme;
 use crate::ui::tokens::size;
@@ -22,20 +21,10 @@ impl TextEditor {
             self.doc.ensure(first..=last, fcx, lcx, &self.styles, self.focused.then(|| self.selection()).as_ref());
         }
         let shown = first..=last;
-        let texts: Vec<usize> = shown.clone().filter(|&i| {
-            let p = self.doc.paragraph(i);
-            p.laid().is_some() && !matches!((p.fold, &p.embed), (Fold::Member, _) | (Fold::Head, Some(_)))
-        }).collect();
         let color = props.get::<ContentColor>(ctx.property_cache()).color;
         let tm = theme::current();
         let palette = markdown::palette(&tm, color);
-        let markdown = self.doc.markdown.is_some();
-        if markdown {
-            self.clips = self.paint_blocks(painter, first, last, &palette);
-            for &i in &texts {
-                self.paint_backdrop(painter, i);
-            }
-        }
+        self.clips = self.sheet().under(painter, shown.clone(), &palette);
         let range = self.selection();
         if !range.is_empty() && ctx.is_focus_target() {
             let sel_color = props.get::<SelectionColor>(ctx.property_cache()).color;
@@ -48,29 +37,29 @@ impl TextEditor {
         for found in self.find_marks(&shown) {
             self.paint_range(painter, shown.clone(), found.clone(), tm.search_match_bg);
         }
-        for (i, top, _) in self.doc.placed(shown) {
+        let sheet = self.sheet();
+        for (i, top, embed) in sheet.embeds(shown.clone()) {
             let p = self.doc.paragraph(i);
-            let (Fold::Head | Fold::Above, Some(embed)) = (p.fold, &p.embed) else { continue };
-            let mut overlay = match &self.table {
-                Some(session) if session.start == p.start => session.overlay(self.hovered_table == Some(p.start)),
-                _ => super::super::table::Overlay { hovered: self.hovered_table == Some(p.start), scroll_x: self.embed_scroll_x(p.start), ..Default::default() },
-            };
+            let mut overlay = self.table.as_ref().filter(|session| session.start == p.start).map(|session| session.overlay()).unwrap_or_default();
+            overlay.hover = self.table_hover.filter(|(start, _)| *start == p.start).map(|(_, hit)| hit);
+            overlay.hovered |= overlay.hover.is_some();
+            overlay.bar_active |= overlay.hover == Some(super::super::table::Hit::Thumb);
+            overlay.scroll_x = self.embed_scroll_x(p.start);
             overlay.print = self.doc.print;
             overlay.search = self.block_search(p.start..self.doc.folded_end(i));
             let media = self.media_overlay(p.start);
             if media.video.is_none() {
                 let hover = self.hovered_link.filter(|(start, _)| *start == p.start).map(|(_, hit)| hit);
-                embed.view.paint(painter, self.embed_x(i), top, &palette, &overlay, &media, hover);
+                embed.view.paint(painter, sheet.embed_x(i), top, &palette, &overlay, &media, hover);
                 self.paint_block_bar(painter, p.start);
             }
             self.paint_link_hover(painter, i);
         }
-        for i in texts {
-            if markdown {
-                self.paint_marks(painter, i, &palette);
-            }
-            self.clipped(painter, i, |painter| render_text(painter, Affine::translate(self.shift() + self.doc.origin(i)), self.doc.paragraph(i).layout(), &palette, true));
-        }
+        sheet.over(painter, &self.clips, shown, &palette);
+    }
+
+    pub(super) fn sheet(&self) -> Sheet<'_> {
+        Sheet { doc: &self.doc, shift: self.shift(), width: self.inner_width(), shown: self.painted, chrome: self }
     }
 
     pub(super) fn do_post_paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
@@ -81,53 +70,27 @@ impl TextEditor {
             return;
         }
         if self.table_active() {
-            self.paint_table_caret(painter);
             return;
         }
         if !self.caret_visible {
             return;
         }
-        painter.fill(RoundedRect::from_rect(self.caret(), size::CARET_RADIUS), theme::current().caret_color).draw();
+        let caret = self.relay.as_ref().and_then(|relay| relay.clip).map_or(self.caret(), |clip| self.caret().intersect(clip));
+        painter.fill(RoundedRect::from_rect(caret, size::CARET_RADIUS), theme::current().caret_color).draw();
         self.paint_extra_carets(painter, theme::current().caret_color);
     }
 
     pub(super) fn paint_range(&self, painter: &mut Painter<'_>, shown: RangeInclusive<usize>, range: Range<usize>, color: masonry::peniko::Color) {
-        for i in shown {
-            let p = self.doc.paragraph(i);
-            if p.start > range.end || p.end() < range.start {
-                continue;
-            }
-            if p.fold == Fold::Head && p.embed.is_some() && range.start <= p.start && self.doc.folded_end(i) <= range.end {
-                let right = self.shift().x + self.inner_width() - p.frame.right();
-                painter.fill(Rect::new(self.embed_x(i), self.doc.top(i), right, self.doc.bottom(i)), color).draw();
-            }
-            if matches!(p.fold, Fold::Head | Fold::Member) || p.laid().is_none() {
-                continue;
-            }
-            let origin = self.doc.origin(i);
-            let layout = p.layout();
-            let a = range.start.max(p.start) - p.start;
-            let b = range.end.min(p.end()) - p.start;
-            self.clipped(painter, i, |painter| {
-                for (bounds, _) in markdown::range_rects(layout, a, b) {
-                    painter.fill(super::rect(BoundingBox::new(bounds.x0, bounds.y0, bounds.x1, bounds.y1), 0.0) + origin + self.shift(), color).draw();
-                }
-            });
-            if range.end > p.end() && b == p.len as usize {
-                let end = Cursor::from_byte_index(layout, p.len as usize, Affinity::Upstream).geometry(layout, 1.0);
-                painter.fill(super::rect(BoundingBox::new(end.x0, end.y0, end.x0 + 8.0, end.y1), 0.0) + origin + self.shift(), color).draw();
-            }
-        }
+        self.sheet().range(painter, &self.clips, shown, range, color);
+    }
+}
+
+impl Chrome for TextEditor {
+    fn code_button(&self, start: usize) -> Option<(bool, bool)> {
+        (!self.doc.print).then_some((self.hovered_link == Some((start, 0)), self.copied.is_some_and(|(at, _)| at == start)))
     }
 
-    pub(super) fn clipped(&self, painter: &mut Painter<'_>, i: usize, paint: impl FnOnce(&mut Painter<'_>)) {
-        let clip = self.clips.iter().find(|(lines, _)| lines.contains(&i)).map(|(_, clip)| *clip);
-        if let Some(clip) = clip {
-            painter.push_fill_clip(clip);
-        }
-        paint(painter);
-        if clip.is_some() {
-            painter.pop_clip();
-        }
+    fn block_bar(&self, painter: &mut Painter<'_>, start: usize) {
+        self.paint_block_bar(painter, start);
     }
 }

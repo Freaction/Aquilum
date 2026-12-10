@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use aquilum_core::search::paths::{is_markdown, is_plain_text, same_path};
+use aquilum_core::search::paths::{is_markdown, is_plain_text, same_path, strip_root};
 use masonry::app::RenderRoot;
 use masonry::widgets::IndexedStack;
 
@@ -59,7 +59,7 @@ impl App {
             Content::Note(path) if self.shows(&path) => self.reveal_pending(root, &path, true),
             Content::Note(path) => {
                 let Some(opened) = opened else { return false };
-                self.leave_note();
+                self.leave_note(root);
                 match opened {
                     Ok((note, text)) => {
                         self.open_error = None;
@@ -97,7 +97,7 @@ impl App {
     }
 
     fn leave_page(&mut self, root: &mut RenderRoot) {
-        self.leave_note();
+        self.leave_note(root);
         self.drop_note_page(root);
         self.tree.set_active(root, None);
     }
@@ -125,12 +125,12 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn leave_note(&mut self) {
+    pub(in crate::app) fn leave_note(&mut self, root: &RenderRoot) {
         self.flush_view();
         self.view = None;
         self.restore = None;
         let note = self.note.take();
-        self.keep_dictating(note);
+        self.keep_dictating(root, note);
     }
 
     pub(in crate::app) fn show_page(&mut self, root: &mut RenderRoot, page: Page) {
@@ -170,6 +170,14 @@ impl App {
         if !book && !is_markdown(&path) && !is_plain_text(&path) {
             return false;
         }
+        if !self.holds(&path)
+            && let Some(base) = self.workspace.core.root_of(&path)
+        {
+            self.switch_workspace(root, base);
+            if !self.holds(&path) {
+                return false;
+            }
+        }
         let current = self.note.as_ref().map(|n| n.path.clone());
         self.pending_reveal = reveal.map(|reveal| (path.clone(), reveal));
         if book {
@@ -184,6 +192,10 @@ impl App {
             self.navigation.push(visited);
         }
         true
+    }
+
+    fn holds(&self, path: &Path) -> bool {
+        self.tree.root().is_some_and(|home| strip_root(home, path).is_some())
     }
 
     pub(in crate::app) fn new_tab(&mut self, root: &mut RenderRoot) -> Outcome {

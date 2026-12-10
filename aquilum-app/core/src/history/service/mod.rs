@@ -7,7 +7,7 @@ mod tests;
 use super::store;
 use crate::files::relocate::{move_folder, remove_empty_ancestors, Placement};
 use crate::files::trash::trash_path;
-use crate::search::paths::{identity, strip_root};
+use crate::search::paths::{identity, root_of, strip_root};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -104,11 +104,7 @@ impl HistoryService {
 }
 
 fn locate(state: &mut State, roots: Roots<'_>, note: &Path) -> Option<Located> {
-    let find = |roots: &[PathBuf]| {
-        roots.iter().find_map(|root| {
-            relative_inside(root, note).map(|relative| (root.clone(), relative))
-        })
-    };
+    let find = |roots: &[PathBuf]| root_of(roots, note).and_then(|root| relative_inside(root, note).map(|relative| (root.clone(), relative)));
     let (vault, relative) = find(&state.roots).or_else(|| {
         state.roots = roots();
         find(&state.roots)

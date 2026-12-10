@@ -1,9 +1,11 @@
 use crate::app_core::Core;
+use crate::bases::links::qualified;
 use crate::markdown::line::bounds;
 use crate::mcp::tools::workspace::indexed_vault;
 use crate::mcp::tools::shorten;
 use crate::search::headings::find_spot;
 use crate::search::pages::Pages;
+use crate::search::paths::relative_slash_path;
 use crate::text::cancel::Cancel;
 use crate::text::utf16::utf16_byte;
 use serde_json::{json, Value};
@@ -14,17 +16,16 @@ const CONTEXT_LIMIT: usize = 200;
 pub fn backlinks(core: &Core, arguments: &Value) -> Result<Value, String> {
     let vault = indexed_vault(core, arguments)?;
     let note = vault.note_argument(arguments)?;
-    let links = core
-        .search
-        .backlinks(&vault.root.to_string_lossy(), &note.to_string_lossy())
-        .map_err(|error| error.to_string())?;
+    let links = core.backlinks(&vault.root.to_string_lossy(), &note.to_string_lossy()).map_err(|error| error.to_string())?;
+    let bases = core.bases();
     let items = mentions(&links, |left, right| left.path == right.path)
         .into_iter()
         .map(|(first, count)| {
             let link = &links[first];
             let (heading, context) = link_context(Path::new(&link.path), link.offset);
+            let path = Path::new(&link.path);
             json!({
-                "path": vault.relative(Path::new(&link.path)),
+                "path": qualified(&bases, &vault.root, path, |base| relative_slash_path(base, path)),
                 "mentions": count,
                 "heading": heading,
                 "context": context,

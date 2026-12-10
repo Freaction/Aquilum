@@ -6,6 +6,10 @@ fn cell(h: &Harness, row: usize, col: usize, scale: f64) -> (f64, f64) {
     ((x0 + 40.0 + col as f64 * 160.0) * scale, (y0 + 18.0 + row as f64 * 40.0) * scale)
 }
 
+fn focused_selection(h: &Harness) -> String {
+    h.root.focused_widget().and_then(|id| h.root.get_widget(id)).and_then(|w| w.downcast::<crate::ui::editor::TextEditor>().map(|e| e.inner().selected())).unwrap_or_default()
+}
+
 fn drag(h: &mut Harness, from: (f64, f64), to: (f64, f64), count: u8, scale: f64) {
     let mut state = pointer(h, from.0, from.1, scale, true);
     state.count = count;
@@ -25,7 +29,7 @@ fn a_lost_release_does_not_keep_selecting_cells() {
     pointer(&mut h, b.0, b.1, spec.scale, false);
     h.deliver();
     let editor = h.app.note_ids.as_ref().unwrap().body.get(&h.root).unwrap();
-    assert_eq!(editor.inner().table_marks(), Some((false, 0)), "указатель без нажатой кнопки продолжил выделять ячейки");
+    assert_eq!(editor.inner().table_marks(), Some(false), "указатель без нажатой кнопки продолжил выделять ячейки");
 }
 
 #[test]
@@ -37,7 +41,7 @@ fn table_selection_leaves_no_stale_pixels_when_cleared_or_scrolled() {
         let report = frames.draw(h);
         assert_eq!(report.differ, 0, "{label}: частичный кадр расходится с полным в {} пикселях", report.differ);
         let editor = h.app.note_ids.as_ref().unwrap().body.get(&h.root).unwrap();
-        assert_eq!(editor.inner().table_marks().map(|(range, text)| (range, text > 0)), marks.map(|(range, text)| (range, text > 0)), "{label}: не то выделение");
+        assert_eq!(editor.inner().table_marks().map(|range| (range, !focused_selection(h).is_empty())), marks.map(|(range, text)| (range, text > 0)), "{label}: не то выделение");
     };
     let (a, b, c) = (cell(&h, 1, 0, spec.scale), cell(&h, 2, 0, spec.scale), cell(&h, 2, 1, spec.scale));
     click_at(&mut h, a, spec.scale);
@@ -108,7 +112,7 @@ fn drag_thumb_with_a_finger(compose: bool) -> (String, Option<(bool, usize)>, St
     h.deliver();
     let editor = h.app.note_ids.as_ref().unwrap().body.get(&h.root).unwrap();
     let focused = h.root.focused_widget() == Some(editor.ctx().widget_id());
-    (editor.inner().selected(), editor.inner().table_marks(), editor.inner().text().to_owned(), focused)
+    (editor.inner().selected(), editor.inner().table_marks().map(|range| (range, focused_selection(&h).len())), editor.inner().text().to_owned(), focused)
 }
 
 #[test]
@@ -120,4 +124,70 @@ fn a_finger_on_the_table_scrollbar_scrolls_the_table_and_selects_nothing() {
         assert!(selected.is_empty(), "набор слова {compose}: протяжка ползунка выделила текст {selected:?}");
         assert!(marks.is_none_or(|(range, text)| !range && text == 0), "набор слова {compose}: протяжка ползунка выделила ячейки {marks:?}");
     }
+}
+
+#[test]
+fn typing_in_a_cell_repaints_a_small_area_and_leaves_no_stale_pixels() {
+    let spec = FIXED;
+    let body = table_body(2).replace("| два | 2 |
+", "| два | 2 |
+<!--q-table:{\"merges\":[],\"cols\":[300,300]}-->
+");
+    let mut h = setup(spec, &body);
+    let mut frames = Frames::new(&mut h, spec, true);
+    let first = cell(&h, 1, 0, spec.scale);
+    click_at(&mut h, first, spec.scale);
+    frames.draw(&mut h);
+    let screen = u64::from(spec.width) * u64::from(spec.height);
+    let letter = |c: &str| (Key::Character(c.into()), Modifiers::empty());
+    let steps = [
+        ("буква", letter("ж")),
+        ("буква", letter("и")),
+        ("перенос строки в ячейке", (Key::Named(NamedKey::Enter), Modifiers::SHIFT)),
+        ("буква", letter("к")),
+        ("стирание", (Key::Named(NamedKey::Backspace), Modifiers::empty())),
+        ("стирание переноса", (Key::Named(NamedKey::Backspace), Modifiers::empty())),
+        ("следующая ячейка", (Key::Named(NamedKey::Tab), Modifiers::empty())),
+        ("буква", letter("з")),
+        ("выход из таблицы", (Key::Named(NamedKey::Escape), Modifiers::empty())),
+    ];
+    for (label, (key, modifiers)) in steps {
+        h.key(key, modifiers);
+        h.deliver();
+        let report = frames.draw(&mut h);
+        assert_eq!(report.differ, 0, "{label}: частичный кадр расходится с полным в {} пикселях", report.differ);
+        if label == "буква" {
+            assert!(report.raster > 0 && report.raster * 20 < screen, "{label}: перерисовано {} px из {screen}", report.raster);
+        }
+    }
+}
+
+#[test]
+fn a_closed_cell_draws_lists_tasks_quotes_and_alignment_exactly_like_the_open_one() {
+    let spec = FIXED;
+    let value = "- [ ] дело<br>- раз<br>  - вложенный<br>> цитата<br>1. пункт **жирный**<br>конец";
+    let mut h = setup(spec, &format!("| {value} | b |\n| :---: | --- |\n| 1 | 2 |\n<!--q-table:{{\"merges\":[],\"cols\":[250,100]}}-->\n\nпосле\n"));
+    let (width, height) = (spec.width as u16, spec.height as u16);
+    let pixels = |h: &mut Harness| {
+        let (layers, _) = h.root.redraw();
+        render_full(&layers, width, height, spec.scale).frame_pixels().to_vec()
+    };
+    let closed = pixels(&mut h);
+    let ids = h.app.note_ids.as_ref().unwrap();
+    let body = rect_of(&h, ids.body.id(), 1.0);
+    let top = ids.body.get(&h.root).unwrap().inner().top_of(0).unwrap();
+    click_at(&mut h, ((body.x0 + 150.0) * spec.scale, (body.y0 + top + 52.0) * spec.scale), spec.scale);
+    let _ = h.root.redraw();
+    let cell = h.root.focused_widget().and_then(|id| h.root.get_widget(id)).expect("ячейка не открылась");
+    let editor = cell.downcast::<crate::ui::editor::TextEditor>().expect("в ячейке не редактор").inner();
+    let bounds = cell.ctx().bounding_box();
+    let last = bounds.y0 + editor.top_of(editor.text().rfind("конец").unwrap()).unwrap();
+    click_at(&mut h, ((bounds.x0 + 150.0) * spec.scale, (last + 8.0) * spec.scale), spec.scale);
+    let open = pixels(&mut h);
+    let (x0, x1) = ((bounds.x0 * spec.scale).ceil() as usize, (bounds.x1 * spec.scale).floor() as usize);
+    let (y0, y1) = ((bounds.y0 * spec.scale).ceil() as usize, (last * spec.scale).floor() as usize);
+    let rows = |frame: &[u32]| (y0..y1).flat_map(|y| frame[y * usize::from(width) + x0..y * usize::from(width) + x1].to_vec()).collect::<Vec<u32>>();
+    let (closed, open) = (rows(&closed), rows(&open));
+    assert!(open.iter().any(|&p| p != open[0]), "открытая ячейка пуста");
+    assert_eq!(differing_pixels(&closed, &open), 0, "закрытая ячейка нарисована не так, как открытая");
 }

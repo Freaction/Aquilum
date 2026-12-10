@@ -164,3 +164,21 @@ fn crlf_text_is_stored_exactly_and_saving_it_again_adds_no_version() {
         [("первая\r\nвторая\r\n".to_owned(), Source::Agent), ("первая\r\nвторая\r\nтретья\r\n".to_owned(), Source::Agent)]
     );
 }
+
+#[test]
+fn a_note_of_a_base_nested_in_another_keeps_its_history_in_the_nested_base() {
+    let fixture = Fixture::new();
+    let history = fixture.service();
+    let nested = fixture.vault.join("Вложенная");
+    let note = nested.join("Идея.md");
+    let roots = || vec![fixture.vault.clone(), nested.clone()];
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(&note, "было").unwrap();
+    let original = history.original(&roots, &note);
+    fs::write(&note, "стало").unwrap();
+    let hash = hash_bytes("стало".as_bytes());
+    history.saved(&roots, &note, NoteWrite { text: &"стало", hash: &hash, source: Source::Me, name: None, change: None, original });
+
+    assert_eq!(texts(&history_dir(&nested, Path::new("Идея.md"))).last().map(|(text, _)| text.clone()), Some("стало".to_owned()));
+    assert!(!fixture.history_of("Вложенная/Идея.md").exists(), "история ушла бы во внешнюю базу");
+}

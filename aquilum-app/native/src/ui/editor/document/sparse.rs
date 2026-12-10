@@ -22,8 +22,8 @@ impl<T> Sparse<T> {
         self.0.insert(line, value);
     }
 
-    pub(super) fn remove(&mut self, line: usize) {
-        self.0.remove(&line);
+    pub(super) fn remove(&mut self, line: usize) -> Option<T> {
+        self.0.remove(&line)
     }
 
     pub(super) fn clear(&mut self) {

@@ -157,6 +157,24 @@ impl TextEditor {
         false
     }
 
+    pub(in crate::ui::editor::widget) fn media_cursor(&self, point: Point, reach: f64) -> Option<CursorIcon> {
+        let held = self.media.drag.map(|(_, drag)| match drag {
+            Drag::Resize { .. } => MediaHit::Grip,
+            Drag::Crop { handle, .. } => handle.map_or(MediaHit::CropBox, MediaHit::Handle),
+            Drag::Seek => MediaHit::Bar,
+        });
+        Some(match held.or_else(|| self.media_under(point, reach).map(|(_, hit)| hit))? {
+            MediaHit::Grip | MediaHit::Handle(0 | 4) => CursorIcon::NwseResize,
+            MediaHit::Handle(2 | 6) => CursorIcon::NeswResize,
+            MediaHit::Handle(1 | 5) => CursorIcon::NsResize,
+            MediaHit::Handle(_) => CursorIcon::EwResize,
+            MediaHit::Bar => CursorIcon::Grab,
+            MediaHit::Zoom | MediaHit::Align | MediaHit::Crop | MediaHit::Source | MediaHit::Play | MediaHit::Toggle | MediaHit::Mute | MediaHit::Full => CursorIcon::Pointer,
+            MediaHit::CropBox => CursorIcon::Move,
+            MediaHit::Image | MediaHit::Outside => CursorIcon::Default,
+        })
+    }
+
     pub(in crate::ui::editor::widget) fn media_release(&mut self, ctx: &mut EventCtx<'_>) {
         let Some((start, drag)) = self.media.drag.take() else { return };
         if drag == Drag::Seek {

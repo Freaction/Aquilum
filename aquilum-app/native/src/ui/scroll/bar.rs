@@ -98,13 +98,17 @@ impl Scrollbar {
         self.hovered || self.drag.is_some()
     }
 
-    pub fn cursor(&self) -> masonry::core::CursorIcon {
+    pub fn over(&self, at: Point, span: &Span) -> bool {
+        span.max() > 0.0 && self.thumb(span).contains(at)
+    }
+
+    pub fn cursor(&self, at: Point, span: &Span) -> masonry::core::CursorIcon {
         use masonry::core::CursorIcon;
-        if self.active() { CursorIcon::Grab } else { CursorIcon::Default }
+        if self.dragging() || self.over(at, span) { CursorIcon::Grab } else { CursorIcon::Default }
     }
 
     pub fn hover(&mut self, at: Option<Point>, span: &Span) -> bool {
-        let hovered = at.is_some_and(|at| span.max() > 0.0 && self.thumb(span).contains(at));
+        let hovered = at.is_some_and(|at| self.over(at, span));
         std::mem::replace(&mut self.hovered, hovered) != hovered
     }
 

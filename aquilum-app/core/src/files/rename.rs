@@ -2,17 +2,20 @@ use super::document::hash_file;
 use super::entries::rename_file_impl;
 use super::error::FileCommandError;
 use super::{rebase, references};
+use crate::app_core::Core;
 use crate::search::paths::same_path;
 use crate::search::wiki::LinkRewrite;
-use crate::search::SearchService;
 use std::path::Path;
 
-pub fn rename_with_links(service: &SearchService, root: Option<&Path>, old_path: &Path, new_path: &Path) -> Result<Vec<LinkRewrite>, FileCommandError> {
-    let mut rewrites = match old_path.is_dir() {
-        true => Vec::new(),
-        false => service.plan_links_for_rename(old_path, new_path).map_err(|error| FileCommandError::Task { message: error.to_string() })?,
+pub fn rename_with_links(core: &Core, root: Option<&Path>, old_path: &Path, new_path: &Path) -> Result<Vec<LinkRewrite>, FileCommandError> {
+    let (mut rewrites, across) = match old_path.is_dir() {
+        true => (Vec::new(), Vec::new()),
+        false => (
+            core.search.plan_links_for_rename(old_path, new_path).map_err(|error| FileCommandError::Task { message: error.to_string() })?,
+            core.plan_moves(None, &[(old_path.to_path_buf(), new_path.to_path_buf())]),
+        ),
     };
-    for found in root.map_or_else(Vec::new, |root| references::plan(root, old_path, new_path)) {
+    for found in root.map_or_else(Vec::new, |root| references::plan(root, old_path, new_path)).into_iter().chain(across) {
         match rewrites.iter_mut().find(|rewrite| same_path(&rewrite.path, &found.path)) {
             Some(rewrite) => {
                 rewrite.changes.extend(found.changes);
@@ -24,13 +27,18 @@ pub fn rename_with_links(service: &SearchService, root: Option<&Path>, old_path:
     renamed(old_path, new_path, rewrites)
 }
 
-fn renamed(old_path: &Path, new_path: &Path, rewrites: Vec<LinkRewrite>) -> Result<Vec<LinkRewrite>, FileCommandError> {
-    for rewrite in &rewrites {
+pub(crate) fn unchanged(rewrites: &[LinkRewrite]) -> Result<(), FileCommandError> {
+    for rewrite in rewrites {
         let actual = hash_file(&rewrite.path)?;
         if actual != rewrite.original_hash {
             return Err(FileCommandError::Conflict { expected_hash: rewrite.original_hash.clone(), actual_hash: Some(actual) });
         }
     }
+    Ok(())
+}
+
+pub(crate) fn renamed(old_path: &Path, new_path: &Path, rewrites: Vec<LinkRewrite>) -> Result<Vec<LinkRewrite>, FileCommandError> {
+    unchanged(&rewrites)?;
     rename_file_impl(old_path, new_path)?;
     Ok(rewrites
         .into_iter()

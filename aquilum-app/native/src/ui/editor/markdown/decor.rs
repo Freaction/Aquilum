@@ -1,7 +1,8 @@
 use std::ops::Range;
 
 use masonry::core::BrushIndex;
-use masonry::parley::{Cluster, Layout};
+use masonry::kurbo::{Point, Rect};
+use masonry::parley::{Cluster, Layout, PositionedLayoutItem};
 use masonry::peniko::ImageBrush;
 
 use super::super::embed::Formula;
@@ -11,6 +12,7 @@ use super::reveal::{Part, Reveal};
 pub enum Boxed {
     Formula(Formula),
     Image { image: ImageBrush, crop: [f64; 4] },
+    Warning(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -64,5 +66,22 @@ impl Decor {
         let (cluster, _) = Cluster::from_point_exact(layout, x as f32, y as f32)?;
         let at = cluster.text_range().start;
         self.links.iter().find(|l| l.label.start <= at && at < l.label.end)
+    }
+
+    pub fn placed<'a>(&'a self, layout: &'a Layout<BrushIndex>) -> impl Iterator<Item = (Rect, &'a Boxed)> + 'a {
+        layout.lines().flat_map(|line| line.items()).filter_map(|item| match item {
+            PositionedLayoutItem::InlineBox(b) => {
+                let rect = Rect::new(f64::from(b.x), f64::from(b.y), f64::from(b.x + b.width), f64::from(b.y + b.height));
+                self.boxes.get(b.id as usize).map(|boxed| (rect, boxed))
+            }
+            PositionedLayoutItem::GlyphRun(_) => None,
+        })
+    }
+
+    pub fn warning_at<'a>(&'a self, layout: &'a Layout<BrushIndex>, point: Point) -> Option<(Rect, &'a str)> {
+        self.placed(layout).find_map(|(rect, boxed)| match boxed {
+            Boxed::Warning(text) if rect.contains(point) => Some((rect, text.as_str())),
+            _ => None,
+        })
     }
 }

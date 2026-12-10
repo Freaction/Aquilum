@@ -47,6 +47,7 @@ pub fn definitions() -> Vec<Value> {
 }
 
 pub fn call(core: &Core, name: &str, arguments: &Value) -> Result<Value, String> {
+    core.settle();
     search::call(core, name, arguments)
         .or_else(|| notes::call(core, name, arguments))
         .or_else(|| frontmatter::call(core, name, arguments))

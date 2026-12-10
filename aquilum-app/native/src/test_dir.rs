@@ -48,3 +48,37 @@ pub fn moved(pointer: masonry::core::PointerInfo, current: masonry::core::Pointe
 pub fn primary(state: masonry::core::PointerState) -> masonry::core::PointerButtonEvent {
     masonry::core::PointerButtonEvent { pointer: MOUSE, button: Some(masonry::core::PointerButton::Primary), state }
 }
+
+pub type Signals = std::rc::Rc<std::cell::RefCell<Vec<masonry::app::RenderRootSignal>>>;
+
+pub fn watched(widget: masonry::core::NewWidget<dyn masonry::core::Widget>, width: u32, height: u32) -> (masonry::app::RenderRoot, Signals) {
+    let signals: Signals = std::rc::Rc::default();
+    let sink = std::rc::Rc::clone(&signals);
+    let mut root = masonry::app::RenderRoot::new(widget, move |signal| sink.borrow_mut().push(signal), options(width, height, 1.0));
+    crate::ui::theme::register_fonts(&mut root);
+    let _ = root.redraw();
+    (root, signals)
+}
+
+pub fn tip_frame(root: &mut masonry::app::RenderRoot, signals: &Signals) -> (Option<(String, masonry::core::WidgetId)>, bool) {
+    use masonry::app::RenderRootSignal;
+    crate::ui::timer::fire(root, std::time::Instant::now());
+    root.handle_window_event(masonry::core::WindowEvent::AnimFrame(std::time::Duration::from_millis(16)));
+    let (mut shown, mut removed) = (None, false);
+    let taken = std::mem::take(&mut *signals.borrow_mut());
+    for signal in taken {
+        match signal {
+            RenderRootSignal::NewLayer(masonry::core::LayerType::Tooltip(text), widget, at) => {
+                shown = Some((text, widget.id()));
+                root.add_layer(widget, at);
+            }
+            RenderRootSignal::RemoveLayer(id) => {
+                root.remove_layer(id);
+                removed = true;
+            }
+            _ => {}
+        }
+    }
+    let _ = root.redraw();
+    (shown, removed)
+}

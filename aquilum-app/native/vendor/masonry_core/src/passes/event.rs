@@ -161,6 +161,9 @@ pub(crate) fn run_on_pointer_event_pass(root: &mut RenderRoot, event: &PointerEv
     if !touch_motion && event_pos != root.global_state.last_mouse_pos {
         root.global_state.last_mouse_pos = event_pos;
     }
+    if let PointerEvent::Down(PointerButtonEvent { pointer, .. }) | PointerEvent::Up(PointerButtonEvent { pointer, .. }) | PointerEvent::Move(PointerUpdate { pointer, .. }) | PointerEvent::Enter(pointer) = event {
+        root.global_state.last_pointer_type = pointer.pointer_type;
+    }
     root.global_state.needs_pointer_pass = true;
 
     if root.global_state.inspector_state.is_picking_widget

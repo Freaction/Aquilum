@@ -2,8 +2,12 @@ use super::*;
 use crate::ui::editor::embed::View;
 use crate::ui::editor::table::{Command, Outcome, Session, Table, TableView};
 
+mod cell;
 mod keys;
 mod mouse;
+mod write;
+
+pub(super) use cell::Relay;
 
 impl TextEditor {
     fn table_under(&self, point: Point) -> Option<(usize, Point)> {
@@ -11,6 +15,12 @@ impl TextEditor {
             (p, View::Table(_), local) => Some((p.start, local)),
             _ => None,
         }
+    }
+
+    fn table_hit(&self, point: Point) -> Option<(usize, crate::ui::editor::table::Hit)> {
+        let (start, local) = self.table_under(point)?;
+        let (_, view) = self.doc.table_at(start)?;
+        Some((start, view.hit(local, self.embed_scroll_x(start), crate::ui::keymap::gesture::GRIP)))
     }
 
     fn session(&self, start: usize) -> Session {
@@ -33,22 +43,6 @@ impl TextEditor {
         Some((session, view))
     }
 
-    pub(super) fn table_cell(&self) -> Option<(&str, &Session)> {
-        let session = self.table.as_ref()?;
-        let (row, col) = session.active?;
-        let (_, view) = self.doc.table_at(session.start)?;
-        Some((view.model.value(row, col), session))
-    }
-
-    #[cfg(target_os = "android")]
-    pub(super) fn table_select(&mut self, anchor: usize, cursor: usize) -> bool {
-        let Some((session, view)) = self.table_parts() else { return false };
-        let Some((row, col)) = session.active else { return false };
-        let value = view.model.value(row, col);
-        (session.anchor, session.caret) = (value.floor_char_boundary(anchor), value.floor_char_boundary(cursor));
-        true
-    }
-
     pub(super) fn embed_scroll_x(&self, start: usize) -> f64 {
         match &self.table {
             Some(session) if session.start == start => session.scroll_x,
@@ -56,10 +50,10 @@ impl TextEditor {
         }
     }
 
-    fn remember_scroll(&mut self) {
-        if let Some(session) = &self.table {
-            self.embed_scrolls.insert(session.start, session.scroll_x);
-        }
+    fn remember_scroll(&mut self) -> bool {
+        let Some(session) = &self.table else { return false };
+        let before = self.embed_scrolls.insert(session.start, session.scroll_x);
+        session.active.is_some() && before.unwrap_or(0.0) != session.scroll_x
     }
 
     pub(super) fn table_active(&self) -> bool {
@@ -67,11 +61,11 @@ impl TextEditor {
     }
 
     pub(super) fn sync_editing(&mut self) {
-        self.doc.editing = self.table.as_ref().and_then(|s| s.active.map(|cell| (s.start, cell)));
+        self.doc.editing = self.table.as_ref().and_then(|s| s.active.map(|cell| (s.start, cell, s.height)));
     }
 
     fn apply(&mut self, ctx: &mut EventCtx<'_>, outcome: Outcome) {
-        self.remember_scroll();
+        let scrolled = self.remember_scroll();
         let editing = self.doc.editing;
         let relayout = match outcome {
             Outcome::None | Outcome::Copy(_) => return,
@@ -93,21 +87,10 @@ impl TextEditor {
         };
         self.sync_editing();
         self.restart_blink(ctx);
-        if relayout || self.doc.editing != editing {
+        if relayout || scrolled || self.doc.editing != editing {
             ctx.request_layout();
         }
         ctx.request_render();
-    }
-
-    pub(super) fn write_table(&mut self, model: &Table) {
-        let Some(start) = self.table.as_ref().map(|s| s.start) else { return };
-        let Some((range, _)) = self.doc.table_at(start) else { return };
-        let i = self.doc.at_offset(range.start);
-        let prefix = &self.doc.line(i)[..self.doc.frame(i).lead];
-        let text = format!("{prefix}{}", model.serialize().replace('\n', &format!("\n{prefix}")));
-        if self.doc.slice(range.clone()) != text {
-            self.dispatch(vec![(range, text)], None, Kind::Block);
-        }
     }
 
     fn remove_table(&mut self) {
@@ -121,7 +104,6 @@ impl TextEditor {
     pub fn table_command(this: &mut WidgetMut<'_, Self>, command: Command) {
         let widget = &mut *this.widget;
         let Some((session, view)) = widget.table_parts() else { return };
-        session.compose = None;
         match session.run(view, command) {
             Outcome::Write(model) => widget.write_table(&model),
             Outcome::Remove => widget.remove_table(),
@@ -137,53 +119,28 @@ impl TextEditor {
     }
 
     pub(super) fn leave_table(&mut self) {
-        if let Some(session) = self.table.take()
-            && let Some((range, _)) = self.doc.table_at(session.start)
-        {
-            let after = (range.end + 1).min(self.doc.len());
-            self.anchor = after;
-            self.focus = after;
+        if let Some(after) = self.after_table() {
+            (self.anchor, self.focus) = (after, after);
         }
-        self.doc.editing = None;
+        (self.table, self.doc.editing) = (None, None);
+    }
+
+    fn after_table(&self) -> Option<usize> {
+        let (range, _) = self.doc.table_at(self.table.as_ref()?.start)?;
+        Some((range.end + 1).min(self.doc.len()))
+    }
+
+    pub fn input_place(&self) -> Range<usize> {
+        match self.after_table().filter(|_| self.table_active()) {
+            Some(after) => after..after,
+            None => self.selection(),
+        }
     }
 
     pub(super) fn skip_tables(&mut self, forward: bool) {
-        if self.doc.markdown.is_none() || !self.laid_out() {
-            return;
-        }
-        let i = self.doc.at_offset(self.focus);
-        let p = self.doc.paragraph(i);
-        if !matches!(p.block, Block::Table { .. }) {
-            return;
-        }
-        let mut head = i;
-        while head > 0 && !matches!(self.doc.paragraph(head).block, Block::Table { first: true, .. }) {
-            head -= 1;
-        }
-        let Some((range, _)) = self.doc.table_at(self.doc.paragraph(head).start) else { return };
+        let Some((range, _)) = self.table_around(self.focus).filter(|_| self.laid_out()) else { return };
         let target = if forward { (range.end + 1).min(self.doc.len()) } else { range.start.saturating_sub(1) };
         self.focus = target;
         self.anchor = target;
-    }
-
-    pub(super) fn table_caret(&self) -> Option<(Rect, Vec<Rect>)> {
-        let session = self.table.as_ref()?;
-        let (range, view) = self.doc.table_at(session.start)?;
-        let i = self.doc.at_offset(range.start);
-        let (at, height, selection) = session.caret_geometry(view)?;
-        let origin = self.embed_origin(i);
-        let caret = Rect::new(at.x, at.y, at.x + size::CARET_WIDTH, at.y + height) + origin;
-        Some((caret, selection.into_iter().map(|rect| rect + origin).collect()))
-    }
-
-    pub(super) fn paint_table_caret(&self, painter: &mut Painter<'_>) {
-        let Some((caret, selection)) = self.table_caret() else { return };
-        let tm = theme::current();
-        for rect in selection {
-            painter.fill(rect, tm.selection_bg).draw();
-        }
-        if self.caret_visible {
-            painter.fill(RoundedRect::from_rect(caret, size::CARET_RADIUS), tm.caret_color).draw();
-        }
     }
 }

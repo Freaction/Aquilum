@@ -11,12 +11,12 @@ pub(in crate::app) fn write(editor: &mut WidgetMut<'_, TextEditor>, drafts: &mut
         Update::Draft(text) => drafts[lane] = text,
         Update::Final(text) => {
             drafts[lane].clear();
-            if !text.is_empty() {
-                TextEditor::dictate(editor, &joined(&before(editor), source, &text));
+            if let Some(before) = before(editor).filter(|_| !text.is_empty()) {
+                TextEditor::dictate(editor, &joined(&before, source, &text));
             }
         }
     }
-    let mut context = before(editor);
+    let Some(mut context) = before(editor) else { return };
     let mut preview = String::new();
     for (lane, text) in drafts.iter().enumerate().filter(|(_, text)| !text.is_empty()) {
         let piece = joined(&context, source.map(|_| LANES[lane]), text);
@@ -26,8 +26,8 @@ pub(in crate::app) fn write(editor: &mut WidgetMut<'_, TextEditor>, drafts: &mut
     TextEditor::preview_dictation(editor, &preview);
 }
 
-fn before(editor: &WidgetMut<'_, TextEditor>) -> String {
-    context(&editor.widget.rope(), editor.widget.dictation_point())
+fn before(editor: &WidgetMut<'_, TextEditor>) -> Option<String> {
+    Some(context(&editor.widget.rope(), editor.widget.dictation_place()?.start))
 }
 
 /// Строка до `at` и два байта перед ней: по ним `joined` решает, нужна ли подпись источника.

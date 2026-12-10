@@ -18,7 +18,6 @@ impl App {
             report!("база {} не открыта", path.display());
             let error = t_with(if readable { "workspaces.openFailed" } else { "workspaces.noAccess" }, &[("path", &path.to_string_lossy())]);
             if matches!(self.popup, Some(Popup::Workspaces(_))) || self.tree.root().is_some() {
-                self.close_workspaces(root);
                 self.show_workspaces(root, Some(error));
             } else {
                 self.vault_error = Some(error);
@@ -37,7 +36,7 @@ impl App {
 
     pub(in crate::app) fn load_vault(&mut self, root: &mut RenderRoot, path: Option<PathBuf>) {
         self.close_reader(root);
-        self.leave_note();
+        self.leave_note(root);
         if let Some(session) = &mut self.session {
             session.save(&self.workspace.core, &mut self.tabs);
         }

@@ -47,9 +47,12 @@ fn new_vaults_in_one_folder_get_different_names_and_open_for_renaming() {
 }
 
 #[test]
-fn renaming_the_open_vault_moves_it_and_keeps_its_tabs() {
-    let (places, vaults) = places(&["Первая"]);
+fn renaming_the_open_vault_moves_it_keeps_its_tabs_and_renames_it_in_links() {
+    let (places, vaults) = places(&["Первая", "Соседняя"]);
+    std::fs::write(vaults[0].join("a.md"), "[[Первая:a#Раздел]]").unwrap();
+    std::fs::write(vaults[1].join("a.md"), "[[Первая:a|подпись]]").unwrap();
     let mut h = Harness::with(Some(&vaults[0]), 1.0);
+    remember(&h, &vaults[1]);
     h.open(vaults[0].join("a.md"));
     let id = h.app.workspace.core.ui_state.workspace(&vaults[0]).unwrap().id;
     open_dialog(&mut h);
@@ -63,7 +66,9 @@ fn renaming_the_open_vault_moves_it_and_keeps_its_tabs() {
     assert!(same_path(h.app.tree.root().unwrap(), &renamed));
     assert!(h.app.shows(&renamed.join("a.md")), "вкладка не вернулась после переименования");
     assert_eq!(h.app.workspace.core.ui_state.workspace(&renamed).unwrap().id, id);
-    assert_eq!(rows(&h).len(), 1);
+    assert_eq!(rows(&h).len(), 2);
+    assert_eq!(h.body_text(), "[[Вторая:a#Раздел]]", "открытая заметка показывает переписанную ссылку");
+    assert_eq!(std::fs::read_to_string(vaults[1].join("a.md")).unwrap(), "[[Вторая:a|подпись]]");
 }
 
 #[test]

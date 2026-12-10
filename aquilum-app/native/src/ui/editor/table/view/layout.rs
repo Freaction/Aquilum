@@ -1,83 +1,99 @@
+use std::collections::HashMap;
+
 use masonry::core::BrushIndex;
 use masonry::kurbo::{Point, Rect};
 use masonry::parley::{Alignment, Layout};
 
 use super::{ADD, GAP, Line, PAD_Y, STRIP, STRIP_PAD, TOP, Cell, TableView, letters};
-
-const UNBOUNDED: f64 = 1.0e6;
-use crate::ui::editor::markdown::Decor;
+use crate::ui::editor::document::Document;
 use crate::ui::editor::table::{NARROWEST, fit_columns};
 use crate::ui::editor::table::model::{Align, DEFAULT_COL, Range2, Table};
 use crate::ui::scroll::bar::Span;
 use crate::ui::tokens::size;
 
+pub type Laid = (Document, Option<f64>);
+
+pub trait Typeset {
+    fn label(&mut self, text: &str) -> Layout<BrushIndex>;
+    fn cell(&mut self, text: &str, align: Alignment) -> Laid;
+    fn fit(&mut self, doc: &mut Document, width: Option<f64>);
+}
+
 impl Table {
-    pub fn layout(&self, available: f64, editing: Option<(usize, usize)>, print: bool, mut make: impl FnMut(&str, Option<f64>, Alignment, bool) -> (Layout<BrushIndex>, Decor)) -> TableView {
+    pub fn alignment(&self, c: usize) -> Alignment {
+        match self.aligns[c] {
+            Some(Align::Center) => Alignment::Center,
+            Some(Align::Right) => Alignment::End,
+            _ => Alignment::Start,
+        }
+    }
+
+    pub fn layout(&self, available: f64, editing: Option<((usize, usize), f64)>, print: bool, set: &mut impl Typeset) -> TableView {
         let (n, m) = (self.rows(), self.cols());
-        let numbers: Vec<Layout<BrushIndex>> = (0..n).map(|r| make(&(r + 1).to_string(), None, Alignment::Start, false).0).collect();
-        let columns: Vec<Layout<BrushIndex>> = (0..m).map(|c| make(&letters(c), None, Alignment::Start, false).0).collect();
+        let numbers: Vec<Layout<BrushIndex>> = (0..n).map(|r| set.label(&(r + 1).to_string())).collect();
+        let columns: Vec<Layout<BrushIndex>> = (0..m).map(|c| set.label(&letters(c))).collect();
         let corner = numbers.iter().map(|l| f64::from(l.width()) + STRIP_PAD * 2.0).fold(STRIP, f64::max);
         let scroll_w = (available - ADD).max(STRIP * 2.0);
         let pad = size::EDITOR_TABLE_CELL_PADDING;
-        let widths = if self.explicit { self.widths.clone() } else { fit_columns(&self.natural(pad, &mut make), scroll_w - corner - GAP - size::BORDER_1, if print { 0.0 } else { NARROWEST }) };
-        let mut xs = vec![0.0];
-        for w in &widths {
-            xs.push(xs.last().copied().unwrap_or(0.0) + w);
-        }
-        let layout_w = xs[m] + corner + GAP + size::BORDER_1;
-        let mut heights = self.heights.clone();
-        let mut placed = Vec::new();
+        let mut natural = vec![DEFAULT_COL; m];
+        let mut laid = Vec::new();
         for r in 0..n {
             for c in 0..m {
                 let region = self.region(r, c);
                 if (region.top, region.left) != (r, c) {
                     continue;
                 }
-                let width = xs[region.right + 1] - xs[c];
-                let styled = editing != Some((r, c));
-                let text = &self.cells[r][c];
-                let align = match self.aligns[c] {
-                    Some(Align::Center) => Alignment::Center,
-                    Some(Align::Right) => Alignment::End,
-                    _ => Alignment::Start,
-                };
-                let (layout, decor) = make(text, Some((width - pad * 2.0).max(1.0)), align, styled);
-                let need = f64::from(layout.height()) + pad * 2.0;
-                let have: f64 = heights[r..=region.bottom].iter().sum();
-                if need > have {
-                    heights[region.bottom] += need - have;
+                let (mut doc, mut width) = set.cell(&self.cells[r][c], self.alignment(c));
+                if !self.explicit && region.right == c {
+                    if width.is_none() {
+                        set.fit(&mut doc, None);
+                        width = Some(doc.natural());
+                    }
+                    natural[c] = natural[c].max(width.unwrap_or(0.0) + pad * 2.0);
                 }
-                placed.push((r, c, region, layout, decor));
+                laid.push((r, c, region, doc, width));
+            }
+        }
+        let widths = if self.explicit { self.widths.clone() } else { fit_columns(&natural, scroll_w - corner - GAP - size::BORDER_1, if print { 0.0 } else { NARROWEST }) };
+        let mut xs = vec![0.0];
+        for w in &widths {
+            xs.push(xs.last().copied().unwrap_or(0.0) + w);
+        }
+        let layout_w = xs[m] + corner + GAP + size::BORDER_1;
+        let mut heights = self.heights.clone();
+        for (r, c, region, doc, _) in &mut laid {
+            set.fit(doc, Some((xs[region.right + 1] - xs[*c] - pad * 2.0).max(1.0)));
+            let edited = editing.filter(|(cell, _)| *cell == (*r, *c)).map(|(_, height)| height);
+            let need = doc.height().max(edited.unwrap_or(0.0)) + pad * 2.0;
+            let have: f64 = heights[*r..=region.bottom].iter().sum();
+            if need > have {
+                heights[region.bottom] += need - have;
             }
         }
         let mut ys = vec![0.0];
         for h in &heights {
             ys.push(ys.last().copied().unwrap_or(0.0) + h);
         }
-        let cells = placed
+        let cells = laid
             .into_iter()
-            .map(|(row, col, region, layout, decor)| Cell { row, col, rect: Rect::new(xs[col], ys[row], xs[region.right + 1], ys[region.bottom + 1]), layout, decor })
+            .map(|(row, col, region, doc, natural)| Cell { row, col, rect: Rect::new(xs[col], ys[row], xs[region.right + 1], ys[region.bottom + 1]), doc, natural })
             .collect();
         let bar = if layout_w > scroll_w { size::SCROLLBAR_WIDTH } else { 0.0 };
         TableView { model: self.clone(), height: TOP + ys[n] + ADD + bar + PAD_Y, corner, scroll_w, layout_w, xs, ys, cells, columns, numbers }
     }
-
-    fn natural(&self, pad: f64, make: &mut impl FnMut(&str, Option<f64>, Alignment, bool) -> (Layout<BrushIndex>, Decor)) -> Vec<f64> {
-        let mut natural = vec![DEFAULT_COL; self.cols()];
-        for r in 0..self.rows() {
-            for c in 0..self.cols() {
-                let region = self.region(r, c);
-                if (region.top, region.left, region.right) == (r, c, c) {
-                    let (layout, _) = make(&self.cells[r][c], Some(UNBOUNDED), Alignment::Start, true);
-                    natural[c] = natural[c].max(f64::from(layout.width()) + pad * 2.0);
-                }
-            }
-        }
-        natural
-    }
 }
 
 impl TableView {
+    pub fn into_laid(self, laid: &mut HashMap<String, Vec<Laid>>) {
+        for cell in self.cells {
+            laid.entry(self.model.value(cell.row, cell.col).to_owned()).or_default().push((cell.doc, cell.natural));
+        }
+    }
+
+    pub fn viewport(&self) -> Rect {
+        Rect::new(self.corner, 0.0, self.scroll_w, self.height)
+    }
+
     pub fn edge(&self) -> f64 {
         self.layout_w.min(self.scroll_w)
     }

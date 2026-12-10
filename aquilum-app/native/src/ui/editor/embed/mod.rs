@@ -45,7 +45,7 @@ impl View {
             View::Table(t) => t.cells.as_slice(),
             _ => &[],
         };
-        cells.iter().map(|cell| &cell.decor)
+        cells.iter().flat_map(|cell| (0..cell.doc.line_count()).map(|i| cell.doc.paragraph(i).decor()))
     }
 
     pub fn paint(&self, painter: &mut Painter<'_>, x: f64, y: f64, palette: &[Brush], overlay: &Overlay, media: &MediaOverlay, hover: Option<usize>) {

@@ -3,19 +3,34 @@ use masonry::parley::{Alignment, Layout};
 
 use super::markdown::parse;
 use super::model::{Align, DEFAULT_COL, Range2, Table};
-use super::view::{TableView, letters};
+use super::view::{Laid, TableView, Typeset, letters};
+use crate::ui::editor::document::Document;
+
+pub(super) struct Blank;
+
+impl Typeset for Blank {
+    fn label(&mut self, _: &str) -> Layout<BrushIndex> {
+        Layout::default()
+    }
+
+    fn cell(&mut self, text: &str, _: Alignment) -> Laid {
+        (Document::new(text), None)
+    }
+
+    fn fit(&mut self, _: &mut Document, _: Option<f64>) {}
+}
 
 pub(super) fn table(text: &str) -> Table {
     parse(&text.split('\n').collect::<Vec<_>>()).unwrap()
 }
 
 pub(super) fn blank_view(table: &Table) -> TableView {
-    table.layout(500.0, None, false, |_: &str, _: Option<f64>, _: Alignment, _: bool| (Layout::<BrushIndex>::default(), crate::ui::editor::markdown::Decor::default()))
+    table.layout(500.0, None, false, &mut Blank)
 }
 
 #[test]
 fn round_trips_merges_and_metadata() {
-    let source = "| Этап | <!--q-empty--> | Срок |\n| --- | :---: | ---: |\n| Backend |  | 12.08 |\n| ^^ | ^^ | 14.08 |\n<!--q-table:{\"merges\":[[1,0,2,1]],\"rows\":[40,52,52],\"cols\":[80,120,60]}-->";
+    let source = "| Этап |  | Срок |\n| --- | :---: | ---: |\n| Backend |  | 12.08 |\n| ^^ | ^^ | 14.08 |\n<!--q-table:{\"merges\":[[1,0,2,1]],\"rows\":[40,52,52],\"cols\":[80,120,60]}-->";
     let t = table(source);
     assert_eq!(t.value(2, 1), "Backend");
     assert_eq!(t.aligns, [None, Some(Align::Center), Some(Align::Right)]);
@@ -33,7 +48,7 @@ fn legacy_spans_are_inferred() {
 fn edits_sanitize_and_structure_ops_keep_merges() {
     let mut t = table("| a | b | c |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |");
     t.set(1, 1, "x|y\n");
-    assert_eq!(t.value(1, 1), "x|y ");
+    assert_eq!(t.value(1, 1), "x|y\n");
     assert!(t.merge(Range2::span((1, 0), (2, 1))));
     assert_eq!(t.value(2, 1), "1");
     t.add_col();
@@ -68,12 +83,11 @@ fn the_last_border_stays_visible_when_a_wide_embed_scrolls_to_its_end() {
 fn borders_are_found_where_they_are_painted_after_the_table_narrows() {
     use super::view::{Hit, Line};
     use masonry::kurbo::Point;
-    let make = |_: &str, _: Option<f64>, _: Alignment, _: bool| (Layout::<BrushIndex>::default(), crate::ui::editor::markdown::Decor::default());
     let wide = table("| a | b | c | d |\n| --- | --- | --- | --- |\n| 1 | 2 | 3 | 4 |\n<!--q-table:{\"merges\":[],\"cols\":[300,300,300,300]}-->");
-    let scroll = wide.layout(500.0, None, false, make).max_scroll();
+    let scroll = wide.layout(500.0, None, false, &mut Blank).max_scroll();
     let mut narrow = wide.clone();
     narrow.widths = vec![300.0, 300.0, 36.0, 36.0];
-    let view = narrow.layout(500.0, None, false, make);
+    let view = narrow.layout(500.0, None, false, &mut Blank);
     assert!(view.max_scroll() < scroll);
     let painted = view.border_line(Hit::ColumnBorder(0), view.max_scroll());
     assert_eq!(view.border_line(Hit::ColumnBorder(0), scroll), painted);

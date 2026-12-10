@@ -1,54 +1,23 @@
-use std::cell::RefCell;
-use std::rc::Rc;
-use std::time::{Duration, Instant};
-
-use masonry::app::{RenderRoot, RenderRootSignal};
-use masonry::core::{LayerType, NewWidget, PointerEvent, WidgetId, WidgetTag, WindowEvent};
+use masonry::app::RenderRoot;
+use masonry::core::{NewWidget, PointerEvent, WidgetTag};
 use masonry::kurbo::Rect;
 use masonry::properties::types::{CrossAxisAlignment, MainAxisAlignment};
 use masonry::widgets::Flex;
 
 use super::TipLayer;
-use crate::test_dir::{MOUSE, TOUCH, moved, pointer_at, primary};
+use crate::test_dir::{MOUSE, Signals, TOUCH, moved, pointer_at, primary, tip_frame as frame, watched};
 use crate::ui::keymap::Command;
 use crate::ui::keymap::gesture::TIP_DELAY;
 use crate::ui::widgets::IconButton;
 
 const BUTTON: WidgetTag<IconButton> = WidgetTag::named("кнопка");
-type Signals = Rc<RefCell<Vec<RenderRootSignal>>>;
 
 fn corner() -> (RenderRoot, Signals, Rect) {
     let button = NewWidget::new(IconButton::new(crate::ui::icons::SEARCH, "Поиск").keys(Command::QuickOpen)).with_tag(BUTTON);
     let column = Flex::column().main_axis_alignment(MainAxisAlignment::End).cross_axis_alignment(CrossAxisAlignment::End).with_fixed(button);
-    let signals: Signals = Rc::default();
-    let sink = Rc::clone(&signals);
-    let mut root = RenderRoot::new(NewWidget::new(column).erased(), move |signal| sink.borrow_mut().push(signal), crate::test_dir::options(400, 300, 1.0));
-    crate::ui::theme::register_fonts(&mut root);
-    let _ = root.redraw();
+    let (root, signals) = watched(NewWidget::new(column).erased(), 400, 300);
     let rect = root.get_widget_with_tag(BUTTON).unwrap().ctx().bounding_box();
     (root, signals, rect)
-}
-
-fn frame(root: &mut RenderRoot, signals: &Signals) -> (Option<(String, WidgetId)>, bool) {
-    crate::ui::timer::fire(root, Instant::now());
-    root.handle_window_event(WindowEvent::AnimFrame(Duration::from_millis(16)));
-    let (mut shown, mut removed) = (None, false);
-    let taken = std::mem::take(&mut *signals.borrow_mut());
-    for signal in taken {
-        match signal {
-            RenderRootSignal::NewLayer(LayerType::Tooltip(text), widget, at) => {
-                shown = Some((text, widget.id()));
-                root.add_layer(widget, at);
-            }
-            RenderRootSignal::RemoveLayer(id) => {
-                root.remove_layer(id);
-                removed = true;
-            }
-            _ => {}
-        }
-    }
-    let _ = root.redraw();
-    (shown, removed)
 }
 
 #[test]

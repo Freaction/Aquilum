@@ -1,8 +1,51 @@
 use super::{
-    canonical_workspace, is_hidden, is_markdown, markdown_files, relative_slash_path,
-    same_workspace, strip_markdown_extension,
+    canonical_workspace, folders, is_hidden, is_markdown, markdown_files, relative_slash_path,
+    root_of, roots_ending_with, same_workspace, strip_markdown_extension,
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+fn roots(paths: &[&str]) -> Vec<PathBuf> {
+    paths.iter().map(PathBuf::from).collect()
+}
+
+#[test]
+fn a_root_is_found_by_its_last_folders_whole_and_without_case() {
+    let known = roots(&["D:/База знаний копия/NeuroNet", "C:/OneDrive/Документы/NeuroNet", "D:/Глубокие перемены", "D:/Neuro"]);
+    let found = |tail: &str| roots_ending_with(&known, tail).into_iter().cloned().collect::<Vec<_>>();
+    assert_eq!(found("NeuroNet"), known[..2]);
+    assert_eq!(found("neuronet"), known[..2]);
+    assert_eq!(found("документы/NEURONET"), known[1..2]);
+    assert_eq!(found(r"База знаний копия\NeuroNet"), known[..1]);
+    assert_eq!(found(" глубокие перемены "), known[2..3]);
+    assert_eq!(found("ГЛУБОКИЕ ПЕРЕМЕНЫ"), known[2..3]);
+    assert_eq!(found("Neuro"), known[3..4], "имя сравнивается целиком, а не началом");
+    assert!(found("перемены").is_empty());
+    assert!(found("Net").is_empty());
+    assert!(found("").is_empty() && found(" / ").is_empty());
+}
+
+#[test]
+fn a_decomposed_folder_name_matches_the_typed_one() {
+    let decomposed = vec![PathBuf::from("/Users/d/Мои\u{0306} дневник")];
+    assert_eq!(roots_ending_with(&decomposed, "Мой дневник").len(), 1, "macOS отдаёт имя папки в форме NFD");
+    let typed = vec![PathBuf::from("/Users/d/Мой дневник")];
+    assert_eq!(roots_ending_with(&typed, "Мои\u{0306} дневник").len(), 1);
+}
+
+#[test]
+fn the_deepest_known_root_holds_a_path() {
+    let known = roots(&["D:/Базы", "D:/Базы/Вложенная", "D:/Другая"]);
+    assert_eq!(root_of(&known, Path::new("D:/Базы/Вложенная/Заметка.md")), Some(&known[1]));
+    assert_eq!(root_of(&known, Path::new("D:/Базы/Заметка.md")), Some(&known[0]));
+    assert_eq!(root_of(&known, Path::new("D:/Базы")), Some(&known[0]));
+    assert_eq!(root_of(&known, Path::new("D:/Базы-копия/Заметка.md")), None, "граница — целая папка");
+    assert_eq!(root_of(&known, Path::new("E:/Заметка.md")), None);
+}
+
+#[test]
+fn folders_skip_the_drive_and_the_root() {
+    assert_eq!(folders(Path::new("/Users/d/База")), ["Users", "d", "База"]);
+}
 
 #[test]
 fn accepts_markdown_case_insensitively() {

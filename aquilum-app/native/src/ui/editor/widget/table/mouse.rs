@@ -1,7 +1,9 @@
+use masonry::core::{PointerButtonEvent, PointerEvent, PointerUpdate};
+
 use super::*;
 use crate::ui::editor::markdown::Link;
 use crate::ui::editor::resolve::Request;
-use crate::ui::editor::table::{Drag, Hit, Line};
+use crate::ui::editor::table::{Drag, Hit};
 use crate::ui::keymap::gesture::GRIP;
 
 impl TextEditor {
@@ -42,7 +44,7 @@ impl TextEditor {
             return true;
         }
         let Some((session, view)) = self.table_parts() else { return false };
-        if view.hit(local, session.scroll_x, GRIP) != Hit::Bar {
+        if !matches!(view.hit(local, session.scroll_x, GRIP), Hit::Bar | Hit::Thumb) {
             ctx.request_focus();
         }
         let outcome = session.press(view, local, shift, count, GRIP);
@@ -58,36 +60,53 @@ impl TextEditor {
         if !pressed {
             self.table_release(ctx);
         }
-        let dragging = self.table.as_ref().is_some_and(|s| s.drag != Drag::None);
-        let start = match (dragging, self.table_under(point)) {
-            (true, _) => self.table.as_ref().map(|s| s.start),
-            (false, Some((start, _))) => Some(start),
-            (false, None) => {
-                if self.table_unhover() {
-                    ctx.request_render();
-                }
-                return false;
+        if let Some(start) = self.table.as_ref().filter(|s| s.drag != Drag::None).map(|s| s.start) {
+            let local = self.embed_local_at(start, point);
+            if let Some((session, view)) = self.table_parts() {
+                let outcome = session.moved(view, local, GRIP);
+                self.apply(ctx, outcome);
             }
-        };
-        let Some(start) = start else { return false };
-        if !self.is_session(start) && self.table_active() {
-            return false;
+            return true;
         }
-        self.open_session(start);
-        if self.hovered_table != Some(start) {
-            self.hovered_table = Some(start);
+        let hover = self.table_hit(point);
+        if std::mem::replace(&mut self.table_hover, hover) != hover {
             ctx.request_render();
         }
-        let local = self.embed_local_at(start, point);
-        let Some((session, view)) = self.table_parts() else { return dragging };
-        let outcome = session.moved(view, local, GRIP);
-        self.apply(ctx, outcome);
-        dragging
+        false
+    }
+
+    pub(in super::super) fn cell_pointer(&mut self, ctx: &mut EventCtx<'_>, event: &PointerEvent) {
+        match event {
+            PointerEvent::Down(PointerButtonEvent { button, state, .. }) if crate::ui::keymap::pointer::press(*button) => {
+                let point = ctx.local_position(state.position);
+                if let Some(start) = self.table.as_ref().filter(|s| s.active.is_some()).map(|s| s.start) {
+                    let at = self.embed_local_at(start, point);
+                    if let Some(session) = &mut self.table
+                        && let Some(from) = session.active
+                    {
+                        session.drag = Drag::Cells { from, at, moved: false };
+                        self.menu = super::super::menu::Menu::Pressed(state.count);
+                    }
+                }
+            }
+            PointerEvent::Move(PointerUpdate { current, .. }) if !current.buttons.is_empty() => {
+                self.table_move(ctx, ctx.local_position(current.position), true);
+            }
+            PointerEvent::Up(up) => {
+                let ranged = self.table.as_ref().is_some_and(|s| s.range.is_some());
+                self.table_release(ctx);
+                match ranged {
+                    true => self.release_menu(ctx, Some((ctx.local_position(up.state.position), up.pointer.pointer_type))),
+                    false => self.menu = super::super::menu::Menu::Closed,
+                }
+            }
+            PointerEvent::Cancel(_) => self.table_release(ctx),
+            _ => {}
+        }
     }
 
     pub(in super::super) fn table_unhover(&mut self) -> bool {
-        let session = self.table.as_mut().filter(|s| s.drag == Drag::None).is_some_and(|s| s.hover.take().is_some() | (std::mem::replace(&mut s.line, Line::None) != Line::None));
-        session | self.hovered_table.take().is_some()
+        self.table_hover.take().is_some()
     }
 
     pub(in super::super) fn table_release(&mut self, ctx: &mut EventCtx<'_>) {
@@ -100,16 +119,18 @@ impl TextEditor {
     }
 
     pub(in super::super) fn table_scroll(&mut self, ctx: &mut EventCtx<'_>, point: Point, dx: f64) -> bool {
-        let Some((start, local)) = self.table_under(point) else { return false };
+        let Some((start, _)) = self.table_under(point) else { return false };
         if self.doc.table_at(start).is_none_or(|(_, view)| view.max_scroll() <= 0.0) {
             return false;
         }
         self.open_session(start);
         if let Some((session, view)) = self.table_parts() {
             session.scroll_x = (session.scroll_x + dx).clamp(0.0, view.max_scroll());
-            session.moved(view, local, GRIP);
         }
-        self.remember_scroll();
+        self.table_hover = self.table_hit(point);
+        if self.remember_scroll() {
+            ctx.request_layout();
+        }
         ctx.request_render();
         true
     }
@@ -121,22 +142,30 @@ impl TextEditor {
 
     fn cell_link<'v>(&self, view: &'v TableView, start: usize, hit: Hit) -> Option<&'v Link> {
         let Hit::Cell(r, c, at) = hit else { return None };
-        let cell = view.cell(r, c).filter(|_| self.doc.editing != Some((start, (r, c))))?;
-        cell.decor.link_at(&cell.layout, at.x, at.y)
+        let cell = view.cell(r, c).filter(|_| self.doc.editing.is_none_or(|(at, cell, _)| (at, cell) != (start, (r, c))))?;
+        cell.doc.link_at(at)
     }
 
-    pub(in super::super) fn table_cursor(&self) -> Option<CursorIcon> {
-        let session = self.table.as_ref()?;
-        Some(match (session.drag, session.hover?) {
-            (Drag::Strip { moved: true, .. }, _) => CursorIcon::Grabbing,
-            (Drag::Bar, _) | (_, Hit::Bar) => session.bar.cursor(),
-            (_, hit @ Hit::Cell(..)) if self.doc.table_at(session.start).is_some_and(|(_, view)| self.cell_link(view, session.start, hit).is_some()) => CursorIcon::Pointer,
-            (_, Hit::Cell(..)) => CursorIcon::Text,
-            (_, Hit::Column(_) | Hit::Row(_)) => CursorIcon::Move,
-            (_, Hit::ColumnBorder(_)) => CursorIcon::ColResize,
-            (_, Hit::RowBorder(_)) => CursorIcon::RowResize,
-            (_, Hit::AddRow | Hit::AddCol) => CursorIcon::Pointer,
-            _ => CursorIcon::Default,
+    pub(in super::super) fn table_cursor(&self, point: Point) -> Option<CursorIcon> {
+        let held = match self.table.as_ref().map_or(Drag::None, |s| s.drag) {
+            Drag::None => None,
+            Drag::Cells { .. } => Some(CursorIcon::Text),
+            Drag::Strip { moved, .. } => Some(if moved { CursorIcon::Grabbing } else { CursorIcon::Move }),
+            Drag::Resize { rows, .. } => Some(if rows { CursorIcon::RowResize } else { CursorIcon::ColResize }),
+            Drag::Bar => Some(CursorIcon::Grab),
+        };
+        held.or_else(|| {
+            let (start, hit) = self.table_hit(point)?;
+            Some(match hit {
+                Hit::Thumb => CursorIcon::Grab,
+                Hit::Cell(..) if self.doc.table_at(start).is_some_and(|(_, view)| self.cell_link(view, start, hit).is_some()) => CursorIcon::Pointer,
+                Hit::Cell(..) => CursorIcon::Text,
+                Hit::Column(_) | Hit::Row(_) => CursorIcon::Move,
+                Hit::ColumnBorder(_) => CursorIcon::ColResize,
+                Hit::RowBorder(_) => CursorIcon::RowResize,
+                Hit::AddRow | Hit::AddCol => CursorIcon::Pointer,
+                Hit::Bar | Hit::Empty | Hit::Outside => CursorIcon::Default,
+            })
         })
     }
 }

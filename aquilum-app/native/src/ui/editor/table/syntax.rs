@@ -70,10 +70,82 @@ pub(super) fn align_of(cell: &str) -> Option<Align> {
     }
 }
 
+const BREAKS: [&str; 3] = ["<br>", "<br/>", "<br />"];
+
+fn pieces(value: &str) -> impl Iterator<Item = (usize, &str)> {
+    value.char_indices().map(move |(at, c)| {
+        let piece = match c {
+            '|' => "\\|",
+            '\n' => BREAKS[0],
+            '<' if value[at..].starts_with("<br") => "\\<",
+            _ => &value[at..at + c.len_utf8()],
+        };
+        (at, piece)
+    })
+}
+
 pub(super) fn escape(value: &str) -> String {
-    value.replace('|', "\\|")
+    pieces(value).map(|(_, piece)| piece).collect()
+}
+
+pub(super) fn source_len(value: &str, local: usize) -> usize {
+    pieces(value).take_while(|(at, _)| *at < local).map(|(_, piece)| piece.len()).sum()
+}
+
+pub(super) fn local_at(value: &str, source: usize) -> usize {
+    let mut len = 0;
+    for (at, piece) in pieces(value) {
+        len += piece.len();
+        if len > source {
+            return at;
+        }
+    }
+    value.len()
+}
+
+pub(super) fn spans(line: &str) -> Vec<std::ops::Range<usize>> {
+    let body = line.trim_end();
+    let lead = body.len() - body.trim_start().len();
+    let mut start = lead + usize::from(body[lead..].starts_with('|'));
+    let mut spans = Vec::new();
+    let first = start;
+    let mut previous = ' ';
+    for (at, c) in body.char_indices().filter(|(at, _)| *at >= first) {
+        if c == '|' && previous != '\\' {
+            spans.push(start..at);
+            start = at + 1;
+        }
+        previous = c;
+    }
+    if start < body.len() {
+        spans.push(start..body.len());
+    }
+    spans
+}
+
+pub(super) fn content_start(line: &str, span: &std::ops::Range<usize>) -> usize {
+    let cell = &line[span.clone()];
+    span.start + cell.len() - cell.trim_start().len()
 }
 
 pub(super) fn unescape(cell: &str) -> String {
-    cell.replace("\\|", "|")
+    let mut out = String::with_capacity(cell.len());
+    let mut rest = cell;
+    while let Some(at) = rest.find(['\\', '<']) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let (text, len) = if rest.starts_with("\\|") {
+            ("|", 2)
+        } else if rest.starts_with("\\<br") {
+            ("<br", 4)
+        } else if let Some(tag) = BREAKS.iter().find(|tag| rest.starts_with(**tag)) {
+            ("\n", tag.len())
+        } else {
+            (&rest[..1], 1)
+        };
+        out.push_str(text);
+        rest = &rest[len..];
+    }
+    out.push_str(rest);
+    out
 }
