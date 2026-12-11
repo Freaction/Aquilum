@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::java;
-use crate::ime_sync::{AppState, Edit, Message, Session};
+use crate::ime_sync::{AppState, Edit, ImeState, Message, Session};
 use crate::ui::keymap::Command;
 
 const SELECT_ALL: i32 = 16_908_319;
@@ -100,9 +100,15 @@ pub fn quick_notes() -> Vec<bool> {
     with(|bridge| std::mem::take(&mut bridge.quick))
 }
 
-pub fn start(multiline: bool) {
-    let session = with(|bridge| bridge.session.start());
-    java::send_start(jni::jni_str!("imeStart"), multiline, session);
+fn send(method: &jni::strings::JNIStr, multiline: Option<bool>, first: i32, base: usize, ime: ImeState) {
+    let ((anchor, cursor), compose) = ime.utf16();
+    let (start, end) = compose.map_or((-1, -1), |(start, end)| (start as i32, end as i32));
+    java::send_ime(method, multiline, [first, base as i32], &ime.text, [anchor as i32, cursor as i32, start, end]);
+}
+
+pub fn start(multiline: bool, base: usize, app: AppState) {
+    let (session, ime) = with(|bridge| bridge.session.start(base, &app));
+    send(jni::jni_str!("imeStart"), Some(multiline), session, base, ime);
 }
 
 pub fn stop() {
@@ -124,7 +130,9 @@ pub fn take() -> Vec<Edit> {
 
 pub fn report(base: usize, app: AppState) {
     let Some((applied, ime)) = with(|bridge| bridge.session.report(base, &app)) else { return };
-    let ((anchor, cursor), compose) = ime.utf16();
-    let (start, end) = compose.map_or((-1, -1), |(start, end)| (start as i32, end as i32));
-    java::send_ime(jni::jni_str!("imeApply"), [applied, base as i32], &ime.text, [anchor as i32, cursor as i32, start, end]);
+    send(jni::jni_str!("imeApply"), None, applied, base, ime);
+}
+
+pub fn waiting() -> bool {
+    with(|bridge| bridge.session.waiting())
 }

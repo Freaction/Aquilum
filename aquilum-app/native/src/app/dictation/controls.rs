@@ -1,6 +1,5 @@
 use super::away::Away;
-use super::{App, Phase, Popup, Source};
-use crate::app::MenuCommand;
+use super::{App, Phase, Source};
 use crate::dictation::Level;
 use crate::i18n::{t, t_with};
 use crate::system::DESKTOP;
@@ -9,7 +8,6 @@ use crate::ui::dictation::{Capsule, Chip, Clock, Dock, Glyph, Lanes, METRICS, Mo
 use crate::ui::handle::Handle;
 use crate::ui::icons;
 use crate::ui::keymap::{self, Command, Scope};
-use crate::ui::menu::{Entry, Menu};
 use crate::ui::widgets::{Label, Leading, Paint, Pressed, Scale, Slot, TextButton, Variant};
 use masonry::app::RenderRoot;
 use masonry::core::{ErasedAction, NewWidget, Widget, WidgetId};
@@ -109,40 +107,6 @@ impl App {
         slot.edit(root, |mut slot| Slot::set_child(&mut slot, widget));
     }
 
-    pub(super) fn open_dictation_sources(&mut self, root: &mut RenderRoot, id: WidgetId) {
-        let Some(trigger) = root.get_widget(id).map(|w| w.ctx().bounding_box()) else { return };
-        let selected = self.workspace.core.settings.get_config().dictation.source;
-        let labels: Vec<_> = Source::CHOICES.iter().map(|key| Source::mode_label(key)).collect();
-        let entries: Vec<_> = Source::CHOICES.iter().zip(&labels).map(|(&key, label)| Entry {
-            label, icon: (key == Source::key(&selected)).then_some(icons::CHECK), disabled: false, divided: false,
-        }).collect();
-        let menu = Menu::entries(&t("settings.dictation.source.label"), &entries);
-        let commands = Source::CHOICES.iter().map(|key| MenuCommand::DictationSource(key)).collect();
-        self.show_menu(root, menu, trigger, |layer| Popup::Menu { layer, commands });
-    }
-
-    /// Микрофон или выход из настроек: сохраняется и сразу применяется к идущей диктовке.
-    pub(in crate::app) fn choose_dictation_device(&mut self, microphone: bool, value: crate::ui::settings::schema::Value) -> crate::app::settings::Effect {
-        let crate::ui::settings::schema::Value::Text(id) = value else { return crate::app::settings::Effect::None };
-        let mut config = self.workspace.core.settings.get_config();
-        *if microphone { &mut config.dictation.microphone } else { &mut config.dictation.playback } = id;
-        if let Err(error) = self.workspace.core.settings.update_config(config) {
-            report!("устройство диктовки не сохранено: {error}");
-        }
-        self.dictation.choose(self.chosen_devices());
-        crate::app::settings::Effect::None
-    }
-
-    pub(in crate::app) fn choose_dictation_source(&mut self, root: &mut RenderRoot, key: &str) {
-        let mut config = self.workspace.core.settings.get_config();
-        config.dictation.source = key.to_owned();
-        if let Err(error) = self.workspace.core.settings.update_config(config) {
-            report!("источник диктовки не сохранён: {error}");
-        }
-        self.refresh_dictation_controls(root);
-        if let Some(ids) = &self.note_ids { root.focus_on(Some(ids.body.id())); }
-    }
-
     pub(super) fn show_dictation_error(&mut self, root: &mut RenderRoot) {
         let Some(chrome) = &self.chrome else { return };
         if let Some(error) = &self.spoken.error {
@@ -168,7 +132,7 @@ impl App {
         match control {
             Control::Toggle => self.toggle_dictation(root, "кнопка"),
             Control::Sources => self.open_dictation_sources(root, id),
-            Control::Pause => self.dictation.pause(),
+            Control::Pause => self.hold_dictation(root, true),
             Control::Resume => self.start_dictation(root),
             Control::Open => {
                 if let Some(target) = self.spoken.target.clone() {

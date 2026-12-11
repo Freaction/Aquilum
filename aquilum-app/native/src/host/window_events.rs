@@ -90,7 +90,13 @@ impl Host {
                 self.text_event(TextEvent::WindowFocusChange(focused));
             }
             WindowEvent::ModifiersChanged(m) => self.modifiers = masonry_modifiers(m.state()),
-            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => self.keyboard(event),
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
+                #[cfg(target_os = "android")]
+                if event.state.is_pressed() {
+                    self.finish_word();
+                }
+                self.keyboard(event)
+            }
             WindowEvent::Ime(ime) => {
                 let Some(ime) = masonry_ime(ime) else { return };
                 self.text_event(TextEvent::Ime(ime));

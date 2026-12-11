@@ -11,11 +11,19 @@ pub(super) struct Patch {
     pixels: Vec<u32>,
 }
 
+pub(super) type Key = ((u16, u16, u16, u16), u64);
+
+impl Patch {
+    pub fn key(&self) -> Key {
+        (self.float.area, self.float.hash)
+    }
+}
+
 impl Renderer {
     pub(super) fn refloat(&mut self, frame: &Frame<'_>, floats: Vec<Floating>, damage: &mut Damage, seconds: f64) -> Result<(), PaintError> {
         let mut old = std::mem::take(&mut self.patches);
         for float in floats {
-            let pixels = match old.iter().position(|p| p.float.area == float.area && p.float.hash == float.hash) {
+            let pixels = match old.iter().position(|p| p.key() == (float.area, float.hash)) {
                 Some(at) => old.swap_remove(at).pixels,
                 None => {
                     damage.areas.push(float.area);

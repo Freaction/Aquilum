@@ -10,10 +10,10 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn start(&mut self) -> i32 {
+    pub fn start(&mut self, base: usize, app: &AppState) -> (i32, ImeState) {
         self.stop();
-        (self.mirror, self.base) = (Mirror::default(), None);
-        self.id
+        (self.mirror, self.base) = (Mirror::new(app), Some(base));
+        (self.id, app.to_ime())
     }
 
     pub fn stop(&mut self) {
@@ -22,6 +22,10 @@ impl Session {
 
     pub fn base(&self) -> Option<usize> {
         self.base
+    }
+
+    pub fn waiting(&self) -> bool {
+        !self.inbox.is_empty()
     }
 
     pub fn received(&mut self, message: Message) {
@@ -49,7 +53,7 @@ impl Session {
         edits
     }
 
-    pub fn report(&self, base: usize, app: &AppState) -> Option<(i32, ImeState)> {
-        (self.mirror.differs(app) || self.base != Some(base)).then(|| (self.applied, app.to_ime()))
+    pub fn report(&mut self, base: usize, app: &AppState) -> Option<(i32, ImeState)> {
+        self.mirror.report(app, self.base == Some(base)).map(|shown| (self.applied, shown))
     }
 }

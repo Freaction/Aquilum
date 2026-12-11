@@ -1,7 +1,10 @@
+use std::collections::VecDeque;
 use std::ops::Range;
 
 use masonry::core::Ime;
 
+#[cfg(test)]
+mod edges;
 #[cfg(test)]
 mod keyboard;
 #[cfg(test)]
@@ -47,6 +50,9 @@ pub struct AppState {
 #[derive(Debug, Default)]
 struct Mirror {
     seen: AppState,
+    ime: ImeState,
+    sent: VecDeque<(ImeState, AppState)>,
+    drift: bool,
 }
 
 impl ImeState {
@@ -79,23 +85,46 @@ impl AppState {
 }
 
 impl Mirror {
-    fn differs(&self, app: &AppState) -> bool {
-        self.seen != *app
+    fn new(app: &AppState) -> Self {
+        Mirror { seen: app.clone(), ime: app.to_ime(), ..Mirror::default() }
+    }
+
+    fn report(&mut self, app: &AppState, same_window: bool) -> Option<ImeState> {
+        let mut shown = app.to_ime();
+        if same_window && shown.compose.is_none() && shown.text == self.ime.text {
+            shown.compose.clone_from(&self.ime.compose);
+            self.seen = AppState { text: app.text.clone(), anchor: self.ime.anchor, cursor: self.ime.cursor, preedit: None };
+            self.drift = (app.anchor, app.cursor) != (self.ime.anchor, self.ime.cursor);
+        }
+        if same_window && shown == self.ime {
+            (self.seen, self.drift) = (app.clone(), false);
+            return None;
+        }
+        if self.sent.back().is_none_or(|(last, _)| *last != shown) {
+            self.sent.push_back((shown.clone(), app.clone()));
+        }
+        Some(shown)
     }
 
     fn echoed(&mut self, ime: &ImeState) {
-        self.seen = Self::target(ime);
+        let reported = std::iter::from_fn(|| self.sent.pop_front()).find(|(shown, _)| shown == ime);
+        self.seen = reported.map_or_else(|| Self::target(ime), |(_, app)| app);
+        (self.ime, self.drift) = (ime.clone(), false);
     }
 
     fn ime_changed(&mut self, ime: &ImeState) -> Vec<Edit> {
         let target = Self::target(ime);
         let mut edits = Vec::new();
+        if self.drift && (target.text != self.seen.text || target.preedit != self.seen.preedit) {
+            self.drift = false;
+            edits.push(Edit::Select { anchor: self.seen.anchor, cursor: self.seen.cursor });
+        }
         if target.text != self.seen.text {
             self.replace(&target, &mut edits);
         }
         if target.preedit.is_none() && (self.seen.anchor, self.seen.cursor) != (target.anchor, target.cursor) {
             edits.push(Edit::Select { anchor: target.anchor, cursor: target.cursor });
-            (self.seen.anchor, self.seen.cursor) = (target.anchor, target.cursor);
+            (self.seen.anchor, self.seen.cursor, self.drift) = (target.anchor, target.cursor, false);
         }
         if target.preedit != self.seen.preedit {
             let (text, at) = target.preedit.clone().unwrap_or_default();
@@ -103,6 +132,7 @@ impl Mirror {
             edits.push(Edit::Ime(Ime::Preedit(text, cursor)));
             self.seen.preedit = target.preedit;
         }
+        self.ime.clone_from(ime);
         edits
     }
 

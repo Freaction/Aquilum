@@ -7,17 +7,17 @@ use masonry::core::WidgetId;
 
 mod away;
 mod controls;
+mod devices;
 #[cfg(test)]
 pub(super) use controls::Control;
 pub(super) mod text;
 
 use super::{App, Popup};
-use crate::dictation::{AudioDevices, Chosen, Level, Notice, Phase, Progress, Source};
+use crate::dictation::{AudioDevices, Level, Notice, Phase, Progress, Source};
 use crate::ui::editor::TextEditor;
 use crate::ui::handle::Handle;
-use crate::ui::settings::schema::{DictationState, Section};
+use crate::ui::settings::schema::Section;
 use crate::ui::dictation::Signal;
-use aquilum_core::speech::Update;
 
 /// Диктовка идёт в заметку `target` и останавливается только кнопкой «Стоп»:
 /// с другой заметки на экране фразы дописываются в неё в фоне (`away`).
@@ -30,7 +30,7 @@ pub(super) struct Spoken {
     phase: Phase,
     error: Option<String>,
     dismiss_error: Option<WidgetId>,
-    drafts: [String; 2],
+    drafts: text::Drafts,
     levels: Vec<Level>,
     signal: Option<Handle<Signal>>,
     controls: Vec<(WidgetId, controls::Control)>,
@@ -94,7 +94,7 @@ impl App {
     pub(super) fn toggle_dictation(&mut self, root: &mut RenderRoot, by: &str) {
         if self.spoken.phase != Phase::Off {
             report!("диктовка: «Стоп» — {by}");
-            self.dictation.stop();
+            self.hold_dictation(root, false);
             return;
         }
         if !self.dictation.ready() {
@@ -135,21 +135,6 @@ impl App {
         self.on_dictation(root);
     }
 
-    pub(super) fn chosen_devices(&self) -> Chosen {
-        let config = self.workspace.core.settings.get_config().dictation;
-        Chosen { microphone: config.microphone, playback: config.playback }
-    }
-
-    pub(super) fn dictation_state(&self) -> DictationState {
-        DictationState {
-            english: !crate::i18n::is_russian(),
-            installed: self.dictation.installed(),
-            progress: self.dictation.progress(),
-            disk: self.dictation.disk(),
-            devices: self.dictation.audio_devices(),
-        }
-    }
-
     fn dictation_editor(&self) -> Option<Handle<TextEditor>> {
         let body = self.note_ids.as_ref()?.body;
         (Some(body.id()) == self.spoken.attached).then_some(body)
@@ -157,22 +142,8 @@ impl App {
 
     pub(super) fn on_dictation(&mut self, root: &mut RenderRoot) {
         let heard = self.dictation.take();
+        self.write_heard(root, heard.updates);
         let editor = self.dictation_editor();
-        let finals = heard.updates.iter().any(|update| matches!(update, (_, Update::Final(_))));
-        if finals && editor.is_none() && self.spoken.away.is_none() {
-            self.reopen_dictation_note();
-        }
-        match (editor, &mut self.spoken.away) {
-            (Some(editor), _) => {
-                editor.edit(root, |mut widget| {
-                    for (source, update) in heard.updates {
-                        text::write(&mut widget, &mut self.spoken.drafts, source, update);
-                    }
-                });
-            }
-            (None, Some(away)) => away.hear(heard.updates),
-            (None, None) => {}
-        }
         if let Some(notice) = heard.notice {
             match notice {
                 Notice::Show(text) => self.spoken.error = Some(text),

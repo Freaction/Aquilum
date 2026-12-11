@@ -3,9 +3,11 @@ mod devices;
 mod download;
 mod listen;
 mod live;
+mod shared;
+mod wait;
 
 use aquilum_core::speech::{self, Tier};
-use listen::Order;
+use shared::Order;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -14,7 +16,7 @@ use std::thread::JoinHandle;
 pub use capture::{Chosen, Source};
 pub use devices::{AudioDevice, AudioDevices};
 pub use download::Progress;
-pub use listen::{Heard, Phase};
+pub use shared::{Heard, Phase};
 pub use live::{Level, Notice};
 
 type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -75,12 +77,12 @@ impl Dictation {
     }
 
     pub fn start(&mut self, sources: Vec<Source>, chosen: Chosen, terms: Vec<String>) {
-        self.shared.lock().unwrap_or_else(|e| e.into_inner()).phase = Phase::Loading;
+        let round = self.turn(Phase::Loading);
         if !self.worker.as_ref().is_some_and(Worker::alive) {
             self.close();
             self.worker = Worker::spawn(self.root.clone(), Arc::clone(&self.shared), Arc::clone(&self.wake));
         }
-        if !self.worker.as_ref().is_some_and(|worker| worker.send(Order::Start(sources, chosen, terms, english()))) {
+        if !self.worker.as_ref().is_some_and(|worker| worker.send(Order::Start(sources, chosen, terms, english(), round))) {
             self.shared.lock().unwrap_or_else(|e| e.into_inner()).phase = Phase::Off;
         }
     }
@@ -90,26 +92,37 @@ impl Dictation {
     }
 
     pub fn pause(&self) {
-        if let Some(worker) = &self.worker { worker.send(Order::Pause); }
+        self.hold(Phase::Paused, Order::Pause);
     }
 
     pub fn stop(&self) {
-        if let Some(worker) = &self.worker {
-            worker.send(Order::Stop);
-        }
+        self.hold(Phase::Off, Order::Stop);
+    }
+
+    fn hold(&self, phase: Phase, order: Order) {
+        self.turn(phase);
+        if let Some(worker) = &self.worker { worker.send(order); }
+    }
+
+    fn turn(&self, phase: Phase) -> u64 {
+        let mut shared = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        shared.round += 1;
+        (shared.phase, shared.updates, shared.levels) = (phase, Vec::new(), Vec::new());
+        shared.round
     }
 
     pub fn take(&self) -> Heard {
         let mut shared = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-        let (phase, levels) = (shared.phase, shared.levels.clone());
-        std::mem::replace(&mut *shared, Heard { phase, levels, ..Heard::default() })
+        let (phase, levels, round) = (shared.phase, shared.levels.clone(), shared.round);
+        std::mem::replace(&mut *shared, Heard { phase, levels, round, ..Heard::default() })
     }
 
     #[cfg(test)]
     pub(crate) fn hear(&self, phase: Phase, updates: Vec<(Option<Source>, aquilum_core::speech::Update)>) {
-        let mut shared = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-        shared.phase = phase;
-        shared.updates.extend(updates);
+        shared::Out { shared: &self.shared, wake: &self.wake, round: 0 }.publish(|heard| {
+            heard.phase = phase;
+            heard.updates.extend(updates);
+        });
     }
 
     #[cfg(test)]

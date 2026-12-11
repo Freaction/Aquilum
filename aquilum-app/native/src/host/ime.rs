@@ -14,6 +14,12 @@ fn surrounding(editor: Option<&TextEditor>) -> ImeSurroundingText {
     ImeSurroundingText::new(text, cursor, anchor).expect("выдержка редактора короче 4000 байт и на границах символов")
 }
 
+#[cfg(target_os = "android")]
+fn ime_state(editor: &TextEditor, base: Option<usize>) -> (usize, crate::ime_sync::AppState) {
+    let (base, text, cursor, anchor) = editor.surrounding(base);
+    (base, crate::ime_sync::AppState { text, anchor, cursor, preedit: editor.composing() })
+}
+
 fn hint(editor: Option<&TextEditor>) -> ImeHint {
     if editor.is_some_and(TextEditor::multiline) {
         ImeHint::MULTILINE | ImeHint::AUTO_CAPITALIZATION | ImeHint::SPELLCHECK | ImeHint::COMPLETION
@@ -44,7 +50,8 @@ impl Host {
     pub(super) fn ime_start(&mut self, _window: &dyn Window) {
         if !self.ime_enabled {
             let editor = self.root.as_ref().and_then(focused_editor);
-            crate::android::ime::start(hint(editor).contains(ImeHint::MULTILINE));
+            let (base, app) = editor.map(|editor| ime_state(editor, None)).unwrap_or_default();
+            crate::android::ime::start(hint(editor).contains(ImeHint::MULTILINE), base, app);
             if editor.is_some_and(|editor| !editor.multiline()) {
                 crate::android::ime::show();
             }
@@ -90,9 +97,14 @@ impl Host {
 
     #[cfg(target_os = "android")]
     pub(super) fn sync_ime_text(&mut self, _window: &dyn Window) {
+        self.report_ime();
+    }
+
+    #[cfg(target_os = "android")]
+    fn report_ime(&self) {
         let Some(editor) = self.root.as_ref().and_then(focused_editor).filter(|_| self.ime_enabled) else { return };
-        let (base, text, cursor, anchor) = editor.surrounding(crate::android::ime::base());
-        crate::android::ime::report(base, crate::ime_sync::AppState { text, anchor, cursor, preedit: editor.composing() });
+        let (base, app) = ime_state(editor, crate::android::ime::base());
+        crate::android::ime::report(base, app);
     }
 
     pub(super) fn finish_word(&mut self) {
@@ -114,6 +126,9 @@ impl Host {
     #[cfg(target_os = "android")]
     pub(super) fn ime_inbox(&mut self) {
         use crate::ime_sync::Edit;
+        if crate::android::ime::waiting() {
+            self.report_ime();
+        }
         let Some(root) = &mut self.root else { return };
         for edit in crate::android::ime::take() {
             match edit {

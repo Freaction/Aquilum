@@ -1,25 +1,36 @@
+use super::App;
 use crate::dictation::Source;
 use crate::ui::editor::TextEditor;
 use aquilum_core::speech::Update;
+use masonry::app::RenderRoot;
 use masonry::core::WidgetMut;
 
-const LANES: [Source; 2] = [Source::Microphone, Source::System];
+pub(in crate::app) type Drafts = [(Option<Source>, String); 2];
 
-pub(in crate::app) fn write(editor: &mut WidgetMut<'_, TextEditor>, drafts: &mut [String; 2], source: Option<Source>, update: Update) {
-    let lane = usize::from(source == Some(Source::System));
+pub(in crate::app) fn track(drafts: &mut Drafts, source: Option<Source>, update: Update) -> Option<String> {
+    let lane = &mut drafts[usize::from(source == Some(Source::System))];
     match update {
-        Update::Draft(text) => drafts[lane] = text,
-        Update::Final(text) => {
-            drafts[lane].clear();
-            if let Some(before) = before(editor).filter(|_| !text.is_empty()) {
-                TextEditor::dictate(editor, &joined(&before, source, &text));
-            }
+        Update::Draft(text) => {
+            *lane = (source, text);
+            None
         }
+        Update::Final(text) => {
+            lane.1.clear();
+            Some(text)
+        }
+    }
+}
+
+pub(in crate::app) fn write(editor: &mut WidgetMut<'_, TextEditor>, drafts: &mut Drafts, source: Option<Source>, update: Update) {
+    if let Some(text) = track(drafts, source, update).filter(|text| !text.is_empty())
+        && let Some(before) = before(editor)
+    {
+        TextEditor::dictate(editor, &joined(&before, source, &text));
     }
     let Some(mut context) = before(editor) else { return };
     let mut preview = String::new();
-    for (lane, text) in drafts.iter().enumerate().filter(|(_, text)| !text.is_empty()) {
-        let piece = joined(&context, source.map(|_| LANES[lane]), text);
+    for (source, text) in drafts.iter().filter(|(_, text)| !text.is_empty()) {
+        let piece = joined(&context, *source, text);
         context.push_str(&piece);
         preview.push_str(&piece);
     }
@@ -59,4 +70,33 @@ pub(in crate::app) fn terms(name: &str, text: &crop::Rope) -> Vec<String> {
     }
     terms.sort_by_key(|term| !term.chars().any(|c| c.is_ascii_alphabetic()));
     terms
+}
+
+impl App {
+    pub(super) fn hold_dictation(&mut self, root: &mut RenderRoot, pause: bool) {
+        if pause { self.dictation.pause() } else { self.dictation.stop() }
+        let drafts = std::mem::take(&mut self.spoken.drafts).into_iter().filter(|(_, said)| !said.is_empty());
+        let kept = drafts.map(|(source, said)| (source, Update::Final(said))).collect();
+        self.write_heard(root, kept);
+        self.on_dictation(root);
+    }
+
+    pub(super) fn write_heard(&mut self, root: &mut RenderRoot, updates: Vec<(Option<Source>, Update)>) {
+        let editor = self.dictation_editor();
+        let finals = updates.iter().any(|update| matches!(update, (_, Update::Final(_))));
+        if finals && editor.is_none() && self.spoken.away.is_none() {
+            self.reopen_dictation_note();
+        }
+        match (editor, &mut self.spoken.away) {
+            (Some(editor), _) => {
+                editor.edit(root, |mut widget| {
+                    for (source, update) in updates {
+                        write(&mut widget, &mut self.spoken.drafts, source, update);
+                    }
+                });
+            }
+            (None, Some(away)) => away.hear(updates, &mut self.spoken.drafts),
+            (None, None) => {}
+        }
+    }
 }

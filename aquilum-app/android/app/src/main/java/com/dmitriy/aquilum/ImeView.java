@@ -5,7 +5,6 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.Selection;
-import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
@@ -20,20 +19,20 @@ import java.util.Arrays;
 
 final class ImeView extends View {
     private static native void onImeState(int session, int seq, boolean echo, char[] text, int[] marks);
-    private static native boolean onImeAction(int id);
+    static native boolean onImeAction(int id);
     private static native boolean onImeImage(String path);
 
     private final InputMethodManager keyboard;
-    private final Editable text = Editable.Factory.getInstance().newEditable("");
-    private final Connection connection = new Connection();
+    final Editable text = Editable.Factory.getInstance().newEditable("");
+    private final ImeConnection connection = new ImeConnection(this);
     private boolean active;
     private boolean showLater;
     private boolean showOnFocus;
-    private boolean multiline;
+    boolean multiline;
     private int session;
     private int base = -1;
     private int sent;
-    private int batch;
+    int batch;
     private String lastText;
     private int[] lastMarks;
 
@@ -44,14 +43,14 @@ final class ImeView extends View {
         keyboard = context.getSystemService(InputMethodManager.class);
     }
 
-    void start(boolean multiline, int session) {
+    void start(boolean multiline, int session, int base, String value, int anchor, int cursor, int start, int end) {
         this.multiline = multiline;
         this.session = session;
         active = true;
-        base = -1;
         batch = 0;
-        lastText = null;
-        text.replace(0, text.length(), "");
+        fill(base, value, anchor, cursor, start, end);
+        lastText = value;
+        lastMarks = marks();
         requestFocus();
         keyboard.restartInput(this);
     }
@@ -90,24 +89,27 @@ final class ImeView extends View {
         if (!active || applied < sent || batch > 0 || value.equals(lastText) && Arrays.equals(marks, lastMarks)) {
             return;
         }
-        int composing = BaseInputConnection.getComposingSpanStart(text);
-        boolean restart = base != this.base || composing >= 0 && (composing != start || BaseInputConnection.getComposingSpanEnd(text) != end);
-        batch++;
-        text.replace(0, text.length(), value);
+        fill(base, value, anchor, cursor, start, end);
+        send(true);
+        select();
+    }
+
+    private void fill(int base, String value, int anchor, int cursor, int start, int end) {
+        if (!value.contentEquals(text)) {
+            text.replace(0, text.length(), value);
+        }
         Selection.setSelection(text, anchor, cursor);
         if (start >= 0) {
-            connection.setComposingRegion(start, end);
+            BaseInputConnection.setComposingSpans(text, start, end);
         } else {
             BaseInputConnection.removeComposingSpans(text);
         }
-        batch--;
         this.base = base;
-        send(true);
-        if (restart) {
-            keyboard.restartInput(this);
-        } else {
-            select();
-        }
+    }
+
+    private int[] marks() {
+        return new int[] {Selection.getSelectionStart(text), Selection.getSelectionEnd(text),
+                BaseInputConnection.getComposingSpanStart(text), BaseInputConnection.getComposingSpanEnd(text), base};
     }
 
     private void select() {
@@ -156,7 +158,7 @@ final class ImeView extends View {
         return path != null && onImeImage(path);
     }
 
-    private boolean edited(boolean done) {
+    boolean edited(boolean done) {
         if (batch == 0) {
             send(false);
             select();
@@ -164,93 +166,13 @@ final class ImeView extends View {
         return done;
     }
 
-    private void send(boolean echo) {
+    void send(boolean echo) {
         String value = text.toString();
-        int[] marks = {Selection.getSelectionStart(text), Selection.getSelectionEnd(text),
-                BaseInputConnection.getComposingSpanStart(text), BaseInputConnection.getComposingSpanEnd(text), base};
+        int[] marks = marks();
         if (!value.equals(lastText) || !Arrays.equals(marks, lastMarks)) {
             lastText = value;
             lastMarks = marks;
             onImeState(session, ++sent, echo, value.toCharArray(), marks);
-        }
-    }
-
-    private final class Connection extends BaseInputConnection {
-        Connection() {
-            super(ImeView.this, true);
-        }
-
-        @Override
-        public Editable getEditable() {
-            return text;
-        }
-
-        @Override
-        public boolean beginBatchEdit() {
-            batch++;
-            return true;
-        }
-
-        @Override
-        public boolean endBatchEdit() {
-            batch = Math.max(0, batch - 1);
-            return edited(batch > 0);
-        }
-
-        @Override
-        public boolean commitText(CharSequence value, int position) {
-            return edited(super.commitText(value, position));
-        }
-
-        @Override
-        public boolean setComposingText(CharSequence value, int position) {
-            return edited(super.setComposingText(value, position));
-        }
-
-        @Override
-        public boolean setComposingRegion(int start, int end) {
-            return edited(super.setComposingRegion(start, end));
-        }
-
-        @Override
-        public boolean finishComposingText() {
-            return edited(super.finishComposingText());
-        }
-
-        @Override
-        public boolean deleteSurroundingText(int before, int after) {
-            return edited(super.deleteSurroundingText(before, after));
-        }
-
-        @Override
-        public boolean deleteSurroundingTextInCodePoints(int before, int after) {
-            return edited(super.deleteSurroundingTextInCodePoints(before, after));
-        }
-
-        @Override
-        public boolean setSelection(int start, int end) {
-            return edited(super.setSelection(start, end));
-        }
-
-        @Override
-        public boolean performContextMenuAction(int id) {
-            send(false);
-            return onImeAction(id);
-        }
-
-        @Override
-        public boolean sendKeyEvent(KeyEvent event) {
-            if (multiline && event.getKeyCode() == KeyEvent.KEYCODE_ENTER) {
-                if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                    beginBatchEdit();
-                    finishComposingText();
-                    commitText("\n", 1);
-                    endBatchEdit();
-                }
-                return true;
-            }
-            send(false);
-            return super.sendKeyEvent(event);
         }
     }
 }

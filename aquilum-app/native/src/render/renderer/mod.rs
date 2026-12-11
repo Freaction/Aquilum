@@ -55,7 +55,7 @@ pub struct Renderer {
     pub(super) patches: Vec<super::float::Patch>,
     sprite_stamps: Stamps,
     sprite_changes: Option<Area>,
-    stamped: Option<Vec<Sprite>>,
+    stamped: Option<(Vec<Sprite>, Vec<super::float::Key>)>,
     #[cfg(test)]
     pub(super) frame: (u16, u16, Vec<u32>),
     #[cfg(test)]
@@ -160,6 +160,7 @@ impl Renderer {
             self.sprite_stamps.forget();
             self.stamped = None;
             self.sprites.clear();
+            self.patches.clear();
         }
         let seconds = live::seconds();
         let restored = self.stamps.restore(canvas);

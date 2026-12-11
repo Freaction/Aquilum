@@ -94,6 +94,12 @@ impl Session {
         }
     }
 
+    pub fn discard(&mut self) {
+        self.voice = None;
+        self.tracks.iter_mut().for_each(Track::discard);
+        if let Some(fine) = &mut self.fine { fine.discard(); }
+    }
+
     pub fn finish(&mut self, out: &mut Vec<(usize, Update)>) {
         let mut leftover = self.voice.take().map(|mut voice| (voice.microphone, voice.rest()));
         for (channel, track) in self.tracks.iter_mut().enumerate() {

@@ -165,7 +165,8 @@ impl App {
         let dialog = &state.dialog;
         let pressed = action.downcast_ref::<Pressed>().is_some();
         if (id == dialog.layer && matches!(action.downcast_ref::<DialogAnswer>(), Some(DialogAnswer::Cancel))) || (id == dialog.close && pressed) {
-            crate::ui::dialog::close(root, dialog.layer);
+            self.popup = Some(Popup::Workspaces(state));
+            self.close_workspaces(root);
             return Outcome::default();
         }
         if pressed && id == dialog.buttons.create {

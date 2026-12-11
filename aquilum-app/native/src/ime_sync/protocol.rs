@@ -3,30 +3,41 @@ use std::collections::VecDeque;
 use super::keyboard::{App, Keyboard};
 use super::{Edit, ImeState, Message, Session};
 
-const SEEDS: u64 = 500;
+pub(super) const SEEDS: u64 = 500;
 
-enum Key {
+pub(super) enum Key {
     Finish,
     Commit(&'static str),
     Compose(&'static str),
     Backspace,
+    Delete,
+    ForwardDelete,
+    Type(char),
+    Recompose,
+    React,
+    Tap(usize),
+    Select(usize, usize),
     Join,
 }
 
-struct Run {
-    app: App,
-    keyboard: Keyboard,
-    session: Session,
-    id: i32,
+pub(super) struct Run {
+    pub(super) app: App,
+    pub(super) keyboard: Keyboard,
+    pub(super) session: Session,
+    pending: (i32, ImeState),
     to_keyboard: VecDeque<(i32, ImeState)>,
     seed: u64,
 }
 
 impl Run {
-    fn new(text: &str, seed: u64) -> Self {
-        let mut session = Session::default();
-        let id = session.start();
-        Run { app: App::new(text), keyboard: Keyboard::new(id), session, id, to_keyboard: VecDeque::new(), seed }
+    pub(super) fn new(text: &str, seed: u64) -> Self {
+        let (app, mut session) = (App::new(text), Session::default());
+        let (id, field) = session.start(0, app.state());
+        Run { keyboard: Keyboard::new(id, 0, field.clone()), app, session, pending: (id, field), to_keyboard: VecDeque::new(), seed }
+    }
+
+    pub(super) fn restart(&mut self) {
+        self.pending = self.session.start(0, self.app.state());
     }
 
     fn roll(&mut self, sides: u64) -> u64 {
@@ -42,14 +53,23 @@ impl Run {
         true
     }
 
-    fn frame(&mut self) -> bool {
-        for edit in self.session.take() {
-            self.app.apply(edit);
+    fn inbox(&mut self) {
+        if self.session.waiting() {
+            self.report();
         }
+        self.session.take().into_iter().for_each(|edit| self.app.apply(edit));
+    }
+
+    fn report(&mut self) -> bool {
         let report = self.session.report(0, self.app.state());
         let sent = report.is_some();
         self.to_keyboard.extend(report);
         sent
+    }
+
+    pub(super) fn frame(&mut self) -> bool {
+        self.inbox();
+        self.report()
     }
 
     fn to_keyboard(&mut self) -> bool {
@@ -64,11 +84,21 @@ impl Run {
             Key::Commit(text) => self.keyboard.write(text, false),
             Key::Compose(text) => self.keyboard.write(text, true),
             Key::Backspace => self.keyboard.backspace(),
-            Key::Join => self.keyboard.start(self.id),
+            Key::Delete => self.keyboard.delete_key(false),
+            Key::ForwardDelete => self.keyboard.delete_key(true),
+            Key::Type(c) => self.keyboard.type_key(*c),
+            Key::Recompose => self.keyboard.recompose(),
+            Key::React => self.keyboard.react(),
+            Key::Tap(at) => {
+                self.inbox();
+                self.app.tap(*at);
+            }
+            Key::Select(anchor, cursor) => self.keyboard.select(*anchor, *cursor),
+            Key::Join => self.keyboard.start(self.pending.0, 0, self.pending.1.clone()),
         }
     }
 
-    fn play(&mut self, keys: &[Key], check: impl Fn(&App)) {
+    pub(super) fn play(&mut self, keys: &[Key], check: impl Fn(&App)) {
         let mut keys = keys.iter();
         loop {
             match self.roll(4) {
@@ -94,7 +124,9 @@ impl Run {
                 delivered = true;
             }
             if !sent && !delivered && self.keyboard.outbox.is_empty() {
-                assert_eq!(self.keyboard.field, self.app.state().to_ime(), "клавиатура и приложение разошлись");
+                let mut field = self.keyboard.field.clone();
+                field.compose = field.compose.filter(|_| self.app.state().preedit.is_some());
+                assert_eq!(field, self.app.state().to_ime(), "клавиатура и приложение разошлись");
                 assert_eq!(self.session.base(), Some(0), "окно текста не подтверждено");
                 return;
             }
@@ -103,7 +135,7 @@ impl Run {
     }
 }
 
-fn each_order(text: &str, keys: &[Key], check: impl Fn(&App, u64)) -> impl Iterator<Item = (u64, Run)> {
+pub(super) fn each_order(text: &str, keys: &[Key], check: impl Fn(&App, u64)) -> impl Iterator<Item = (u64, Run)> {
     (1..=SEEDS).map(move |seed| {
         let mut run = Run::new(text, seed);
         run.play(keys, |app| check(app, seed));
@@ -149,7 +181,7 @@ fn letters_meant_for_another_field_never_land_in_the_note() {
     for seed in 1..=SEEDS {
         let mut run = Run::new("заметка", seed);
         run.keyboard.write("Заголовок", false);
-        run.id = run.session.start();
+        run.restart();
         run.play(&[Key::Commit(" новый"), Key::Join, Key::Finish, Key::Commit("!")], |app| assert!(!app.text().contains("Заг"), "порядок {seed}: {}", app.text()));
         assert_eq!(run.app.text(), "заметка!", "порядок {seed}");
     }
@@ -158,7 +190,7 @@ fn letters_meant_for_another_field_never_land_in_the_note() {
 #[test]
 fn a_caret_move_from_the_keyboard_counts_from_the_window_it_saw() {
     let mut session = Session::default();
-    let id = session.start();
+    let (id, _) = session.start(0, &super::AppState::default());
     let state = |cursor| ImeState { text: "abcdef".into(), anchor: cursor, cursor, compose: None };
     session.received(Message { session: id, seq: 1, echo: true, base: Some(100), state: state(6) });
     session.received(Message { session: id, seq: 2, echo: false, base: Some(100), state: state(2) });

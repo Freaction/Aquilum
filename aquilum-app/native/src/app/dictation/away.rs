@@ -18,12 +18,9 @@ pub(in crate::app) struct Away {
 }
 
 impl Away {
-    pub(super) fn hear(&mut self, updates: Vec<(Option<Source>, Update)>) {
+    pub(super) fn hear(&mut self, updates: Vec<(Option<Source>, Update)>, drafts: &mut text::Drafts) {
         for (source, update) in updates {
-            let Update::Final(phrase) = update else { continue };
-            if phrase.is_empty() {
-                continue;
-            }
+            let Some(phrase) = text::track(drafts, source, update).filter(|phrase| !phrase.is_empty()) else { continue };
             let piece = text::joined(&text::context(&self.text, self.place.start), source, &phrase);
             self.text.replace(self.place.clone(), &piece);
             self.note.touch(self.place.clone(), piece.len());

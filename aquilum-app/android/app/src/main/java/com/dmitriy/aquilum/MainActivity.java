@@ -106,8 +106,8 @@ public class MainActivity extends DocumentActivity {
         deliver(getIntent());
     }
 
-    public void imeStart(boolean multiline, int session) {
-        runOnUiThread(() -> ime.start(multiline, session));
+    public void imeStart(boolean multiline, int session, int base, String text, int anchor, int cursor, int start, int end) {
+        runOnUiThread(() -> ime.start(multiline, session, base, text, anchor, cursor, start, end));
     }
 
     public void imeStop() {

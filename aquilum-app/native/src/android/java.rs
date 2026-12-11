@@ -41,11 +41,17 @@ pub fn send_progress(method: &JNIStr, text: &str, done: i32, total: i32) -> bool
     .is_some()
 }
 
-pub fn send_ime(method: &JNIStr, [applied, base]: [i32; 2], text: &str, [anchor, cursor, start, end]: [i32; 4]) -> bool {
+pub fn send_ime(method: &JNIStr, multiline: Option<bool>, [first, base]: [i32; 2], text: &str, [anchor, cursor, start, end]: [i32; 4]) -> bool {
     call(|env, activity| {
         let text = JString::from_str(env, text)?;
-        let args = [JValue::Int(applied), JValue::Int(base), JValue::Object(&text), JValue::Int(anchor), JValue::Int(cursor), JValue::Int(start), JValue::Int(end)];
-        env.call_method(activity, method, jni_sig!("(IILjava/lang/String;IIII)V"), &args)?;
+        let args = [JValue::Int(first), JValue::Int(base), JValue::Object(&text), JValue::Int(anchor), JValue::Int(cursor), JValue::Int(start), JValue::Int(end)];
+        match multiline {
+            Some(multiline) => {
+                let [first, base, text, anchor, cursor, start, end] = args;
+                env.call_method(activity, method, jni_sig!("(ZIILjava/lang/String;IIII)V"), &[JValue::Bool(multiline), first, base, text, anchor, cursor, start, end])
+            }
+            None => env.call_method(activity, method, jni_sig!("(IILjava/lang/String;IIII)V"), &args),
+        }?;
         Ok(())
     })
     .is_some()
@@ -90,14 +96,6 @@ pub fn read_bool(method: &JNIStr) -> Option<bool> {
 
 pub fn read_long(method: &JNIStr) -> Option<i64> {
     call(|env, activity| env.call_method(activity, method, jni_sig!("()J"), &[])?.j())
-}
-
-pub fn send_start(method: &JNIStr, multiline: bool, session: i32) -> bool {
-    call(|env, activity| {
-        env.call_method(activity, method, jni_sig!("(ZI)V"), &[JValue::Bool(multiline), JValue::Int(session)])?;
-        Ok(())
-    })
-    .is_some()
 }
 
 pub fn send_bool(method: &JNIStr, value: bool) -> bool {

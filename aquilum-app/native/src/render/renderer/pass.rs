@@ -12,7 +12,9 @@ use crate::render::sprite;
 
 impl Renderer {
     pub(super) fn lift_sprites(&mut self, canvas: &mut dyn Canvas, touched: &[Area]) {
-        let unchanged = self.stamped.as_ref().is_some_and(|stamped| stamped.iter().eq(self.sprites.iter().filter(|s| !s.covered)));
+        let unchanged = self.stamped.as_ref().is_some_and(|(sprites, patches)| {
+            sprites.iter().eq(self.sprites.iter().filter(|s| !s.covered)) && patches.iter().copied().eq(self.patches.iter().map(Patch::key))
+        });
         if !self.overlay.busy() && unchanged && self.sprite_stamps.untouched(touched) {
             return;
         }
@@ -26,7 +28,7 @@ impl Renderer {
         }
         sprite::stamp(&self.sprites, canvas, &mut self.sprite_stamps);
         crate::render::float::stamp(&self.patches, canvas, &mut self.sprite_stamps);
-        self.stamped = Some(self.sprites.iter().filter(|s| !s.covered).copied().collect());
+        self.stamped = Some((self.sprites.iter().filter(|s| !s.covered).copied().collect(), self.patches.iter().map(Patch::key).collect()));
     }
 
     pub(super) fn paint(&mut self, layers: &VisualLayerPlan, full: bool, canvas: &mut dyn Canvas, seconds: f64) -> Result<Vec<Area>, PaintError> {

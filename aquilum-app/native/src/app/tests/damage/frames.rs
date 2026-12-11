@@ -6,6 +6,7 @@ pub(super) struct Frames {
     pub(super) width: u16,
     pub(super) height: u16,
     pub(super) partial: Renderer,
+    pub(super) full: bool,
     check: bool,
 }
 
@@ -49,7 +50,7 @@ impl Report {
 impl Frames {
     pub(super) fn new(h: &mut Harness, spec: Spec, check: bool) -> Self {
         let (width, height) = (spec.width as u16, spec.height as u16);
-        let mut frames = Frames { scale: spec.scale, width, height, partial: Renderer::new(raster_threads()), check };
+        let mut frames = Frames { scale: spec.scale, width, height, partial: Renderer::new(raster_threads()), full: false, check };
         let (layers, _) = h.root.redraw();
         frames.partial.draw_frame(&layers, width, height, spec.scale, theme::background(), true).unwrap();
         frames
@@ -58,7 +59,7 @@ impl Frames {
     pub(super) fn draw(&mut self, h: &mut Harness) -> Report {
         let (layers, _) = h.root.redraw();
         let t = std::time::Instant::now();
-        let mut shown = self.partial.draw_frame(&layers, self.width, self.height, self.scale, theme::background(), false).unwrap();
+        let mut shown = self.partial.draw_frame(&layers, self.width, self.height, self.scale, theme::background(), std::mem::take(&mut self.full)).unwrap();
         #[cfg(not(target_os = "android"))]
         crate::output::merge(&mut shown);
         let time = t.elapsed();

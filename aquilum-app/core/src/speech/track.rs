@@ -74,6 +74,13 @@ impl Track {
         self.draft.restart();
     }
 
+    pub(super) fn discard(&mut self) {
+        self.audio.clear();
+        self.pending.clear();
+        self.carry.clear();
+        self.draft.restart();
+    }
+
     fn close(&mut self, fine: &mut Option<Finals>, cut: usize, heard: String, channel: usize, out: &mut Vec<(usize, Update)>) {
         if !heard.is_empty() {
             let phrase = || self.audio[onset(&self.audio[..cut])..cut].to_vec();
