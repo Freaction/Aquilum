@@ -124,8 +124,8 @@ pub fn base() -> Option<usize> {
     with(|bridge| bridge.session.base())
 }
 
-pub fn take() -> Vec<Edit> {
-    with(|bridge| bridge.session.take())
+pub fn take(base: usize, app: &AppState) -> Vec<Edit> {
+    with(|bridge| bridge.session.take(base, app))
 }
 
 pub fn report(base: usize, app: AppState) {

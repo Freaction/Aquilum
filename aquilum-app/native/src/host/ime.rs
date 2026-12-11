@@ -97,11 +97,6 @@ impl Host {
 
     #[cfg(target_os = "android")]
     pub(super) fn sync_ime_text(&mut self, _window: &dyn Window) {
-        self.report_ime();
-    }
-
-    #[cfg(target_os = "android")]
-    fn report_ime(&self) {
         let Some(editor) = self.root.as_ref().and_then(focused_editor).filter(|_| self.ime_enabled) else { return };
         let (base, app) = ime_state(editor, crate::android::ime::base());
         crate::android::ime::report(base, app);
@@ -126,23 +121,23 @@ impl Host {
     #[cfg(target_os = "android")]
     pub(super) fn ime_inbox(&mut self) {
         use crate::ime_sync::Edit;
-        if crate::android::ime::waiting() {
-            self.report_ime();
-        }
         let Some(root) = &mut self.root else { return };
-        for edit in crate::android::ime::take() {
-            match edit {
-                Edit::Ime(ime) => _ = root.handle_text_event(TextEvent::Ime(ime)),
-                Edit::Enter => {
-                    for state in [KeyState::Down, KeyState::Up] {
-                        let key = Key::Named(NamedKey::Enter);
-                        let event = KeyboardEvent { state, key, code: Code::Enter, location: Location::Standard, modifiers: Modifiers::empty(), repeat: false, is_composing: false };
-                        root.handle_text_event(TextEvent::Keyboard(event));
+        while crate::android::ime::waiting() {
+            let (base, app) = focused_editor(root).map(|editor| ime_state(editor, crate::android::ime::base())).unwrap_or_default();
+            for edit in crate::android::ime::take(base, &app) {
+                match edit {
+                    Edit::Ime(ime) => _ = root.handle_text_event(TextEvent::Ime(ime)),
+                    Edit::Enter => {
+                        for state in [KeyState::Down, KeyState::Up] {
+                            let key = Key::Named(NamedKey::Enter);
+                            let event = KeyboardEvent { state, key, code: Code::Enter, location: Location::Standard, modifiers: Modifiers::empty(), repeat: false, is_composing: false };
+                            root.handle_text_event(TextEvent::Keyboard(event));
+                        }
                     }
-                }
-                Edit::Select { anchor, cursor } => {
-                    if let Some(id) = root.focused_widget() {
-                        root.edit_widget(id, |mut widget| TextEditor::ime_select(&mut widget.downcast::<TextEditor>(), anchor, cursor));
+                    Edit::Select { anchor, cursor } => {
+                        if let Some(id) = root.focused_widget() {
+                            root.edit_widget(id, |mut widget| TextEditor::ime_select(&mut widget.downcast::<TextEditor>(), anchor, cursor));
+                        }
                     }
                 }
             }

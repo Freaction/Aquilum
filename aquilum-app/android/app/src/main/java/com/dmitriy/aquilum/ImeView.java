@@ -95,15 +95,17 @@ final class ImeView extends View {
     }
 
     private void fill(int base, String value, int anchor, int cursor, int start, int end) {
+        batch++;
         if (!value.contentEquals(text)) {
             text.replace(0, text.length(), value);
         }
         Selection.setSelection(text, anchor, cursor);
         if (start >= 0) {
-            BaseInputConnection.setComposingSpans(text, start, end);
+            connection.setComposingRegion(start, end);
         } else {
             BaseInputConnection.removeComposingSpans(text);
         }
+        batch--;
         this.base = base;
     }
 
@@ -113,8 +115,8 @@ final class ImeView extends View {
     }
 
     private void select() {
-        keyboard.updateSelection(this, Selection.getSelectionStart(text), Selection.getSelectionEnd(text),
-                BaseInputConnection.getComposingSpanStart(text), BaseInputConnection.getComposingSpanEnd(text));
+        int[] marks = marks();
+        keyboard.updateSelection(this, marks[0], marks[1], marks[2], marks[3]);
     }
 
     @Override

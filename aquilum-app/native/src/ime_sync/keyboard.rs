@@ -121,9 +121,15 @@ pub struct App {
     state: AppState,
 }
 
+impl From<AppState> for App {
+    fn from(state: AppState) -> Self {
+        App { state }
+    }
+}
+
 impl App {
     pub fn new(text: &str) -> Self {
-        App { state: AppState { text: text.into(), anchor: text.len(), cursor: text.len(), preedit: None } }
+        AppState { text: text.into(), anchor: text.len(), cursor: text.len(), preedit: None }.into()
     }
 
     pub fn tap(&mut self, at: usize) {

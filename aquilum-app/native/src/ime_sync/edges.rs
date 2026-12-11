@@ -102,8 +102,7 @@ fn a_shifted_window_is_one_report_and_never_an_edit() {
     let mut run = Run::new("текст", 1);
     let shown = run.session.report(40, run.app.state()).map(|(_, state)| state);
     assert_eq!(shown, Some(run.app.state().to_ime()));
-    assert!(run.session.take().is_empty());
     run.session.received(super::Message { session: 1, seq: 1, echo: true, base: Some(40), state: run.app.state().to_ime() });
-    assert!(run.session.take().is_empty());
+    assert!(run.session.take(40, run.app.state()).is_empty());
     assert!(run.session.report(40, run.app.state()).is_none(), "окно подтверждено, повторять не нужно");
 }

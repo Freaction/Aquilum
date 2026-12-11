@@ -1,3 +1,4 @@
+use super::keyboard::App;
 use super::*;
 
 fn parse(marked: &str) -> ImeState {
@@ -16,18 +17,24 @@ fn parse(marked: &str) -> ImeState {
     state
 }
 
-fn sync(marked: &str) -> Mirror {
-    let mut sync = Mirror::default();
-    sync.echoed(&parse(marked));
-    sync
+struct Field {
+    mirror: Mirror,
+    app: App,
 }
 
-fn differs(sync: &mut Mirror, app: &AppState) -> bool {
-    sync.report(app, true).is_some()
+fn sync(marked: &str) -> Field {
+    let ime = parse(marked);
+    Field { app: Mirror::target(&ime, true).into(), mirror: Mirror { ime } }
 }
 
-fn feed(sync: &mut Mirror, marked: &str) -> Vec<Edit> {
-    sync.ime_changed(&parse(marked))
+fn differs(field: &Field, app: &AppState) -> bool {
+    field.mirror.report(app, true).is_some()
+}
+
+fn feed(field: &mut Field, marked: &str) -> Vec<Edit> {
+    let edits = field.mirror.ime_changed(&parse(marked), field.app.state(), true);
+    edits.iter().cloned().for_each(|edit| field.app.apply(edit));
+    edits
 }
 
 fn commit(text: &str) -> Edit {
@@ -139,9 +146,9 @@ fn only_a_different_app_state_is_reported() {
     let mut s = sync("- a|");
     assert_eq!(feed(&mut s, "- a\n|"), [Edit::Enter]);
     let same = AppState { text: "- a\n".into(), anchor: 4, cursor: 4, preedit: None };
-    assert!(!differs(&mut s, &same));
+    assert!(!differs(&s, &same));
     let continued = AppState { text: "- a\n- ".into(), anchor: 6, cursor: 6, preedit: None };
-    assert!(differs(&mut s, &continued));
+    assert!(differs(&s, &continued));
     assert_eq!(continued.to_ime(), parse("- a\n- |"));
     let composing = AppState { text: "a ".into(), anchor: 2, cursor: 2, preedit: Some(("bc".into(), 2)) };
     assert_eq!(composing.to_ime(), parse("a [bc|]"));
@@ -149,13 +156,13 @@ fn only_a_different_app_state_is_reported() {
 
 #[test]
 fn an_empty_keyboard_before_the_note_arrives_deletes_nothing() {
-    let mut s = Mirror::default();
     let note = AppState { text: "заметка".into(), anchor: 14, cursor: 14, preedit: None };
-    assert!(differs(&mut s, &note));
+    let mut s = Field { mirror: Mirror::default(), app: note.clone().into() };
+    assert!(differs(&s, &note));
     assert_eq!(feed(&mut s, "|"), []);
-    assert!(differs(&mut s, &note), "приложение должно отправить текст ещё раз");
-    s.echoed(&note.to_ime());
-    assert!(!differs(&mut s, &note));
+    assert!(differs(&s, &note), "приложение должно отправить текст ещё раз");
+    s.mirror.ime = note.to_ime();
+    assert!(!differs(&s, &note));
     assert_eq!(feed(&mut s, "заметкаx|"), [commit("x")]);
 }
 
@@ -163,6 +170,6 @@ fn an_empty_keyboard_before_the_note_arrives_deletes_nothing() {
 fn keyboard_edits_count_from_what_the_keyboard_had() {
     let mut s = sync("- a|");
     assert_eq!(feed(&mut s, "- a\n|"), [Edit::Enter]);
-    assert!(differs(&mut s, &AppState { text: "- a\n- ".into(), anchor: 6, cursor: 6, preedit: None }));
+    assert!(differs(&s, &AppState { text: "- a\n- ".into(), anchor: 6, cursor: 6, preedit: None }));
     assert_eq!(feed(&mut s, "- a\nb|"), [commit("b")]);
 }

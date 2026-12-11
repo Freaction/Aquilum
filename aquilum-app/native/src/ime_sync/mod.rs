@@ -1,4 +1,3 @@
-use std::collections::VecDeque;
 use std::ops::Range;
 
 use masonry::core::Ime;
@@ -32,7 +31,7 @@ pub struct Message {
     pub state: ImeState,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Edit {
     Ime(Ime),
     Enter,
@@ -49,10 +48,7 @@ pub struct AppState {
 
 #[derive(Debug, Default)]
 struct Mirror {
-    seen: AppState,
     ime: ImeState,
-    sent: VecDeque<(ImeState, AppState)>,
-    drift: bool,
 }
 
 impl ImeState {
@@ -85,59 +81,38 @@ impl AppState {
 }
 
 impl Mirror {
-    fn new(app: &AppState) -> Self {
-        Mirror { seen: app.clone(), ime: app.to_ime(), ..Mirror::default() }
-    }
-
-    fn report(&mut self, app: &AppState, same_window: bool) -> Option<ImeState> {
+    fn report(&self, app: &AppState, same_window: bool) -> Option<ImeState> {
         let mut shown = app.to_ime();
         if same_window && shown.compose.is_none() && shown.text == self.ime.text {
             shown.compose.clone_from(&self.ime.compose);
-            self.seen = AppState { text: app.text.clone(), anchor: self.ime.anchor, cursor: self.ime.cursor, preedit: None };
-            self.drift = (app.anchor, app.cursor) != (self.ime.anchor, self.ime.cursor);
         }
-        if same_window && shown == self.ime {
-            (self.seen, self.drift) = (app.clone(), false);
-            return None;
-        }
-        if self.sent.back().is_none_or(|(last, _)| *last != shown) {
-            self.sent.push_back((shown.clone(), app.clone()));
-        }
-        Some(shown)
+        (!same_window || shown != self.ime).then_some(shown)
     }
 
-    fn echoed(&mut self, ime: &ImeState) {
-        let reported = std::iter::from_fn(|| self.sent.pop_front()).find(|(shown, _)| shown == ime);
-        self.seen = reported.map_or_else(|| Self::target(ime), |(_, app)| app);
-        (self.ime, self.drift) = (ime.clone(), false);
-    }
-
-    fn ime_changed(&mut self, ime: &ImeState) -> Vec<Edit> {
-        let target = Self::target(ime);
+    fn ime_changed(&mut self, ime: &ImeState, app: &AppState, same_window: bool) -> Vec<Edit> {
+        let (mut seen, target) = (Self::target(&self.ime, app.preedit.is_some()), Self::target(ime, true));
         let mut edits = Vec::new();
-        if self.drift && (target.text != self.seen.text || target.preedit != self.seen.preedit) {
-            self.drift = false;
-            edits.push(Edit::Select { anchor: self.seen.anchor, cursor: self.seen.cursor });
+        let edited = target.text != seen.text || target.preedit != seen.preedit;
+        if edited && same_window && app.text == seen.text && (app.anchor, app.cursor) != (seen.anchor, seen.cursor) {
+            edits.push(Edit::Select { anchor: seen.anchor, cursor: seen.cursor });
         }
-        if target.text != self.seen.text {
-            self.replace(&target, &mut edits);
+        if target.text != seen.text {
+            Self::replace(&mut seen, &target, &mut edits);
         }
-        if target.preedit.is_none() && (self.seen.anchor, self.seen.cursor) != (target.anchor, target.cursor) {
+        if target.preedit.is_none() && (seen.anchor, seen.cursor) != (target.anchor, target.cursor) {
             edits.push(Edit::Select { anchor: target.anchor, cursor: target.cursor });
-            (self.seen.anchor, self.seen.cursor, self.drift) = (target.anchor, target.cursor, false);
         }
-        if target.preedit != self.seen.preedit {
-            let (text, at) = target.preedit.clone().unwrap_or_default();
+        if target.preedit != seen.preedit {
+            let (text, at) = target.preedit.unwrap_or_default();
             let cursor = (!text.is_empty()).then_some((at, at));
             edits.push(Edit::Ime(Ime::Preedit(text, cursor)));
-            self.seen.preedit = target.preedit;
         }
         self.ime.clone_from(ime);
         edits
     }
 
-    fn target(ime: &ImeState) -> AppState {
-        let region = ime.compose.clone().filter(|region| ime.anchor == ime.cursor && (region.start..=region.end).contains(&ime.cursor));
+    fn target(ime: &ImeState, composing: bool) -> AppState {
+        let region = ime.compose.clone().filter(|region| composing && ime.anchor == ime.cursor && (region.start..=region.end).contains(&ime.cursor));
         let Some(region) = region else {
             return AppState { text: ime.text.clone(), anchor: ime.anchor, cursor: ime.cursor, preedit: None };
         };
@@ -146,11 +121,11 @@ impl Mirror {
         AppState { text, anchor: region.start, cursor: region.start, preedit: Some((preedit, ime.cursor - region.start)) }
     }
 
-    fn replace(&mut self, target: &AppState, edits: &mut Vec<Edit>) {
-        let old = self.seen.range();
-        let (start, end, inserted) = text::changed(&self.seen.text, &old, &target.text, &target.range());
+    fn replace(seen: &mut AppState, target: &AppState, edits: &mut Vec<Edit>) {
+        let old = seen.range();
+        let (start, end, inserted) = text::changed(&seen.text, &old, &target.text, &target.range());
         let (before_bytes, after_bytes) = (old.start - start, end - old.end);
-        if self.seen.preedit.take().is_some() {
+        if seen.preedit.take().is_some() {
             edits.push(Edit::Ime(Ime::Preedit(String::new(), None)));
         }
         if before_bytes > 0 || after_bytes > 0 {
@@ -165,6 +140,6 @@ impl Mirror {
             edits.push(Edit::Enter);
         }
         let caret = start + inserted.len();
-        self.seen = AppState { text: target.text.clone(), anchor: caret, cursor: caret, preedit: None };
+        (seen.anchor, seen.cursor) = (caret, caret);
     }
 }

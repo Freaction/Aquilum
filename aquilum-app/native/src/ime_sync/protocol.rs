@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use super::keyboard::{App, Keyboard};
-use super::{Edit, ImeState, Message, Session};
+use super::{AppState, Edit, ImeState, Message, Session};
 
 pub(super) const SEEDS: u64 = 500;
 
@@ -54,10 +54,9 @@ impl Run {
     }
 
     fn inbox(&mut self) {
-        if self.session.waiting() {
-            self.report();
+        while self.session.waiting() {
+            self.session.take(0, self.app.state()).into_iter().for_each(|edit| self.app.apply(edit));
         }
-        self.session.take().into_iter().for_each(|edit| self.app.apply(edit));
     }
 
     fn report(&mut self) -> bool {
@@ -190,10 +189,9 @@ fn letters_meant_for_another_field_never_land_in_the_note() {
 #[test]
 fn a_caret_move_from_the_keyboard_counts_from_the_window_it_saw() {
     let mut session = Session::default();
-    let (id, _) = session.start(0, &super::AppState::default());
-    let state = |cursor| ImeState { text: "abcdef".into(), anchor: cursor, cursor, compose: None };
-    session.received(Message { session: id, seq: 1, echo: true, base: Some(100), state: state(6) });
-    session.received(Message { session: id, seq: 2, echo: false, base: Some(100), state: state(2) });
-    assert_eq!(session.take(), [Edit::Select { anchor: 102, cursor: 102 }]);
-    assert!(session.report(100, &super::AppState { text: "abcdef".into(), anchor: 2, cursor: 2, preedit: None }).is_none());
+    let app = |cursor| AppState { text: "abcdef".into(), anchor: cursor, cursor, preedit: None };
+    let (id, _) = session.start(100, &app(6));
+    session.received(Message { session: id, seq: 1, echo: false, base: Some(100), state: app(2).to_ime() });
+    assert_eq!(session.take(100, &app(6)), [Edit::Select { anchor: 102, cursor: 102 }]);
+    assert!(session.report(100, &app(2)).is_none());
 }

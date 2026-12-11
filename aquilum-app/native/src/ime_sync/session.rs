@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+
 use super::{AppState, Edit, ImeState, Message, Mirror};
 
 #[derive(Default)]
@@ -6,14 +8,14 @@ pub struct Session {
     id: i32,
     base: Option<usize>,
     applied: i32,
-    inbox: Vec<Message>,
+    inbox: VecDeque<Message>,
 }
 
 impl Session {
     pub fn start(&mut self, base: usize, app: &AppState) -> (i32, ImeState) {
         self.stop();
-        (self.mirror, self.base) = (Mirror::new(app), Some(base));
-        (self.id, app.to_ime())
+        (self.mirror.ime, self.base) = (app.to_ime(), Some(base));
+        (self.id, self.mirror.ime.clone())
     }
 
     pub fn stop(&mut self) {
@@ -24,36 +26,35 @@ impl Session {
         self.base
     }
 
+    pub fn received(&mut self, message: Message) {
+        self.inbox.push_back(message);
+    }
+
     pub fn waiting(&self) -> bool {
         !self.inbox.is_empty()
     }
 
-    pub fn received(&mut self, message: Message) {
-        self.inbox.push(message);
-    }
-
-    pub fn take(&mut self) -> Vec<Edit> {
-        let mut edits = Vec::new();
-        for message in std::mem::take(&mut self.inbox) {
-            self.applied = message.seq;
-            if message.session != self.id {
-                continue;
-            }
-            self.base = message.base;
-            if message.echo {
-                self.mirror.echoed(&message.state);
-                continue;
-            }
-            let base = message.base.unwrap_or(0);
-            edits.extend(self.mirror.ime_changed(&message.state).into_iter().map(|edit| match edit {
-                Edit::Select { anchor, cursor } => Edit::Select { anchor: base + anchor, cursor: base + cursor },
-                edit => edit,
-            }));
+    pub fn take(&mut self, base: usize, app: &AppState) -> Vec<Edit> {
+        let Some(message) = self.inbox.pop_front() else { return Vec::new() };
+        self.applied = message.seq;
+        if message.session != self.id {
+            return Vec::new();
         }
-        edits
+        self.base = message.base;
+        if message.echo {
+            self.mirror.ime = message.state;
+            return Vec::new();
+        }
+        let from = message.base.unwrap_or(0);
+        let edits = self.mirror.ime_changed(&message.state, app, message.base == Some(base));
+        let global = |edit| match edit {
+            Edit::Select { anchor, cursor } => Edit::Select { anchor: from + anchor, cursor: from + cursor },
+            edit => edit,
+        };
+        edits.into_iter().map(global).collect()
     }
 
-    pub fn report(&mut self, base: usize, app: &AppState) -> Option<(i32, ImeState)> {
+    pub fn report(&self, base: usize, app: &AppState) -> Option<(i32, ImeState)> {
         self.mirror.report(app, self.base == Some(base)).map(|shown| (self.applied, shown))
     }
 }
