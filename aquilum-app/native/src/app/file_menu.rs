@@ -258,7 +258,7 @@ impl App {
                 Some(chosen) => return chosen.map_or_else(Outcome::default, |index| self.pick_tab(root, index)),
             },
             Some(Popup::Viewer { layer }) => {
-                if action.downcast_ref::<crate::ui::viewer::ViewerClosed>().is_some() {
+                if matches!(action.downcast_ref(), Some(crate::ui::viewer::ViewerAction::Closed)) {
                     root.remove_layer(layer);
                 } else {
                     self.popup = Some(Popup::Viewer { layer });

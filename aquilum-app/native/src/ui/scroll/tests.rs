@@ -5,7 +5,6 @@ use masonry::app::{RenderRoot, RenderRootOptions, WindowSizePolicy};
 use masonry::core::{NewWidget, PointerEvent, PointerScrollEvent, ScrollDelta, WidgetTag, WindowEvent};
 use masonry::dpi::{PhysicalPosition, PhysicalSize};
 use masonry::layout::Length;
-use masonry::theme::default_property_set;
 use masonry::widgets::SizedBox;
 
 use super::ScrollArea;
@@ -16,7 +15,7 @@ use crate::test_dir::{MOUSE, pointer_at};
 fn root() -> RenderRoot {
     let content = NewWidget::new(SizedBox::empty().height(Length::px(5000.0)));
     let options = RenderRootOptions {
-        default_properties: Arc::new(default_property_set()),
+        default_properties: Arc::new(masonry::core::DefaultProperties::new()),
         use_system_fonts: false,
         size_policy: WindowSizePolicy::User,
         size: PhysicalSize::new(400, 300),

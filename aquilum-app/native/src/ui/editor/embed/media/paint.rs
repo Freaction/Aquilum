@@ -3,7 +3,7 @@ use masonry::kurbo::{Affine, BezPath, Circle, Rect, RoundedRect, Stroke, Vec2};
 use masonry::parley::Alignment;
 use masonry::peniko::Color;
 
-use super::{HANDLE, MediaHit, MediaOverlay, MediaView, PLAY};
+use super::{BAR_PAD, HANDLE, MediaHit, MediaOverlay, MediaView, PLAY, zoom_button};
 use crate::ui::icons::{self, Icon};
 use crate::ui::menu::box_shadow;
 use crate::ui::theme;
@@ -119,30 +119,41 @@ impl MediaView {
 
     fn paint_toolbar(&self, painter: &mut Painter<'_>, at: Vec2, overlay: &MediaOverlay) {
         let tm = theme::current();
-        {
-            let bar = RoundedRect::from_rect(self.toolbar() + at, BAR_RADIUS);
-            box_shadow(painter, bar, tm.shadow_action);
-            painter.fill(bar, tm.bg_scrim).draw();
-            painter.stroke(RoundedRect::from_rect((self.toolbar() + at).inset(-0.5), BAR_RADIUS), &Stroke::new(1.0), tm.border_contrast_inverse).draw();
-            for (button, rect) in self.toolbar_items() {
-                let rect = rect + at;
-                match button {
-                    None => painter.fill(RoundedRect::from_rect(rect, 2.0), tm.icon_quiet).draw(),
-                    Some(hit) => {
-                        let active = overlay.hover == Some(hit) || (hit == MediaHit::Crop && overlay.crop.is_some());
-                        let color = if active { tm.icon_primary } else { tm.icon_secondary };
-                        paint_glyph(painter, rect, icon_for(self, hit), active.then_some(tm.bg_surface_overlay), color, ICON, ICON_STROKE);
-                    }
-                }
+        paint_bar(painter, self.toolbar() + at);
+        for (button, rect) in self.toolbar_items() {
+            let rect = rect + at;
+            match button {
+                None => painter.fill(RoundedRect::from_rect(rect, 2.0), tm.icon_quiet).draw(),
+                Some(hit) => paint_button(painter, rect, icon_for(self, hit), overlay.hover == Some(hit) || (hit == MediaHit::Crop && overlay.crop.is_some())),
             }
-            if self.video {
-                return;
-            }
-            let grip = self.grip() + at;
-            box_shadow(painter, RoundedRect::from_rect(grip, BUTTON_RADIUS), tm.shadow_action);
-            painter.fill(RoundedRect::from_rect(grip, BUTTON_RADIUS), tm.bg_scrim).draw();
-            let hovered = overlay.hover == Some(MediaHit::Grip);
-            paint_glyph(painter, grip, icons::MOVE_DIAGONAL, hovered.then_some(tm.bg_surface_overlay), tm.icon_muted, ICON, ICON_STROKE);
         }
+        if self.video {
+            return;
+        }
+        let grip = self.grip() + at;
+        box_shadow(painter, RoundedRect::from_rect(grip, BUTTON_RADIUS), tm.shadow_action);
+        painter.fill(RoundedRect::from_rect(grip, BUTTON_RADIUS), tm.bg_scrim).draw();
+        let hovered = overlay.hover == Some(MediaHit::Grip);
+        paint_glyph(painter, grip, icons::MOVE_DIAGONAL, hovered.then_some(tm.bg_surface_overlay), tm.icon_muted, ICON, ICON_STROKE);
     }
+}
+
+fn paint_bar(painter: &mut Painter<'_>, bar: Rect) {
+    let tm = theme::current();
+    let shape = RoundedRect::from_rect(bar, BAR_RADIUS);
+    box_shadow(painter, shape, tm.shadow_action);
+    painter.fill(shape, tm.bg_scrim).draw();
+    painter.stroke(RoundedRect::from_rect(bar.inset(-0.5), BAR_RADIUS), &Stroke::new(1.0), tm.border_contrast_inverse).draw();
+}
+
+fn paint_button(painter: &mut Painter<'_>, rect: Rect, icon: Icon, active: bool) {
+    let tm = theme::current();
+    let color = if active { tm.icon_primary } else { tm.icon_secondary };
+    paint_glyph(painter, rect, icon, active.then_some(tm.bg_surface_overlay), color, ICON, ICON_STROKE);
+}
+
+pub fn paint_zoom(painter: &mut Painter<'_>, frame: Rect, active: bool) {
+    let button = zoom_button(frame);
+    paint_bar(painter, button.inset(BAR_PAD));
+    paint_button(painter, button, icons::MAXIMIZE, active);
 }

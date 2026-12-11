@@ -1,11 +1,12 @@
 use std::path::Path;
 
-use masonry::core::{NewWidget, PropertySet, WidgetId};
+use masonry::core::{NewWidget, PropertySet, Widget, WidgetId};
 use masonry::layout::Length;
 use masonry::properties::types::{CrossAxisAlignment, MainAxisAlignment};
 use masonry::properties::{Gap, Padding};
 use masonry::widgets::{Flex, SizedBox};
 
+use super::bar::{Bar, Head};
 use crate::i18n::{t, t_with};
 use crate::ui::icons;
 use crate::ui::tokens::size;
@@ -16,6 +17,7 @@ pub struct SaveErrorIds {
 }
 
 pub struct OpenErrorIds {
+    pub bar: Bar,
     pub retry: WidgetId,
     pub reveal: WidgetId,
     pub close: WidgetId,
@@ -40,7 +42,7 @@ pub fn save_error_banner(text: &str) -> (NewWidget<Flex>, SaveErrorIds) {
 }
 
 /// Полноразмерный экран ошибки, если заметку не удалось прочитать с диска.
-pub fn open_error_page(path: &Path, error: &str) -> (NewWidget<Flex>, OpenErrorIds) {
+pub fn open_error_page(path: &Path, error: &str, head: Head<'_>) -> (NewWidget<dyn Widget>, OpenErrorIds) {
     let file_str = path.to_string_lossy();
     let desc = t_with("editor.openFailed", &[("path", &file_str), ("reason", error)]);
 
@@ -77,8 +79,6 @@ pub fn open_error_page(path: &Path, error: &str) -> (NewWidget<Flex>, OpenErrorI
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .main_axis_alignment(MainAxisAlignment::Center)
         .with(NewWidget::new(content), 1.0);
-
-    let page = NewWidget::new(page).with_class(crate::ui::style::EDITOR);
-
-    (page, OpenErrorIds { retry: retry_id, reveal: reveal_id, close: close_id })
+    let (page, bar) = super::bar::page(NewWidget::new(page), head);
+    (page, OpenErrorIds { bar, retry: retry_id, reveal: reveal_id, close: close_id })
 }

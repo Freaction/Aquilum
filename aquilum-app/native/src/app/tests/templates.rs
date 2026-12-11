@@ -134,3 +134,36 @@ fn a_template_chosen_with_no_open_note_keeps_its_text_after_the_new_note_opens()
     assert_eq!(h.app.text.to_string(), "Заготовка Книга.md");
     assert_eq!(std::fs::read_to_string(path).unwrap(), "Заготовка Книга.md");
 }
+
+fn choose_first(h: &mut Harness) {
+    h.app.open_templates(&mut h.root);
+    h.settle();
+    h.app.templates_key(&mut h.root, &Key::Named(NamedKey::Enter), Modifiers::empty()).expect("Enter не выбрал шаблон");
+    h.deliver();
+    h.parked();
+    h.settle();
+    h.save_now();
+}
+
+#[test]
+fn the_title_variable_takes_the_name_the_note_really_got() {
+    let mut h = Harness::new();
+    let dir = h.app.templates_dir().expect("папка шаблонов");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("Встреча.md"), "# {{title}}\n{{date:YYYY}} {{автор}}").unwrap();
+    let year = chrono::Local::now().format("%Y").to_string();
+    for name in ["Встреча", "Встреча 1"] {
+        assert!(h.app.note.is_none(), "заметка уже открыта");
+        choose_first(&mut h);
+        let path = h.app.note.as_ref().map(|note| note.path.clone()).expect("заметка не открылась");
+        assert_eq!(aquilum_core::search::paths::title(&path), name);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("# {name}\n{year} {{{{автор}}}}"));
+        h.app.close_active_tab(&mut h.root);
+        h.settle();
+    }
+    let plan = h.write_note("План.md", "");
+    h.open(plan);
+    h.settle();
+    choose_first(&mut h);
+    assert!(h.app.text.to_string().starts_with("# План\n"), "{:?}", h.app.text.to_string());
+}

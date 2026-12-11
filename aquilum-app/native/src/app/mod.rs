@@ -7,6 +7,7 @@ mod commands;
 mod book;
 mod confirm;
 mod core_events;
+mod create;
 mod dictation;
 mod embeds;
 mod file_menu;
@@ -121,6 +122,7 @@ pub struct App {
     typing: Option<(crate::ui::settings::schema::Setter, String, usize)>,
     graph: graph_page::GraphState,
     reader: Option<Box<reader::ReaderState>>,
+    viewer: Option<reader::MediaTab>,
     suggest_layer: Option<(WidgetId, crate::ui::editor::resolve::Suggestions)>,
     editor_menu: Option<(WidgetId, WidgetId, &'static [editor_requests::EditorCommand])>,
     find: Option<crate::ui::find::FindBar>,

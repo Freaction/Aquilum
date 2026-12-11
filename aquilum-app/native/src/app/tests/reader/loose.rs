@@ -26,7 +26,7 @@ fn a_book_from_the_tree_reads_in_the_current_tab_and_gets_its_note_from_the_menu
     assert!(h.reader(), "книга без заметки не открылась");
     assert!(!h.app.reader_has_note());
     let book_tab = h.app.tabs.active_id();
-    h.act(h.app.reader.as_ref().unwrap().bar.more, crate::ui::widgets::Pressed);
+    h.act(h.app.reader.as_ref().unwrap().bar.more.unwrap(), crate::ui::widgets::Pressed);
     let Some(Popup::Menu { layer, commands }) = &h.app.popup else { panic!("меню книги не открылось") };
     let (layer, item) = (*layer, commands.iter().position(|&c| c == MenuCommand::Note(NoteCommand::BookNote)).expect("пункт заметки книги"));
     h.act(layer, crate::ui::menu::MenuChoice::Item(item));

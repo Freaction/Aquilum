@@ -54,7 +54,7 @@ fn the_dataview_template_is_a_valid_query() {
 
 #[test]
 fn dates_follow_the_template_placeholders() {
-    let today = crate::placeholders::apply_placeholders("{{date}}");
+    let today = crate::placeholders::apply_placeholders("{{date}}", None);
     let date = ALL.iter().find(|slash| slash.id == "date").unwrap().text();
     let (datetime, caret) = ALL.iter().find(|slash| slash.id == "datetime").unwrap().text();
     assert_eq!(date, (today.clone(), today.len()));

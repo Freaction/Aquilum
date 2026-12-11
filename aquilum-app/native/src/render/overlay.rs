@@ -103,6 +103,7 @@ impl Renderer {
         outlines.extend(self.overlay.shifted.iter().map(|a| (*a, Mark::Shift)));
         outlines.extend(self.live.iter().map(|l| (area(l.area), Mark::Layer)));
         outlines.extend(self.sprites.iter().filter(|s| !s.covered).map(|s| (covering(s.bounds()), Mark::Sprite)));
+        outlines.extend(self.patches.iter().map(|p| (area(p.float.area), Mark::Sprite)));
         self.overlay.show(canvas, &mut self.stamps, &outlines)
     }
 }

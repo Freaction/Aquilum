@@ -18,7 +18,7 @@ mod tests;
 
 pub use rename::rename_editor;
 pub use table::Command as TableCommand;
-pub use embed::media::media_line;
+pub use embed::media::{media_line, paint_zoom, zoom_button};
 pub use change::Change;
 pub use widget::{Search, Smart, Status, TextEditor};
 #[cfg(any(target_os = "android", test))]

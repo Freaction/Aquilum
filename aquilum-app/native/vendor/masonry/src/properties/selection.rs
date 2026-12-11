@@ -6,9 +6,7 @@ use std::any::TypeId;
 use crate::core::{Property, UpdateCtx};
 use crate::peniko::color::{AlphaColor, Srgb};
 
-/// The color of a [`TextArea`]'s cursor.
-///
-/// [`TextArea`]: crate::widgets::TextArea
+/// The color of a text cursor.
 #[expect(missing_docs, reason = "field names are self-descriptive")]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CaretColor {
@@ -24,12 +22,9 @@ impl Property for CaretColor {
     }
 }
 
-/// The background color of a [`TextArea`]'s selection.
+/// The background color of a text selection.
 ///
-/// Need to contrast the [`ContentColor`].
-///
-/// [`ContentColor`]: crate::properties::ContentColor
-/// [`TextArea`]: crate::widgets::TextArea
+/// Need to contrast the [`ContentColor`](crate::properties::ContentColor).
 #[expect(missing_docs, reason = "field names are self-descriptive")]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SelectionColor {

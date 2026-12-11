@@ -4,10 +4,12 @@ use crate::reader::tests::sample_fb2;
 mod pages;
 mod formats;
 mod loose;
+mod media;
 mod moves;
 mod pdf;
 mod quotes;
 mod shots;
+mod steps;
 mod synced;
 mod tab;
 
@@ -71,7 +73,7 @@ fn settle_position(h: &mut Harness) {
 
 fn reader_close_top(h: &Harness) -> f64 {
     let more = h.app.reader.as_ref().expect("читалка не открылась").bar.more;
-    h.root.get_widget(more).unwrap().ctx().bounding_box().y0
+    h.root.get_widget(more.unwrap()).unwrap().ctx().bounding_box().y0
 }
 
 #[test]

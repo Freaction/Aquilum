@@ -7,6 +7,7 @@ mod checks;
 mod audit;
 mod covers;
 mod dataview;
+mod floats;
 mod frames;
 mod reports;
 mod sash;

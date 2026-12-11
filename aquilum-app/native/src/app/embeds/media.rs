@@ -99,16 +99,6 @@ fn inline_image(source: &str) -> Option<Fetch<Media>> {
     })
 }
 
-fn poster(path: &Path) -> Option<crate::images::Picture> {
-    if let Some(picture) = crate::images::cached(path) {
-        return Some(picture);
-    }
-    let image = crate::video::poster(path)?;
-    let picture = crate::images::Picture { natural: (image.image.width, image.image.height), image };
-    crate::images::remember(path, &picture);
-    Some(picture)
-}
-
 pub(super) fn load(inner: &Inner, source: &str, wiki: bool) -> Fetch<Media> {
     if let Some(fetched) = inline_image(source) {
         return fetched;
@@ -126,7 +116,7 @@ pub(super) fn load(inner: &Inner, source: &str, wiki: bool) -> Fetch<Media> {
         locate(inner, source).or_else(|| indexed(inner, &crate::paths::percent_decode(source.trim())))
     };
     let Some(path) = path else { return Fetch::Missing(source.to_owned()) };
-    let picture = if video { poster(&path) } else { crate::images::picture(&path) };
+    let picture = if video { crate::images::poster(&path) } else { crate::images::picture(&path) };
     if picture.is_none() && !video {
         return Fetch::Missing(source.to_owned());
     }

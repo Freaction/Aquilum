@@ -7,6 +7,30 @@ use masonry::peniko::BrushRef;
 use super::hash::H;
 use super::{Draw, Solid, Tracker, overlap};
 
+impl Solid {
+    pub(super) fn changed(self, old: Solid) -> Vec<Rect> {
+        let (new, was) = (self.rect.intersect(self.clip), old.rect.intersect(old.clip));
+        let span = new.union(was);
+        let r = self.radius;
+        let band = |a: f64, b: f64| (a != b).then(|| (a.min(b) - r, a.max(b) + r));
+        let columns = [band(was.x0, new.x0), band(was.x1, new.x1)].into_iter().flatten().map(|(x0, x1)| Rect::new(x0, span.y0, x1, span.y1));
+        let rows = [band(was.y0, new.y0), band(was.y1, new.y1)].into_iter().flatten().map(|(y0, y1)| Rect::new(span.x0, y0, span.x1, y1));
+        let edges: Vec<Rect> = columns.chain(rows).map(|rect| rect.intersect(span)).collect();
+        let whole = [new, was];
+        let size = |rects: &[Rect]| rects.iter().map(|r| r.width().max(0.0) * r.height().max(0.0)).sum::<f64>();
+        if size(&edges) < size(&whole) { edges } else { whole.to_vec() }
+    }
+
+    pub(super) fn closest(self, gone: &[Draw]) -> Option<usize> {
+        let shared = |old: &Solid| {
+            let common = old.rect.intersect(old.clip).intersect(self.rect.intersect(self.clip));
+            common.width().max(0.0) * common.height().max(0.0)
+        };
+        let found = gone.iter().enumerate().filter_map(|(at, d)| Some((at, shared(&d.solid.filter(|o| o.key == self.key)?))));
+        found.filter(|&(_, area)| area > 0.0).max_by(|a, b| a.1.total_cmp(&b.1)).map(|(at, _)| at)
+    }
+}
+
 impl Tracker {
     pub(super) fn add(&mut self, mut h: H, bounds: Rect, steady: Option<(f64, f64)>, solid: Option<(H, f64)>) {
         let level = self.top();
@@ -32,7 +56,9 @@ impl Tracker {
             key.0.write_u64(level.state);
             Solid { key: key.finish(), rect: bounds, radius, clip: level.clip }
         });
-        self.draws.push(Draw { hash: h.finish(), rect, region, steady: steady_inside, solid });
+        let hash = h.finish();
+        self.float(hash, rect, level.region.is_none() && !level.faded && self.plain);
+        self.draws.push(Draw { hash, rect, region, steady: steady_inside, solid });
     }
 
     pub(super) fn solid_key(draw: &FillRef<'_>) -> Option<(H, f64)> {

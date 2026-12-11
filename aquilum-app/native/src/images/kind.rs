@@ -15,7 +15,14 @@ pub fn extension(source: &str) -> Option<&str> {
 }
 
 pub fn kind(source: &str) -> Option<MediaKind> {
-    let extension = extension(source)?;
+    by_extension(extension(source)?)
+}
+
+pub fn file_kind(path: &std::path::Path) -> Option<MediaKind> {
+    by_extension(path.extension()?.to_str()?)
+}
+
+fn by_extension(extension: &str) -> Option<MediaKind> {
     let among = |list: &[&str]| list.iter().any(|known| extension.eq_ignore_ascii_case(known));
     if among(&EXTENSIONS) {
         Some(MediaKind::Image)
@@ -40,6 +47,13 @@ mod tests {
         }
         for other in ["a.svg", "a.avif", "a.pdf", "note.md", "без расширения", "папка.d/файл", ".png", "a.png.part", "https://x.io/photo", ""] {
             assert_eq!(kind(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_file_kind_reads_only_the_real_extension() {
+        for (file, kind) in [("Фото #1.png", Some(MediaKind::Image)), ("клип?.MP4", Some(MediaKind::Video)), ("книга.pdf", None), (".png", None), ("архив.png.part", None)] {
+            assert_eq!(file_kind(std::path::Path::new(file)), kind, "{file}");
         }
     }
 

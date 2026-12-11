@@ -1,11 +1,12 @@
+mod media;
 mod note;
 mod position;
 mod quote;
+mod settings;
 
 use std::path::{Path, PathBuf};
 
 use aquilum_core::history::Source;
-use aquilum_core::settings::models::AppConfig;
 use masonry::app::RenderRoot;
 use masonry::core::{ErasedAction, WidgetId};
 use uuid::Uuid;
@@ -14,16 +15,15 @@ use super::book::synthetic_pages;
 use super::tabs::open::Reveal;
 use super::{App, Outcome};
 use crate::frontmatter::{self, PAGES};
-use crate::reader::page;
 use crate::reader::session::{Session, Target};
 use crate::tabs::{Book, Tab};
-use crate::ui::Page;
 use crate::ui::handle::Handle;
-use crate::ui::keymap::Command;
-use crate::ui::note::page::Bar;
+use crate::ui::note::bar::Bar;
 use crate::ui::reader::{ReaderAction, ReaderIds, ReaderView};
-use crate::ui::settings::schema::FONT_SIZES;
-use crate::ui::widgets::{Pressed, Slot};
+use crate::ui::widgets::Pressed;
+
+pub(super) use media::MediaTab;
+use settings::reader_settings;
 
 pub(super) struct ReaderState {
     tab: Uuid,
@@ -54,24 +54,6 @@ pub(super) struct Opening {
     pub quote: Option<String>,
 }
 
-const FONT_STEP: u32 = 2;
-
-pub fn reader_settings(config: &AppConfig, wide: bool) -> page::Settings {
-    let r = &config.reader;
-    page::Settings {
-        family: r.font.font_family.clone(),
-        size: r.font.font_size_base as f32,
-        weight: r.font.font_weight as f32,
-        line_height: r.line_height,
-        justify: r.justify,
-        hyphenate: r.hyphenate,
-        max_width_ch: r.max_width_ch,
-        margin: f64::from(r.margin_px),
-        scrolled: r.flow == "scrolled",
-        wide,
-    }
-}
-
 impl App {
     pub(super) fn open_reader(&mut self, root: &mut RenderRoot, opening: Opening) {
         let Opening { file, page, quote } = opening;
@@ -85,7 +67,7 @@ impl App {
             self.tabs.select(id);
             return;
         }
-        let page = self.book_note(&file);
+        let page = crate::images::file_kind(&file).is_none().then(|| self.book_note(&file)).flatten();
         self.tabs.open_book(Book { file, target: page.clone(), page, quote: None }, new_tab);
     }
 
@@ -97,11 +79,15 @@ impl App {
     }
 
     pub(super) fn reads(&self, tab: &Tab) -> bool {
-        self.reader.as_ref().is_some_and(|state| state.tab == tab.id && Some(&state.book) == tab.book())
+        let file = tab.book().map(|book| &book.file);
+        self.reader.as_ref().is_some_and(|state| state.tab == tab.id && Some(&state.book) == tab.book()) || self.viewer.as_ref().is_some_and(|shown| shown.tab == tab.id && Some(&shown.file) == file)
     }
 
     pub(super) fn show_reader(&mut self, root: &mut RenderRoot, tab: Uuid, book: Book) -> bool {
         self.close_reader(root);
+        if crate::images::file_kind(&book.file).is_some() {
+            return self.show_media(root, tab, &book);
+        }
         let Some(workspace) = self.tree.root().map(Path::to_path_buf) else { return false };
         let file = book.file.as_path();
         let fields = book.page.as_ref().and_then(|p| self.note_head(p));
@@ -142,12 +128,8 @@ impl App {
             };
             ReaderView::new(session, settings, total, book.quote.clone())
         };
-        let Some(chrome) = &self.chrome else { return false };
         let handle = Handle::of(&view);
-        let (page, bar) = crate::ui::reader::page(view, &book.label(), self.interface.focus_mode(), self.compact());
-        chrome.reader_page.edit(root, |mut slot| Slot::set_child(&mut slot, page));
-        self.show_page(root, Page::Reader);
-        root.focus_on(Some(handle.id()));
+        let Some(bar) = self.reader_page(root, view, &book.label(), "reader.actions") else { return false };
         let state = ReaderState { tab, book, view: handle, ids, bar, key, vault: workspace, total, moved: None };
         self.refresh_reader_quotes(root, &state);
         self.reader = Some(Box::new(state));
@@ -155,17 +137,17 @@ impl App {
     }
 
     pub(super) fn release_reader(&mut self, root: &mut RenderRoot) {
-        if self.reader.as_ref().is_some_and(|state| state.tab != self.tabs.active_id()) {
+        if !self.reads(self.tabs.active()) {
             self.close_reader(root);
         }
     }
 
     pub(super) fn owns_reader_widget(&self, id: WidgetId) -> bool {
-        self.reader.as_ref().is_some_and(|state| id == state.view.id() || state.ids.contains(id) || id == state.bar.focus || id == state.bar.more)
+        self.viewer.as_ref().is_some_and(|shown| id == shown.view.id()) || self.reader.as_ref().is_some_and(|state| id == state.view.id() || state.ids.contains(id))
     }
 
     pub(super) fn on_reader_action(&mut self, root: &mut RenderRoot, id: WidgetId, action: &ErasedAction) -> Outcome {
-        let Some(state) = &self.reader else { return Outcome::default() };
+        let Some(state) = &self.reader else { return self.on_media_action(root, action) };
         let pressed = action.downcast_ref::<Pressed>().is_some();
         match action.downcast_ref::<ReaderAction>() {
             Some(ReaderAction::QuoteRef(cfi)) => {
@@ -178,11 +160,6 @@ impl App {
                 if let Some(state) = &mut self.reader {
                     state.moved(&cfi, fraction);
                 }
-            }
-            None if pressed && id == state.bar.focus => self.toggle_focus_mode(root),
-            None if pressed && id == state.bar.more => {
-                let trigger = root.get_widget(id).map_or(masonry::kurbo::Rect::ZERO, |w| w.ctx().bounding_box());
-                self.open_reader_menu(root, trigger);
             }
             None if pressed && Some(id) == state.ids.quote => {
                 if let Some((text, cfi)) = state.view.get(root).and_then(|v| v.inner().quote()) {
@@ -201,52 +178,5 @@ impl App {
             None => {}
         }
         Outcome::default()
-    }
-
-    fn zoom_book(&mut self, root: &mut RenderRoot, command: Command) {
-        let mut config = self.workspace.core.settings.get_config();
-        let size = config.reader.font.font_size_base;
-        config.reader.font.font_size_base = match command {
-            Command::ZoomIn => size + FONT_STEP,
-            Command::ZoomOut => size.saturating_sub(FONT_STEP),
-            _ => AppConfig::default().reader.font.font_size_base,
-        }
-        .clamp(*FONT_SIZES.start(), *FONT_SIZES.end());
-        if config.reader.font.font_size_base == size {
-            return;
-        }
-        if let Err(error) = self.workspace.core.settings.update_config(config) {
-            report!("размер шрифта читалки не сохранён: {error}");
-        }
-        self.apply_reader_settings(root);
-    }
-
-    pub(super) fn apply_reader_settings(&self, root: &mut RenderRoot) {
-        if let Some(state) = &self.reader {
-            let settings = reader_settings(&self.workspace.core.settings.get_config(), self.interface.wide());
-            state.view.edit(root, |mut v| ReaderView::set_settings(&mut v, settings));
-        }
-    }
-
-    pub(super) fn poll_reader(&mut self, root: &mut RenderRoot) {
-        let Some(state) = &mut self.reader else { return };
-        if let Some(loaded) = state.view.edit(root, |mut v| ReaderView::poll_pdf(&mut v)).flatten().filter(|&n| n > 0) {
-            state.total = loaded;
-        }
-    }
-
-    pub(super) fn drop_reader_frames(&self, root: &mut RenderRoot) {
-        if let Some(state) = &self.reader {
-            state.view.edit(root, |mut v| ReaderView::trim_pdf(&mut v));
-        }
-    }
-
-    pub fn reader_zoom(&mut self, root: &mut RenderRoot, command: Command) -> bool {
-        let Some(state) = &self.reader else { return false };
-        if state.view.get(root).is_some_and(|v| v.inner().is_pdf()) {
-            return state.view.edit(root, |mut v| ReaderView::pdf_zoom(&mut v, command)).unwrap_or(false);
-        }
-        self.zoom_book(root, command);
-        true
     }
 }

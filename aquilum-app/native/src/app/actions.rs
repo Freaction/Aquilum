@@ -9,6 +9,9 @@ impl App {
         if self.on_suggest_pick(root, id, &action) || self.on_editor_menu(root, id, &action) || self.on_find_action(root, id, &action) || self.on_sash(root, id, &action) {
             return Outcome::default();
         }
+        if let Some(outcome) = self.on_page_bar(root, id, &action) {
+            return outcome;
+        }
         if self.owns_reader_widget(id) {
             return self.on_reader_action(root, id, &action);
         }
@@ -74,7 +77,7 @@ impl App {
                 return self.close_active_tab(root);
             }
             if id == chrome.create_note {
-                let title = self.create_note_titled(root, None, "");
+                let title = self.new_note(root);
                 return Outcome { title, ..Outcome::default() };
             }
             if id == chrome.open_file {
@@ -98,50 +101,6 @@ impl App {
         Outcome { title, ..Outcome::default() }
     }
 
-    pub fn new_note(&mut self, root: &mut RenderRoot) -> bool {
-        self.create_note_titled(root, None, "")
-    }
-
-    pub(in crate::app) fn made(&mut self, root: &mut RenderRoot, path: &Path) {
-        self.files_undo.record(vec![file_ops::Step::Made(path.to_path_buf())]);
-        self.tree.paths_changed(root, &[path.to_path_buf()]);
-    }
-
-    pub(super) fn create_note_titled(&mut self, root: &mut RenderRoot, title: Option<&str>, content: &str) -> bool {
-        let Some(workspace) = self.tree.root() else { return false };
-        let folder = crate::vault_files::notes_dir(&self.workspace.core, workspace);
-        match file_ops::create_note(&self.workspace.core, &folder, title, content) {
-            Ok(path) => {
-                self.made(root, &path);
-                self.open(root, path)
-            }
-            Err(error) => {
-                report!("заметка не создана: {error}");
-                false
-            }
-        }
-    }
-
-    pub(super) fn create_note_in(&mut self, root: &mut RenderRoot, folder: &Path) -> bool {
-        let folder = match self.tree.root() {
-            Some(vault) if vault == folder => crate::vault_files::notes_dir(&self.workspace.core, vault),
-            _ => folder.to_path_buf(),
-        };
-        match file_ops::create_note(&self.workspace.core, &folder, None, "") {
-            Ok(path) => {
-                self.made(root, &path);
-                self.tree.reveal(root, &path);
-                let opened = self.open(root, path.clone());
-                self.tree.start_rename(root, path);
-                opened
-            }
-            Err(error) => {
-                report!("заметка не создана: {error}");
-                false
-            }
-        }
-    }
-
     pub fn pointer_event(&mut self, root: &mut RenderRoot, event: masonry::core::PointerEvent) {
         let mut menu = None;
         if let masonry::core::PointerEvent::Down(press) = &event {
@@ -156,27 +115,6 @@ impl App {
         }
     }
 
-    pub(super) fn new_folder(&mut self, root: &mut RenderRoot, folder: &Path, inside: Vec<PathBuf>) {
-        match file_ops::create_folder(folder, file_ops::UNTITLED_NOTE, 0) {
-            Ok(path) if inside.is_empty() => {
-                self.files_undo.record(vec![file_ops::Step::Made(path.clone())]);
-                self.show_new_folder(root, path);
-            }
-            Ok(path) => {
-                self.commit_note();
-                file_ops::move_all(&self.workspace.core, &self.files_undo, inside, path.clone(), Some(path.clone()));
-                self.show_new_folder(root, path);
-            }
-            Err(error) => report!("папка не создана: {error}"),
-        }
-    }
-
-    fn show_new_folder(&mut self, root: &mut RenderRoot, path: PathBuf) {
-        self.tree.paths_changed(root, std::slice::from_ref(&path));
-        self.tree.reveal(root, &path);
-        self.tree.start_rename(root, path);
-    }
-
     pub(super) fn undo_files(&mut self) -> bool {
         let Some(workspace) = self.tree.root().map(Path::to_path_buf).filter(|_| self.files_undo.any()) else { return false };
         self.commit_note();
@@ -184,7 +122,6 @@ impl App {
         true
     }
 
-    /// Действие в основном окне; `true` — сменилась открытая заметка (и заголовок окна).
     pub(super) fn on_main_action(&mut self, root: &mut RenderRoot, id: WidgetId, action: &ErasedAction) -> bool {
         match self.tree.on_action(root, id, action) {
             Some(TreeAction::Open { path, new_tab }) => return self.open_in(root, path, new_tab),
@@ -192,7 +129,7 @@ impl App {
                 self.rename_file(root, from, to);
                 return false;
             }
-            Some(TreeAction::CreateNote) => return self.create_note_titled(root, None, ""),
+            Some(TreeAction::CreateNote) => return self.new_note(root),
             Some(TreeAction::NewNote { folder }) => return self.create_note_in(root, &folder),
             Some(TreeAction::NewFolder { folder }) => {
                 self.new_folder(root, &folder, Vec::new());

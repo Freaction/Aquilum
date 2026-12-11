@@ -6,8 +6,7 @@ use std::any::TypeId;
 use crate::core::{Property, UpdateCtx};
 use crate::layout::Length;
 
-/// The distance between two adjacent widgets in a [`Flex`](crate::widgets::Flex) or
-/// a [`Grid`](crate::widgets::Grid).
+/// The distance between two adjacent widgets in a [`Flex`](crate::widgets::Flex).
 ///
 /// Equivalent to the css [gap] property.
 ///

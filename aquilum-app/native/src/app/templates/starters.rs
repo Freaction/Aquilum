@@ -5,7 +5,6 @@ use aquilum_core::files::document::read_text;
 use aquilum_core::files::gate;
 use aquilum_core::history::Source;
 
-use crate::placeholders::apply_placeholders;
 use crate::frontmatter::{self, AUTHOR, BOOK_COVER, BOOK_FILE, BOOK_TYPE, COVER, CREATED, PAGE_COVER, PAGES, RATING, READ_PERCENT, STATUS, TAGS, TYPE};
 
 const CREATED_PLACEHOLDER: &str = "{{date:DD-MM-YYYY}} | ({{time:HH:mm}})";
@@ -37,11 +36,11 @@ fn book_starter() -> String {
 }
 
 pub fn template_text(path: &Path) -> String {
-    apply_placeholders(&read_text(path).unwrap_or_default())
+    read_text(path).unwrap_or_default()
 }
 
 pub fn book_note_text(templates: Option<&Path>) -> String {
-    templates.map(|folder| folder.join(BOOK_TEMPLATE)).filter(|path| path.is_file()).map_or_else(|| apply_placeholders(&book_starter()), |path| template_text(&path))
+    templates.map(|folder| folder.join(BOOK_TEMPLATE)).filter(|path| path.is_file()).map_or_else(book_starter, |path| template_text(&path))
 }
 
 pub fn write_starters(core: &Core, folder: &Path) -> Vec<PathBuf> {

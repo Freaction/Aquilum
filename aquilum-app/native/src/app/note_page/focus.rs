@@ -24,14 +24,9 @@ impl App {
             }
             chrome.focus_shown.edit(root, |mut v| Slot::set_shown(&mut v, focus));
         }
-        if let Some(ids) = &self.note_ids {
-            for shown in &ids.focus_hidden {
-                shown.edit(root, |mut v| Slot::set_shown(&mut v, !focus));
-            }
-            ids.bar.set_focus(root, focus, self.compact());
-        }
-        if let Some(state) = &self.reader {
-            state.bar.set_focus(root, focus, self.compact());
+        let compact = self.compact();
+        for bar in self.bars() {
+            bar.set_focus(root, focus, compact);
         }
         self.apply_panels(root, true);
     }

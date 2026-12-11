@@ -26,7 +26,7 @@ impl App {
     }
 
     pub(in crate::app) fn replace_root(&mut self, root: &mut RenderRoot) {
-        let reading = self.reader.is_some();
+        let reading = self.reader.is_some() || self.viewer.is_some();
         self.close_reader(root);
         let spot = self.dictation_spot(root);
         let widget = self.build_ui();

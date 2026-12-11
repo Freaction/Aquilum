@@ -8,8 +8,8 @@ mod view;
 pub use format::{format, media_line};
 pub use hit::{MediaHit, MediaOverlay};
 pub use markdown::{EmbedLine, is_embed, is_html_image, parse};
-pub use paint::draw_image;
-pub use view::MediaView;
+pub use paint::{draw_image, paint_zoom};
+pub use view::{MediaView, zoom_button};
 
 const BUTTON: f64 = 24.0;
 const BAR_PAD: f64 = 3.0;

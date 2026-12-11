@@ -1,7 +1,7 @@
 use std::hash::Hasher;
 
 use masonry::imaging::record::Glyph;
-use masonry::imaging::{BlurredRoundedRect, ClipRef, FillRef, GeometryRef, GlyphRunRef, GroupRef, PaintSink, StrokeRef};
+use masonry::imaging::{BlurredRoundedRect, ClipRef, Composite, FillRef, GeometryRef, GlyphRunRef, GroupRef, PaintSink, StrokeRef};
 use masonry::kurbo::{Affine, Rect, RoundedRect};
 use masonry::peniko::{BlendMode, BrushRef};
 
@@ -10,6 +10,13 @@ use super::hash::H;
 use super::stack::{clip_bounds, square};
 use crate::render::paint::convert;
 use crate::render::sprite::Sprite;
+
+impl Tracker {
+    fn call(&mut self, composite: Composite) {
+        self.at += 1;
+        self.plain = composite.blend == BlendMode::default();
+    }
+}
 
 impl PaintSink for Tracker {
     fn push_clip(&mut self, clip: ClipRef<'_>) {
@@ -31,14 +38,15 @@ impl PaintSink for Tracker {
             self.push(h.finish(), Rect::ZERO, true, false);
             return;
         }
-        if group.mask.is_some() || !group.filters.is_empty() {
+        let isolated = group.mask.is_some() || !group.filters.is_empty();
+        if isolated {
             let area = level.clip.intersect(rect);
             self.forced = Some(self.forced.map_or(area, |f| f.union(area)));
             if let Some(region) = level.region {
                 self.regions[region].blocked = true;
             }
         }
-        self.push(h.finish(), rect, group.composite.alpha < 1.0, false);
+        self.push(h.finish(), rect, isolated || group.composite.alpha < 1.0 || group.composite.blend != BlendMode::default(), false);
     }
 
     fn pop_group(&mut self) {
@@ -46,6 +54,7 @@ impl PaintSink for Tracker {
     }
 
     fn fill(&mut self, draw: FillRef<'_>) {
+        self.call(draw.composite);
         if convert::invisible(&draw.brush, draw.composite) {
             return;
         }
@@ -70,6 +79,7 @@ impl PaintSink for Tracker {
             h.0.write_u64(level.state);
             self.sprites.push(Sprite { id: image.image.data.id(), shape, clip: level.clip, color, covered: false });
             self.sprite_draws.push(Draw { hash: h.finish(), rect: shape.rect().intersect(level.clip), region: level.region.map(|r| self.regions[r].id), steady: false, solid: None });
+            self.cover(shape.rect().intersect(level.clip));
             return;
         }
         if let BrushRef::Image(image) = &draw.brush
@@ -106,6 +116,7 @@ impl PaintSink for Tracker {
     }
 
     fn stroke(&mut self, draw: StrokeRef<'_>) {
+        self.call(draw.composite);
         if convert::invisible(&draw.brush, draw.composite) {
             return;
         }
@@ -121,10 +132,12 @@ impl PaintSink for Tracker {
     }
 
     fn glyph_run(&mut self, draw: GlyphRunRef<'_>, glyphs: &mut dyn Iterator<Item = Glyph>) {
+        self.call(draw.composite);
         self.track_glyphs(draw, glyphs);
     }
 
     fn blurred_rounded_rect(&mut self, draw: BlurredRoundedRect) {
+        self.call(draw.composite);
         let mut h = H::new(4);
         h.affine(Affine::translate((0.0, self.lift(self.top().region))) * draw.transform);
         h.rect(draw.rect);

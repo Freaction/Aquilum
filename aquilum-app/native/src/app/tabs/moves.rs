@@ -36,6 +36,7 @@ impl App {
     }
 
     pub(in crate::app) fn relocate_tabs(&mut self, root: &mut RenderRoot, from: &Path, to: &Path) {
+        self.navigation.rename(from, to);
         if !self.tabs.rename(from, to) {
             return;
         }
@@ -50,7 +51,7 @@ impl App {
 
     pub(in crate::app) fn close_missing_tabs(&mut self, root: &mut RenderRoot, removed: &[PathBuf]) -> bool {
         let gone = |path: &Path| !path.exists() && path.ancestors().any(|ancestor| removed.iter().any(|gone| same_path(ancestor, gone)));
-        let closed: Vec<_> = self.tabs.tabs().iter().filter(|tab| tab.path().or_else(|| tab.book().map(|book| book.file.as_path())).is_some_and(gone)).map(|tab| tab.id).collect();
+        let closed: Vec<_> = self.tabs.tabs().iter().filter(|tab| tab.file().is_some_and(gone)).map(|tab| tab.id).collect();
         for id in &closed {
             self.tabs.close(*id);
         }

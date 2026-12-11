@@ -103,7 +103,7 @@ fn note_search_button_sits_left_of_the_menu_opens_the_find_bar_and_hides_in_focu
     h.settle();
     let (search, more) = {
         let ids = h.app.note_ids.as_ref().unwrap();
-        (ids.search, ids.bar.more)
+        (ids.search, ids.bar.more.unwrap())
     };
     let bounds = |h: &Harness, id| h.root.get_widget(id).unwrap().ctx().bounding_box();
     assert!(bounds(&h, search).x1 <= bounds(&h, more).x0, "поиск не слева от троеточия");

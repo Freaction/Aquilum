@@ -4,7 +4,8 @@ use masonry::core::{EventCtx, PaintCtx, PointerEvent};
 use masonry::imaging::Painter;
 use masonry::kurbo::Point;
 
-use super::{Shown, Viewer, ViewerClosed, draw, fit};
+use super::picture::{draw, fit};
+use super::{Request, Shown, Viewer, ViewerAction};
 use crate::ui::keymap::gesture::VIDEO_STEP;
 use crate::ui::keymap::{Command, pointer};
 use crate::ui::player::{Control, Controls};
@@ -14,7 +15,7 @@ impl Viewer {
     fn path(&self) -> Option<&PathBuf> {
         match &self.shown {
             Shown::Video { path, .. } => Some(path),
-            Shown::Image(_) => None,
+            Shown::Image { .. } => None,
         }
     }
 
@@ -23,11 +24,11 @@ impl Viewer {
     }
 
     pub(super) fn controls(&self) -> Controls {
-        Controls { frame: self.size.to_rect(), radius: 0.0, full: true }
+        Controls { frame: self.size.to_rect(), radius: 0.0, full: !self.tab }
     }
 
     pub(super) fn controls_shown(&self) -> bool {
-        self.state().is_some_and(|state| self.session.shown(state.playing))
+        self.path().is_some() && self.session.shown(self.state().is_some_and(|state| state.playing))
     }
 
     fn stir(&mut self, ctx: &mut EventCtx<'_>) {
@@ -43,10 +44,17 @@ impl Viewer {
     }
 
     fn toggle(&mut self) {
-        if let Shown::Video { path, .. } = &self.shown
-            && video::state(path).is_some()
-        {
-            self.session.toggle(path, video::Memory::default);
+        let Shown::Video { path, .. } = &self.shown else { return };
+        let fresh = video::state(path).is_none();
+        if (self.tab || !fresh) && self.session.toggle(path, video::Memory::default) && fresh {
+            self.owned.add(path.clone());
+        }
+    }
+
+    fn full(&self, ctx: &EventCtx<'_>) -> ViewerAction {
+        match self.path().filter(|_| self.tab) {
+            Some(video) => ViewerAction::Full(Request::Watch { video: video.clone(), editor: ctx.widget_id() }),
+            None => ViewerAction::Closed,
         }
     }
 
@@ -66,7 +74,7 @@ impl Viewer {
                     self.session.mute(path);
                 }
             }
-            Some(Control::Full) => ctx.submit_action::<ViewerClosed>(ViewerClosed),
+            Some(Control::Full) => ctx.submit_action::<ViewerAction>(self.full(ctx)),
             Some(Control::Toggle) | None => self.toggle(),
         }
     }
@@ -107,10 +115,10 @@ impl Viewer {
     }
 
     pub(super) fn paint_video(&self, ctx: &mut PaintCtx<'_>, painter: &mut Painter<'_>) {
-        let Some(state) = self.state() else { return };
-        let room = self.size.to_rect();
-        if let (Some(image), Some(path)) = (&state.frame, self.path()) {
-            let place = fit(image, room, f64::INFINITY);
+        let Some(path) = self.path() else { return };
+        let state = self.state().unwrap_or_default();
+        if let Some(image) = state.frame.as_ref().or(self.picture.as_ref()) {
+            let place = fit((image.image.width, image.image.height), self.size.to_rect(), f64::INFINITY);
             crate::ui::player::fit(ctx, path, place.size());
             draw(ctx, painter, image, place);
         }

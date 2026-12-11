@@ -7,11 +7,7 @@ use masonry::imaging::Painter;
 use masonry::kurbo::{Affine, Axis, Line as Segment, Point, Rect, RoundedRect, Size, Stroke, Vec2};
 use masonry::layout::{LayoutSize, LenDef, LenReq, Length, SizeDef};
 
-use masonry::properties::types::CrossAxisAlignment;
-use masonry::widgets::Flex;
-
 use super::icons;
-use super::note::page::Bar;
 use super::menu::box_shadow;
 use super::text::{Line, Style};
 use super::theme;
@@ -85,12 +81,6 @@ pub struct ReaderView {
 pub struct ReaderIds {
     pub quote: Option<WidgetId>,
     pub pdf: Vec<WidgetId>,
-}
-
-pub fn page(view: NewWidget<ReaderView>, title: &str, focus_mode: bool, compact: bool) -> (NewWidget<dyn Widget>, Bar) {
-    let (bar, ids) = super::note::page::bar(None, title, None, &t("reader.actions"), focus_mode, compact);
-    let page = Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch).with_fixed(bar).with(view, 1.0);
-    (NewWidget::new(page).with_class(super::style::EDITOR).erased(), ids)
 }
 
 impl ReaderIds {

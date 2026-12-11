@@ -4,7 +4,7 @@ use aquilum_core::search::paths::{is_markdown, is_plain_text, same_path, strip_r
 use masonry::app::RenderRoot;
 use masonry::widgets::IndexedStack;
 
-use super::super::{App, Outcome};
+use super::super::App;
 use crate::reader::quotes;
 use crate::tabs::Content;
 use crate::ui::Page;
@@ -17,6 +17,9 @@ pub(in crate::app) enum Reveal {
 
 impl App {
     pub(in crate::app) fn show_active(&mut self, root: &mut RenderRoot) {
+        if let Some(path) = self.tabs.active().file() {
+            self.navigation.push(path);
+        }
         self.set_drawer(root, None);
         self.show_suggest(root, None);
         self.close_editor_menu(root);
@@ -107,10 +110,11 @@ impl App {
         self.note = None;
         self.note_ids = None;
         self.embeds = None;
-        let (page, ids) = crate::ui::note::open_error_page(path, error);
+        let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let (page, ids) = crate::ui::note::open_error_page(path, error, self.bar_head(&name, None));
         self.open_error_ids = Some(ids);
         if let Some(chrome) = &self.chrome {
-            chrome.note_page.edit(root, |mut slot| Slot::set_child(&mut slot, page.erased()));
+            chrome.note_page.edit(root, |mut slot| Slot::set_child(&mut slot, page));
         }
     }
 
@@ -166,8 +170,7 @@ impl App {
     }
 
     pub(in crate::app) fn open_at(&mut self, root: &mut RenderRoot, path: PathBuf, new_tab: bool, reveal: Option<Reveal>) -> bool {
-        let book = super::super::book::is_book(&path);
-        if !book && !is_markdown(&path) && !is_plain_text(&path) {
+        if !super::steps::as_file(&path) && !is_markdown(&path) && !is_plain_text(&path) {
             return false;
         }
         if !self.holds(&path)
@@ -178,35 +181,13 @@ impl App {
                 return false;
             }
         }
-        let current = self.note.as_ref().map(|n| n.path.clone());
         self.pending_reveal = reveal.map(|reveal| (path.clone(), reveal));
-        if book {
-            self.read_file(path.clone(), new_tab);
-        } else if new_tab {
-            self.tabs.open_new(path.clone());
-        } else {
-            self.tabs.open(path.clone());
-        }
+        self.place(path, new_tab);
         self.show_active(root);
-        for visited in current.iter().chain([&path]) {
-            self.navigation.push(visited);
-        }
         true
     }
 
     fn holds(&self, path: &Path) -> bool {
         self.tree.root().is_some_and(|home| strip_root(home, path).is_some())
-    }
-
-    pub(in crate::app) fn new_tab(&mut self, root: &mut RenderRoot) -> Outcome {
-        self.tabs.new_tab();
-        self.show_active(root);
-        Outcome { title: true, ..Outcome::default() }
-    }
-
-    pub(in crate::app) fn close_active_tab(&mut self, root: &mut RenderRoot) -> Outcome {
-        self.tabs.close(self.tabs.active_id());
-        self.show_active(root);
-        Outcome { title: true, ..Outcome::default() }
     }
 }

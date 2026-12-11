@@ -78,7 +78,7 @@ fn note_actions_menu_toggles_full_width() {
 }
 
 pub(super) fn choose(h: &mut Harness, command: crate::app::note_page::menu::NoteCommand) {
-    h.app.open_note_actions_menu(&mut h.root, Rect::new(10.0, 10.0, 42.0, 42.0));
+    h.app.open_page_menu(&mut h.root, Rect::new(10.0, 10.0, 42.0, 42.0));
     let Some(Popup::Menu { layer, commands }) = &h.app.popup else { panic!("меню действий не открыто") };
     let (layer, item) = (*layer, commands.iter().position(|&c| c == crate::app::MenuCommand::Note(command)).expect("пункт в меню"));
     h.act(layer, crate::ui::menu::MenuChoice::Item(item));
@@ -104,7 +104,7 @@ fn a_phone_has_no_full_width_item() {
     let note = h.write_note("Заметка.md", "текст");
     h.open(note);
     h.settle();
-    h.app.open_note_actions_menu(&mut h.root, Rect::new(10.0, 10.0, 42.0, 42.0));
+    h.app.open_page_menu(&mut h.root, Rect::new(10.0, 10.0, 42.0, 42.0));
     let Some(Popup::Menu { commands, .. }) = &h.app.popup else { panic!("меню действий не открыто") };
     let has = |command| commands.contains(&crate::app::MenuCommand::Note(command));
     assert!(!has(NoteCommand::Wide) && has(NoteCommand::Undo));

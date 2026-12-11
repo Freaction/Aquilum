@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod bar;
 pub mod edit;
 pub mod export;
 pub mod focus;

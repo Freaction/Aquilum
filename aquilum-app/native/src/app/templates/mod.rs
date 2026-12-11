@@ -4,6 +4,8 @@ mod starters;
 
 use std::path::PathBuf;
 
+use aquilum_core::search::paths::title;
+
 use masonry::app::RenderRoot;
 use masonry::core::keyboard::{Key, Modifiers};
 use crate::ui::keymap::{self, Command, Scope};
@@ -12,6 +14,7 @@ use masonry::widgets::Flex;
 
 use super::{App, Outcome, Popup};
 use crate::i18n::t;
+use crate::placeholders::apply_placeholders;
 use crate::ui::dialog::{CardSize, card};
 use crate::ui::editor::TextEditor;
 use crate::ui::handle::Handle;
@@ -107,9 +110,10 @@ impl App {
         let template = state.templates[tmpl_idx].clone();
         self.close_lookup(root);
 
-        let content = template_text(&template.path);
-
-        if self.note.is_some() {
+        let source = template_text(&template.path);
+        let fill = |title: &str| apply_placeholders(&source, Some(title));
+        if let Some(note) = &self.note {
+            let content = fill(&title(&note.path));
             if let Some(ids) = &self.note_ids {
                 let body = ids.body;
                 root.focus_on(Some(body.id()));
@@ -117,7 +121,7 @@ impl App {
             }
             Outcome::default()
         } else {
-            let opened = self.create_note_titled(root, Some(&template.name), &content);
+            let opened = self.create_note_titled(root, Some(&template.name), fill);
             Outcome { title: opened, ..Outcome::default() }
         }
     }

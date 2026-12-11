@@ -103,6 +103,12 @@ pub(super) fn canvas(pixels: &mut [u32], stride: usize, (x, y, w, h): (u16, u16,
     }
 }
 
+pub(super) fn sheer(pixels: &mut [u32]) {
+    if let Some(filter) = active() {
+        pixels.iter_mut().for_each(|pixel| *pixel = filter.pixel(*pixel, CANVAS_RED));
+    }
+}
+
 pub(super) fn image(pixmap: &mut Pixmap) {
     let Some(filter) = active() else { return };
     for pixel in pixmap.data_as_u8_slice_mut().chunks_exact_mut(4) {

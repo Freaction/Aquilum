@@ -20,9 +20,13 @@ impl App {
                 self.rename_field = Some(field);
                 widgets.push(widget.erased());
             } else {
-                let icon = match tab.content {
+                let icon = match &tab.content {
                     crate::tabs::Content::Graph => Some(crate::ui::icons::NETWORK),
-                    crate::tabs::Content::Book(_) => Some(crate::ui::icons::BOOK_OPEN),
+                    crate::tabs::Content::Book(book) => Some(match crate::images::file_kind(&book.file) {
+                        Some(crate::images::MediaKind::Image) => crate::ui::icons::IMAGE,
+                        Some(crate::images::MediaKind::Video) => crate::ui::icons::FILM,
+                        None => crate::ui::icons::BOOK_OPEN,
+                    }),
                     _ => None,
                 };
                 widgets.push(TabButton::new(tab.id, &title, tab.id == active, tab.path().is_some(), icon).erased());

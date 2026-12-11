@@ -1,6 +1,7 @@
 mod blit;
 mod damage;
 pub mod fade;
+mod float;
 mod layer;
 pub mod live;
 #[cfg(not(feature = "installed"))]
@@ -13,6 +14,7 @@ mod paint;
 mod pixels;
 pub mod scroll;
 mod renderer;
+mod sieve;
 pub mod sprite;
 mod stamp;
 mod surface;

@@ -1,7 +1,5 @@
 //! Кадр живого слоя: кэш «под» меткой + узор + кэш «над» меткой, без сцены Masonry.
 
-mod split;
-
 use masonry::app::VisualLayerPlan;
 use masonry::kurbo::{Affine, Rect, RoundedRect};
 
@@ -12,7 +10,6 @@ use super::renderer::Renderer;
 use super::over;
 use crate::cover::MotionPixels;
 use crate::output::{Area, Canvas, Target};
-use split::Part;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Layer {
@@ -44,6 +41,10 @@ pub(super) fn area_of(rect: Rect, frame: Rect) -> Option<(u16, u16, u16, u16)> {
     let r = rect.expand().intersect(frame);
     let r = Rect::new((r.x0 / 4.0).floor() * 4.0, (r.y0 / 4.0).floor() * 4.0, r.x1, r.y1);
     (r.width() > 0.0 && r.height() > 0.0).then(|| (r.x0 as u16, r.y0 as u16, r.width() as u16, r.height() as u16))
+}
+
+pub(super) fn rect_of((x, y, w, h): (u16, u16, u16, u16)) -> Rect {
+    Rect::new(f64::from(x), f64::from(y), f64::from(x) + f64::from(w), f64::from(y) + f64::from(h))
 }
 
 pub(super) fn area((x, y, w, h): (u16, u16, u16, u16)) -> Area {
@@ -113,14 +114,21 @@ impl Renderer {
                 Some(cache) => cache,
                 None => {
                     let _zone = aq_trace::zone("живой слой: кэши");
-                    let below = self.part(&frame, layer.id, layer.area, Part::Below, seconds)?;
-                    let above = self.part(&frame, layer.id, layer.area, Part::Above, seconds)?;
+                    let mut side = |above: bool| {
+                        let mut seen = false;
+                        self.part(&frame, layer.area, seconds, |image| {
+                            let marker = image == Some(layer.id);
+                            seen |= marker;
+                            !marker && above == seen
+                        })
+                    };
+                    let (below, above) = (side(false)?, side(true)?);
                     let spans = spans(&above, usize::from(layer.area.2));
                     Cache { area: layer.area, below, above, spans }
                 }
             };
-            let (x, y, w, h) = layer.area;
-            let rect = Rect::new(f64::from(x), f64::from(y), f64::from(x) + f64::from(w), f64::from(y) + f64::from(h));
+            let (x, y, w, _) = layer.area;
+            let rect = rect_of(layer.area);
             let _zone = aq_trace::zone("живой слой: холст");
             canvas.with_target(&mut |Target { pixels, width, .. }| {
                 let stride = usize::from(width);

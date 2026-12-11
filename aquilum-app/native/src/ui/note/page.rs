@@ -1,10 +1,10 @@
-use masonry::app::RenderRoot;
 use masonry::core::{NewWidget, PropertySet, Widget, WidgetId};
 use masonry::layout::Length;
-use masonry::properties::types::{CrossAxisAlignment, MainAxisAlignment};
-use masonry::properties::{Gap, Padding};
+use masonry::properties::types::CrossAxisAlignment;
+use masonry::properties::Padding;
 use masonry::widgets::{Flex, SizedBox};
 
+use super::bar::{Bar, Head, bar};
 use super::column::EditorColumn;
 use super::metadata::metadata_widget;
 use super::title::TitleField;
@@ -16,7 +16,7 @@ use crate::ui::keymap::Command;
 use crate::ui::scroll::ScrollArea;
 use crate::ui::style;
 use crate::ui::tokens::size;
-use crate::ui::widgets::{BAR_HEIGHT, Caption, ControlSize, IconButton, Slot, TextButton, Variant};
+use crate::ui::widgets::{IconButton, Slot};
 
 pub struct NoteView<'a> {
     pub file_name: &'a str,
@@ -35,10 +35,7 @@ pub struct NoteView<'a> {
 }
 
 pub struct NoteIds {
-    pub back: WidgetId,
-    pub forward: WidgetId,
     pub bar: Bar,
-    pub focus_hidden: Vec<Handle<Slot>>,
     pub search: WidgetId,
     pub error_slot: Handle<Slot>,
     pub title_box: Handle<TitleField>,
@@ -61,51 +58,6 @@ pub struct HeroParts {
     pub inset: f64,
 }
 
-pub struct Bar {
-    pub focus: WidgetId,
-    pub focus_button: Handle<TextButton>,
-    pub focus_shown: Handle<Slot>,
-    pub name: Handle<Caption>,
-    pub name_shown: Handle<Slot>,
-    pub more: WidgetId,
-}
-
-impl Bar {
-    pub fn set_focus(&self, root: &mut RenderRoot, focus: bool, compact: bool) {
-        self.focus_button.edit(root, |mut b| TextButton::set_pressed(&mut b, focus));
-        self.focus_shown.edit(root, |mut v| Slot::set_shown(&mut v, !compact));
-        self.name_shown.edit(root, |mut v| Slot::set_shown(&mut v, !focus && !compact));
-    }
-}
-
-pub fn bar(left: Option<NewWidget<Slot>>, name: &str, search: Option<NewWidget<Slot>>, actions: &str, focus_mode: bool, compact: bool) -> (NewWidget<SizedBox>, Bar) {
-    let focus = NewWidget::new(TextButton::new(t("editor.focusMode"), Variant::Ghost).keys(Command::FocusMode).size(ControlSize::Xs).pressed(focus_mode));
-    let focus_id = focus.id();
-    let focus_button = Handle::of(&focus);
-    let focus = Slot::shown(focus, !compact);
-    let focus_shown = Handle::of(&focus);
-    let more = NewWidget::new(IconButton::new(icons::MORE_HORIZONTAL, actions.to_owned()));
-    let more_id = more.id();
-    let caption = NewWidget::new(Caption::new(name));
-    let name = Handle::of(&caption);
-    let caption = Slot::shown(caption, !focus_mode && !compact);
-    let name_shown = Handle::of(&caption);
-    let mut right = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(focus);
-    if let Some(search) = search {
-        right = right.with_fixed(search);
-    }
-    let right = NewWidget::new(right.with_fixed(more)).with_props(PropertySet::new().with(Gap::new(Length::px(size::SPACE_4))));
-    let mut toolbar = Flex::row().main_axis_alignment(MainAxisAlignment::SpaceBetween).cross_axis_alignment(CrossAxisAlignment::Center);
-    if let Some(left) = left {
-        toolbar = toolbar.with_fixed(left);
-    }
-    let toolbar = toolbar.with(caption, 1.0).with_fixed(right);
-    let toolbar = NewWidget::new(SizedBox::new(NewWidget::new(toolbar)).height(Length::px(BAR_HEIGHT)))
-        .with_props(PropertySet::new().with(Padding::all(Length::px(size::SPACE_4))).with(Gap::new(Length::px(size::SPACE_8))))
-        .with_class(style::EDITOR);
-    (toolbar, Bar { focus: focus_id, focus_button, focus_shown, name, name_shown, more: more_id })
-}
-
 pub fn hero_parts(view: crate::ui::book::HeroView) -> HeroParts {
     let bare = view.cover.is_none() && view.book.is_none();
     let (hero, ids) = crate::ui::book::hero(view);
@@ -114,16 +66,12 @@ pub fn hero_parts(view: crate::ui::book::HeroView) -> HeroParts {
 }
 
 pub fn page(view: NoteView<'_>) -> (NewWidget<Flex>, NoteIds) {
-    let back = NewWidget::new(IconButton::new(icons::ARROW_LEFT, t("editor.back")).keys(Command::Back)).disabled(!view.can_back);
-    let forward = NewWidget::new(IconButton::new(icons::ARROW_RIGHT, t("editor.forward")).keys(Command::Forward)).disabled(!view.can_forward);
-    let (back_id, forward_id) = (back.id(), forward.id());
     let search = NewWidget::new(IconButton::new(icons::SEARCH, t("editor.findInNote")).keys(Command::FindInNote));
     let search_id = search.id();
     let search = Slot::shown(search, !view.focus_mode);
-    let left = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(back).with_fixed(forward);
-    let left = Slot::shown(NewWidget::new(left).with_props(PropertySet::new().with(Gap::new(Length::px(size::SPACE_4)))), !view.focus_mode);
-    let focus_hidden = vec![Handle::of(&left), Handle::of(&search)];
-    let (toolbar, bar) = self::bar(Some(left), view.file_name, Some(search), &t("editor.noteActions"), view.focus_mode, view.compact);
+    let actions = t("editor.noteActions");
+    let head = Head { name: view.file_name, actions: Some(&actions), steps: (view.can_back, view.can_forward), focus_mode: view.focus_mode, compact: view.compact };
+    let (toolbar, bar) = bar(head, Some(search));
 
     let error_slot = Slot::fit(NewWidget::new(SizedBox::empty()).erased());
     let error_slot_handle = Handle::of(&error_slot);
@@ -187,10 +135,7 @@ pub fn page(view: NoteView<'_>) -> (NewWidget<Flex>, NoteIds) {
         .with(scroll, 1.0);
     let page = NewWidget::new(page).with_class(style::EDITOR);
     let ids = NoteIds {
-        back: back_id,
-        forward: forward_id,
         bar,
-        focus_hidden,
         search: search_id,
         error_slot: error_slot_handle,
         title_box,

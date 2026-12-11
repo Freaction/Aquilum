@@ -5,6 +5,10 @@ use super::paint::PaintError;
 use super::renderer::Renderer;
 use crate::output::{Area, Canvas, Target};
 
+thread_local! {
+    static AFLOAT: std::cell::RefCell<Vec<((u16, u16, u16, u16), u64, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl Renderer {
     pub fn draw_frame(&mut self, layers: &VisualLayerPlan, width: u16, height: u16, scale: f64, background: Color, full: bool) -> Result<Vec<Area>, PaintError> {
         if (self.frame.0, self.frame.1) != (width, height) {
@@ -13,6 +17,7 @@ impl Renderer {
         let mut frame = std::mem::take(&mut self.frame);
         let drawn = self.draw(layers, width, height, scale, background, full, &mut frame);
         self.frame = frame;
+        AFLOAT.set(self.tracker.afloat.clone());
         drawn
     }
 
@@ -24,6 +29,7 @@ impl Renderer {
     }
 
     pub fn render(&mut self, layers: &VisualLayerPlan, width: u16, height: u16, scale: f64, background: Color) -> Result<(), PaintError> {
+        self.tracker.afloat = AFLOAT.take();
         self.draw_frame(layers, width, height, scale, background, true)?;
         Ok(())
     }

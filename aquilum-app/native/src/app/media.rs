@@ -80,7 +80,8 @@ impl App {
         for file in files {
             let _ = std::fs::remove_file(file);
         }
-        !parts.is_empty() && self.create_note_titled(root, title, &format!("{}\n", parts.join("\n\n")))
+        let text = format!("{}\n", parts.join("\n\n"));
+        !parts.is_empty() && self.create_note_titled(root, title, |_| text.clone())
     }
 
     pub fn drop_files(&mut self, root: &mut RenderRoot, paths: &[PathBuf], at: Option<Point>) {

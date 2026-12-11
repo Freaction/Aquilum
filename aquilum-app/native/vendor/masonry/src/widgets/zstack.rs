@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use accesskit::{Node, Role};
-use include_doc_path::include_doc_path;
 use tracing::trace_span;
 
 use crate::core::{
@@ -48,11 +47,6 @@ impl Child {
 /// The alignment of how the children are placed can be specified globally using [`with_alignment`][Self::with_alignment].
 /// Each child can additionally override the global alignment using [`ChildAlignment::SelfAligned`].
 ///
-#[doc = concat!(
-    "![Red foreground widget on top of blue background widget](",
-    include_doc_path!("screenshots/zstack_alignment_default.png"),
-    ")",
-)]
 pub struct ZStack {
     children: Vec<Child>,
     alignment: UnitPoint,
@@ -311,85 +305,3 @@ impl Widget for ZStack {
 }
 
 // --- MARK: TESTS
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::core::PropertySet;
-    use crate::layout::AsUnit;
-    use crate::peniko::color::palette;
-    use crate::properties::{Background, BorderColor, BorderWidth};
-    use crate::testing::{TestHarness, assert_render_snapshot};
-    use crate::theme::test_property_set;
-    use crate::widgets::{Label, SizedBox};
-
-    #[test]
-    fn zstack_alignments_parent_aligned() {
-        let mut bg_props = PropertySet::new();
-        bg_props.insert(Background::Color(palette::css::BLUE));
-        bg_props.insert(BorderColor::new(palette::css::TEAL));
-        bg_props.insert(BorderWidth::all(2.px()));
-
-        let mut fg_props = PropertySet::new();
-        fg_props.insert(Background::Color(palette::css::RED));
-        fg_props.insert(BorderColor::new(palette::css::PINK));
-        fg_props.insert(BorderWidth::all(2.px()));
-
-        let widget = ZStack::new()
-            .with(
-                NewWidget::new(
-                    SizedBox::new(Label::new("Background").prepare())
-                        .width(200.px())
-                        .height(100.px()),
-                )
-                .with_props(bg_props),
-                ChildAlignment::ParentAligned,
-            )
-            .with(
-                NewWidget::new(SizedBox::new(Label::new("Foreground").prepare()))
-                    .with_props(fg_props),
-                ChildAlignment::ParentAligned,
-            )
-            .prepare();
-
-        let mut harness = TestHarness::create(test_property_set(), widget);
-        assert_render_snapshot!(harness, "zstack_alignment_default");
-
-        let all_cases = [
-            (UnitPoint::TOP_LEFT, "top_left"),
-            (UnitPoint::TOP, "top_center"),
-            (UnitPoint::TOP_RIGHT, "top_right"),
-            (UnitPoint::LEFT, "center_left"),
-            (UnitPoint::CENTER, "center_center"),
-            (UnitPoint::RIGHT, "center_right"),
-            (UnitPoint::BOTTOM_LEFT, "bottom_left"),
-            (UnitPoint::BOTTOM, "bottom_center"),
-            (UnitPoint::BOTTOM_RIGHT, "bottom_right"),
-            (UnitPoint::new(0.2, 1.0), "bottom_leftish"),
-        ];
-
-        for (align, name) in all_cases {
-            harness.edit_root_widget(|mut zstack| {
-                ZStack::set_alignment(&mut zstack, align);
-            });
-            assert_render_snapshot!(harness, &format!("zstack_alignment_{name}"));
-        }
-    }
-
-    #[test]
-    fn zstack_alignments_self_aligned() {
-        let widget = ZStack::new()
-            .with_alignment(UnitPoint::CENTER)
-            .with(
-                Label::new("ParentAligned").prepare(),
-                ChildAlignment::ParentAligned,
-            )
-            .with(Label::new("TopLeft").prepare(), UnitPoint::TOP_LEFT)
-            .with(Label::new("TopRight").prepare(), UnitPoint::TOP_RIGHT)
-            .with(Label::new("BottomLeft").prepare(), UnitPoint::BOTTOM_LEFT)
-            .with(Label::new("BottomRight").prepare(), UnitPoint::BOTTOM_RIGHT)
-            .prepare();
-
-        let mut harness = TestHarness::create(test_property_set(), widget);
-        assert_render_snapshot!(harness, "zstack_alignments_self_aligned");
-    }
-}

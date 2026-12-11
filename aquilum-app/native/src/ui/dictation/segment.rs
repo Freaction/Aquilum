@@ -4,7 +4,7 @@ use masonry::core::{
     UpdateCtx, Widget,
 };
 use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, Axis, Insets, Point, RoundedRect, Size, Stroke, Vec2};
+use masonry::kurbo::{Affine, Axis, Point, RoundedRect, Size, Stroke, Vec2};
 use masonry::layout::{LenReq, Length};
 
 use super::METRICS;
@@ -32,11 +32,9 @@ enum Side {
 pub struct Segment {
     icon: Icon,
     label: String,
-    shown: bool,
     hint: String,
     keys: Vec<(String, Option<Icon>, text::Line)>,
     side: Side,
-    line: text::Line,
     press: Press,
     tip: Tip,
 }
@@ -45,11 +43,11 @@ impl Segment {
     pub fn start(label: String, keys: Vec<String>, hint: String, joined: bool) -> NewWidget<Self> {
         let keys = keys.into_iter().map(|key| { let icon = key_icon(&key); (key, icon, text::Line::default()) }).collect();
         let side = if joined { Side::Left } else { Side::Whole };
-        NewWidget::new(Segment { icon: icons::MIC, label, shown: true, hint, keys, side, line: text::Line::default(), press: Press::default(), tip: Tip::new(true) })
+        NewWidget::new(Segment { icon: icons::MIC, label, hint, keys, side, press: Press::default(), tip: Tip::new(true) })
     }
 
     pub fn menu(label: String) -> NewWidget<Self> {
-        NewWidget::new(Segment { icon: icons::CHEVRON_DOWN, label, shown: false, hint: String::new(), keys: Vec::new(), side: Side::Right, line: text::Line::default(), press: Press::default(), tip: Tip::new(true) })
+        NewWidget::new(Segment { icon: icons::CHEVRON_DOWN, label, hint: String::new(), keys: Vec::new(), side: Side::Right, press: Press::default(), tip: Tip::new(true) })
     }
 
     fn padding(&self) -> (f64, f64) {
@@ -61,7 +59,7 @@ impl Segment {
     }
 
     fn icon_size(&self) -> f64 {
-        if self.shown { METRICS.icon } else { MENU }
+        if self.side == Side::Right { MENU } else { METRICS.icon }
     }
 }
 
@@ -79,14 +77,17 @@ impl Widget for Segment {
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
         self.tip.update(ctx, event);
-        self.line.refresh(ctx, event);
+        if matches!(event, Update::HoveredChanged(_)) {
+            ctx.request_paint_only();
+        }
         for (_, _, line) in &mut self.keys {
             line.refresh(ctx, event);
         }
     }
 
     fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, _interval: u64) {
-        self.tip.anim_frame(ctx, if self.hint.is_empty() { &self.label } else { &self.hint });
+        let text = if self.hint.is_empty() { self.label.clone() } else { format!("{} · {}", self.label, self.hint) };
+        self.tip.anim_frame(ctx, &text);
     }
 
     fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}
@@ -98,9 +99,6 @@ impl Widget for Segment {
         let (left, right) = self.padding();
         let mut width = left + self.icon_size() + right;
         let (fcx, lcx) = ctx.text_contexts();
-        if self.shown {
-            width += GAP + self.line.width(fcx, lcx, &self.label, METRICS.text()).ceil();
-        }
         if !self.keys.is_empty() {
             width += GAP - KEY_GAP;
             for (key, icon, line) in &mut self.keys {
@@ -118,29 +116,13 @@ impl Widget for Segment {
     fn paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
         let t = theme::current();
         let bounds = ctx.content_box();
-        if ctx.is_hovered() || self.press.down {
-            let ring = size::BORDER_1;
-            let (inset, radius) = match self.side {
-                Side::Left => (Insets::new(-ring, -ring, 0.0, -ring), (METRICS.idle / 2.0 - ring, 0.0, 0.0, METRICS.idle / 2.0 - ring)),
-                Side::Right => (Insets::new(0.0, -ring, -ring, -ring), (0.0, METRICS.idle / 2.0 - ring, METRICS.idle / 2.0 - ring, 0.0)),
-                Side::Whole => (Insets::uniform(-ring), (METRICS.idle / 2.0 - ring, METRICS.idle / 2.0 - ring, METRICS.idle / 2.0 - ring, METRICS.idle / 2.0 - ring)),
-            };
-            let fill = if self.press.down { t.bg_surface_active } else { t.bg_surface_hover };
-            painter.fill(RoundedRect::from_rect(bounds + inset, radius), fill).draw();
-        }
         let middle = bounds.center().y;
         let icon = self.icon_size();
         let mut x = bounds.x0 + self.padding().0;
-        self.icon.draw(painter, Point::new(x, middle - icon / 2.0), icon, ICON_STROKE, if self.shown { t.icon_secondary } else { t.icon_muted });
-        x += icon;
-        if self.shown {
-            let style = METRICS.text();
-            let layout = self.line.layout(ctx, &self.label, f64::INFINITY, style);
-            render_text(painter, Affine::translate(Vec2::new(x + GAP, middle - style.line_height / 2.0)), layout, &[t.text_secondary.into()], true);
-            x += GAP + f64::from(layout.width()).ceil();
-        }
+        let ink = if ctx.is_hovered() || self.press.down { t.icon_primary } else if self.side == Side::Right { t.icon_muted } else { t.icon_secondary };
+        self.icon.draw(painter, Point::new(x, middle - icon / 2.0), icon, ICON_STROKE, ink);
         let style = METRICS.key();
-        x += GAP - KEY_GAP;
+        x += icon + GAP - KEY_GAP;
         for (key, icon, line) in &mut self.keys {
             let top = middle - style.line_height / 2.0 - size::BORDER_1;
             let left = x + KEY_GAP;

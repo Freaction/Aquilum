@@ -1,6 +1,8 @@
+mod picture;
 mod video;
 
 use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
 use masonry::accesskit::{Node, Role};
@@ -9,25 +11,35 @@ use masonry::core::{
     UpdateCtx, Widget, WidgetId,
 };
 use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, Axis, Point, Rect, Size};
+use masonry::kurbo::{Axis, Point, Size};
 use masonry::layout::{LenReq, Length};
 use masonry::peniko::ImageBrush;
 
+use super::editor::resolve::Request;
 use super::keymap::{self, Command, Scope};
 use super::player::{Control, Session};
 use super::theme;
 use super::widgets::{Intro, NORMAL};
+use crate::images::MediaKind;
 
 #[derive(Debug)]
-pub struct ViewerClosed;
+pub enum ViewerAction {
+    Closed,
+    Full(Request),
+}
 
 enum Shown {
-    Image(ImageBrush),
-    Video { path: PathBuf, owner: WidgetId },
+    Image { file: Option<PathBuf>, bounds: (u32, u32) },
+    Video { path: PathBuf, owner: Option<WidgetId> },
 }
 
 pub struct Viewer {
     shown: Shown,
+    picture: Option<ImageBrush>,
+    coming: Option<Receiver<ImageBrush>>,
+    asked: u32,
+    tab: bool,
+    owned: crate::video::Owned,
     size: Size,
     intro: Intro,
     session: Session,
@@ -36,58 +48,57 @@ pub struct Viewer {
 }
 
 impl Viewer {
-    pub fn image(image: ImageBrush) -> NewWidget<Self> {
-        Self::open(Shown::Image(image))
+    pub fn image(preview: ImageBrush, file: Option<PathBuf>) -> NewWidget<Self> {
+        Self::still(Some(preview), file, false)
     }
 
     pub fn video(path: PathBuf, owner: WidgetId) -> NewWidget<Self> {
-        Self::open(Shown::Video { path, owner })
+        let poster = crate::images::cached(&path).map(|picture| picture.image);
+        Self::open(Shown::Video { path, owner: Some(owner) }, poster, None, false)
     }
 
-    fn open(shown: Shown) -> NewWidget<Self> {
-        NewWidget::new(Viewer { shown, size: Size::ZERO, intro: Intro::new(NORMAL), session: Session::default(), seen: 0, layer: Default::default() })
+    pub fn tab(path: PathBuf) -> NewWidget<Self> {
+        match crate::images::file_kind(&path) {
+            Some(MediaKind::Video) => Self::open(Shown::Video { path: path.clone(), owner: None }, None, Some(picture::load(path, None)), true),
+            _ => Self::still(crate::images::cached(&path).map(|picture| picture.image), Some(path), true),
+        }
     }
-}
 
-fn fit(image: &ImageBrush, room: Rect, most: f64) -> Rect {
-    let (width, height) = (f64::from(image.image.width), f64::from(image.image.height));
-    let k = (room.width() / width).min(room.height() / height).min(most);
-    Rect::from_center_size(room.center(), (width * k, height * k))
-}
-
-fn draw(ctx: &PaintCtx<'_>, painter: &mut Painter<'_>, image: &ImageBrush, place: Rect) {
-    let scale = ctx.scale_factor();
-    let snap = |v: f64| (v * scale).round() / scale;
-    let k = place.width() / f64::from(image.image.width);
-    let k = if (k * scale - 1.0).abs() < 0.01 { 1.0 / scale } else { k };
-    painter.draw_image(image, Affine::translate((snap(place.x0), snap(place.y0))) * Affine::scale(k));
+    fn open(shown: Shown, picture: Option<ImageBrush>, coming: Option<Receiver<ImageBrush>>, tab: bool) -> NewWidget<Self> {
+        let mut intro = Intro::new(NORMAL);
+        if tab {
+            intro.finish();
+        }
+        NewWidget::new(Viewer { shown, picture, coming, asked: 0, tab, owned: Default::default(), size: Size::ZERO, intro, session: Session::default(), seen: 0, layer: Default::default() })
+    }
 }
 
 impl Drop for Viewer {
     fn drop(&mut self) {
         if let Shown::Video { path, owner } = &self.shown {
             crate::video::fit(path, None);
-            crate::ui::timer::wake(*owner, Instant::now());
+            if let Some(owner) = owner {
+                crate::ui::timer::wake(*owner, Instant::now());
+            }
         }
     }
 }
 
 impl Widget for Viewer {
-    type Action = ViewerClosed;
+    type Action = ViewerAction;
 
     fn on_pointer_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &PointerEvent) {
         match self.shown {
-            Shown::Image(_) if matches!(event, PointerEvent::Down(_)) => ctx.submit_action::<ViewerClosed>(ViewerClosed),
-            Shown::Image(_) => {}
+            Shown::Image { .. } => self.picture_pointer(ctx, event),
             Shown::Video { .. } => self.video_pointer(ctx, event),
         }
     }
 
     fn on_text_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &TextEvent) {
         match keymap::pressed(&[Scope::Viewer], event) {
-            Some(Command::Close) => ctx.submit_action::<ViewerClosed>(ViewerClosed),
+            Some(Command::Close) if !self.tab => ctx.submit_action::<ViewerAction>(ViewerAction::Closed),
+            Some(Command::Close) | None => return,
             Some(command) => self.video_key(ctx, command),
-            None => return,
         }
         ctx.set_handled();
     }
@@ -95,7 +106,10 @@ impl Widget for Viewer {
     fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, interval: u64) {
         let mut more = self.intro.advance(interval);
         ctx.set_opacity(self.intro.value() as f32);
-        self.layer.covers(ctx.widget_id().to_raw(), !more);
+        if !self.tab {
+            self.layer.covers(ctx.widget_id().to_raw(), !more);
+        }
+        more |= self.receive(ctx);
         if let Shown::Video { path, .. } = &self.shown {
             let busy = crate::video::tick(std::slice::from_ref(path)).1;
             let serial = crate::video::state(path).map_or(0, |state| state.serial);
@@ -115,7 +129,7 @@ impl Widget for Viewer {
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
         if matches!(event, Update::WidgetAdded) {
-            ctx.set_opacity(0.0);
+            ctx.set_opacity(self.intro.value() as f32);
             ctx.request_anim_frame();
             if matches!(self.shown, Shown::Video { .. }) {
                 self.session.stir();
@@ -133,15 +147,16 @@ impl Widget for Viewer {
         ctx.context_size().length(axis).unwrap_or(Length::ZERO)
     }
 
-    fn layout(&mut self, _ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
+    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
         self.size = size;
+        self.sharpen(ctx.scale_factor(), ctx.widget_id());
     }
 
     fn paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
-        let room = self.size.to_rect();
-        painter.fill(room, theme::current().viewer_bg).draw();
+        let tm = theme::current();
+        painter.fill(self.size.to_rect(), if self.tab { tm.editor_bg } else { tm.viewer_bg }).draw();
         match &self.shown {
-            Shown::Image(image) => draw(ctx, painter, image, fit(image, room, 1.0)),
+            Shown::Image { .. } => self.paint_picture(ctx, painter),
             Shown::Video { .. } => self.paint_video(ctx, painter),
         }
     }
@@ -150,16 +165,23 @@ impl Widget for Viewer {
         match self.controls().hit(pos).filter(|_| self.controls_shown()) {
             Some(Control::Track) => CursorIcon::Grab,
             Some(_) => CursorIcon::Pointer,
+            None if self.zoom_at(pos) => CursorIcon::Pointer,
             None => CursorIcon::Default,
         }
     }
 
     fn accessibility_role(&self) -> Role {
-        Role::Dialog
+        match (self.tab, &self.shown) {
+            (false, _) => Role::Dialog,
+            (true, Shown::Image { .. }) => Role::Image,
+            (true, Shown::Video { .. }) => Role::Video,
+        }
     }
 
     fn accessibility(&mut self, _ctx: &mut AccessCtx<'_>, _props: &PropertiesRef<'_>, node: &mut Node) {
-        node.set_modal();
+        if !self.tab {
+            node.set_modal();
+        }
     }
 
     fn children_ids(&self) -> ChildrenIds {
@@ -167,7 +189,7 @@ impl Widget for Viewer {
     }
 
     fn as_layer(&mut self) -> Option<&mut dyn Layer> {
-        Some(self)
+        if self.tab { None } else { Some(self) }
     }
 }
 

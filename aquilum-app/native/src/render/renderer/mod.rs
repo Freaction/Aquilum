@@ -43,7 +43,7 @@ impl Frame<'_> {
 
 pub struct Renderer {
     pub(super) painter: Painter,
-    tracker: Tracker,
+    pub(super) tracker: Tracker,
     pub(super) params: Option<(u16, u16, f64, Color)>,
     pub(super) live: Vec<Layer>,
     pub(super) caches: HashMap<u64, Cache>,
@@ -52,6 +52,7 @@ pub struct Renderer {
     pub(super) stamps: Stamps,
     pub(super) faded: Option<super::fade::Cached>,
     pub(super) sprites: Vec<Sprite>,
+    pub(super) patches: Vec<super::float::Patch>,
     sprite_stamps: Stamps,
     sprite_changes: Option<Area>,
     stamped: Option<Vec<Sprite>>,
@@ -82,6 +83,7 @@ impl Renderer {
             stamps: Stamps::default(),
             faded: None,
             sprites: Vec::new(),
+            patches: Vec::new(),
             sprite_stamps: Stamps::default(),
             sprite_changes: None,
             stamped: None,
@@ -141,6 +143,7 @@ impl Renderer {
         self.sprite_stamps.forget();
         self.sprite_stamps.trim();
         self.stamped = None;
+        self.patches.clear();
         self.faded = None;
         self.caches.clear();
         self.frames.clear();

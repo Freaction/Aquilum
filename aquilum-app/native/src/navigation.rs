@@ -52,11 +52,29 @@ impl Navigation {
         self.save();
     }
 
-    pub fn step(&mut self, delta: isize) -> Option<PathBuf> {
-        let next = self.index?.checked_add_signed(delta).filter(|&i| i < self.entries.len())?;
+    pub fn step(&mut self, delta: isize, shown: Option<&Path>) -> Option<PathBuf> {
+        let index = self.index?;
+        let shown = shown.map(identity);
+        let other = |i: usize| shown.as_deref() != Some(identity(&self.entries[i]).as_str());
+        let from = if delta < 0 && other(index) { index + 1 } else { index };
+        let ahead = std::iter::successors(from.checked_add_signed(delta), |&i| i.checked_add_signed(delta));
+        let next = ahead.take_while(|&i| i < self.entries.len()).find(|&i| other(i) && self.entries[i].is_file())?;
         self.index = Some(next);
         self.save();
         self.entries.get(next).cloned()
+    }
+
+    pub fn rename(&mut self, from: &Path, to: &Path) {
+        let mut moved = false;
+        for entry in &mut self.entries {
+            if let Some(path) = aquilum_core::files::rebase(entry, from, to) {
+                *entry = path;
+                moved = true;
+            }
+        }
+        if moved {
+            self.save();
+        }
     }
 
     pub fn can_back(&self) -> bool {
@@ -90,15 +108,29 @@ mod tests {
         let a = root.join("a.md");
         let b = root.join("b.md");
         let c = root.join("c.md");
+        std::fs::create_dir_all(&root).unwrap();
+        for file in [&a, &b, &c] {
+            std::fs::write(file, "").unwrap();
+        }
         let mut nav = Navigation::load(data.path(), Some(&root));
         assert!(!nav.can_back() && !nav.can_forward());
         nav.push(&a);
         nav.push(&a);
         nav.push(&b);
         nav.push(&c);
-        assert_eq!(nav.step(-1), Some(b.clone()));
-        assert_eq!(nav.step(-1), Some(a.clone()));
-        assert_eq!(nav.step(-1), None);
+        assert_eq!(nav.step(-1, None), Some(c.clone()), "со страницы вне истории назад ведёт к последней");
+        assert_eq!(nav.step(-1, Some(&c)), Some(b.clone()));
+        std::fs::remove_file(&b).unwrap();
+        assert_eq!(nav.step(1, Some(&b)), Some(c.clone()));
+        assert_eq!(nav.step(-1, Some(&c)), Some(a.clone()), "удалённый файл не пропущен");
+        assert_eq!(nav.step(-1, Some(&a)), None);
+        let d = root.join("d.md");
+        std::fs::rename(&c, &d).unwrap();
+        nav.rename(&c, &d);
+        assert_eq!(nav.step(1, Some(&a)), Some(d.clone()), "история не пошла за переименованием");
+        assert_eq!(nav.step(-1, Some(&d)), Some(a.clone()));
+        std::fs::rename(&d, &c).unwrap();
+        nav.rename(&d, &c);
         assert!(nav.can_forward());
         nav.push(&c);
         assert!(!nav.can_forward());

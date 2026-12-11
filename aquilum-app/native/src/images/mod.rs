@@ -11,7 +11,7 @@ mod decode;
 mod kind;
 mod shrink;
 
-pub use kind::{MediaKind, extension, kind};
+pub use kind::{MediaKind, extension, file_kind, kind};
 
 pub const MAX_WIDTH: u32 = 1600;
 const MIN_WIDTH: u32 = 320;
@@ -65,7 +65,7 @@ fn shown() -> u32 {
     SHOWN.load(Ordering::Relaxed)
 }
 
-fn decode_within(bytes: &[u8], limit: u32) -> Option<Picture> {
+pub fn decode_within(bytes: &[u8], limit: u32) -> Option<Picture> {
     let decoded = decode::decode(bytes, limit)?;
     let image = crate::render::from_rgba(decoded.pixels, decoded.width, decoded.height, ImageAlphaType::Alpha)?;
     Some(Picture { image, natural: decoded.natural })
@@ -79,8 +79,12 @@ pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?.into_dimensions().ok()
 }
 
+pub fn fitted(natural: (u32, u32)) -> (u32, u32) {
+    decode::fit(natural, MAX_WIDTH, MAX_PIXELS)
+}
+
 pub fn decoded_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    dimensions(bytes).map(|natural| decode::fit(natural, MAX_WIDTH, MAX_PIXELS))
+    dimensions(bytes).map(fitted)
 }
 
 pub fn decode_shown(bytes: &[u8]) -> Option<Picture> {
@@ -125,6 +129,16 @@ pub fn picture(path: &Path) -> Option<Picture> {
         return Some(picture);
     }
     let picture = decode_shown(&std::fs::read(path).ok()?)?;
+    remember(path, &picture);
+    Some(picture)
+}
+
+pub fn poster(path: &Path) -> Option<Picture> {
+    if let Some(picture) = cached(path) {
+        return Some(picture);
+    }
+    let image = crate::video::poster(path)?;
+    let picture = Picture { natural: (image.image.width, image.image.height), image };
     remember(path, &picture);
     Some(picture)
 }

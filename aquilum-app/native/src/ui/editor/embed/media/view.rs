@@ -73,8 +73,7 @@ impl MediaView {
     }
 
     pub fn toolbar(&self) -> Rect {
-        let w = self.toolbar_width();
-        Rect::new(self.frame.x1 - INSET - w, self.frame.y0 + INSET, self.frame.x1 - INSET, self.frame.y0 + INSET + BUTTON + BAR_PAD * 2.0)
+        corner(self.frame, self.toolbar_width())
     }
 
     pub fn toolbar_items(&self) -> Vec<(Option<MediaHit>, Rect)> {
@@ -116,4 +115,12 @@ impl MediaView {
             Point::new(r.x0, cy),
         ]
     }
+}
+
+fn corner(frame: Rect, width: f64) -> Rect {
+    Rect::new(frame.x1 - INSET - width, frame.y0 + INSET, frame.x1 - INSET, frame.y0 + INSET + BUTTON + BAR_PAD * 2.0)
+}
+
+pub fn zoom_button(frame: Rect) -> Rect {
+    corner(frame, BUTTON + BAR_PAD * 2.0).inset(-BAR_PAD)
 }

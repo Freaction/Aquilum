@@ -15,7 +15,7 @@ pub(crate) use crate::host::{PRIMARY_MOUSE as MOUSE, TOUCH};
 
 pub fn options(width: u32, height: u32, scale_factor: f64) -> masonry::app::RenderRootOptions {
     masonry::app::RenderRootOptions {
-        default_properties: std::sync::Arc::new(masonry::theme::default_property_set()),
+        default_properties: std::sync::Arc::new(masonry::core::DefaultProperties::new()),
         use_system_fonts: true,
         size_policy: masonry::app::WindowSizePolicy::User,
         size: masonry::dpi::PhysicalSize::new(width, height),

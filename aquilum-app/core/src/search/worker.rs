@@ -111,7 +111,6 @@ fn run(
             (false, true) => Ok(false),
             (false, false) => synchronizer.apply_paths(paths),
         };
-        drop(barriers);
         let retry = match outcome {
             Ok(changed) => {
                 if changed && !stopped() {
@@ -124,6 +123,7 @@ fn run(
                 true
             }
         };
+        drop(barriers);
         if stopped() {
             return Ok(());
         }

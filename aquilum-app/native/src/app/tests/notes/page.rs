@@ -20,7 +20,7 @@ fn note_page_hides_frontmatter_renames_and_navigates() {
     assert_eq!(h.body_text(), "новый текст");
 
     let ids = h.app.note_ids.as_ref().unwrap();
-    let (title, back) = (ids.title.id(), ids.back);
+    let (title, back) = (ids.title.id(), ids.bar.back);
     h.act(title, TextAction::Entered("  ".into()));
     assert_eq!(h.app.note_ids.as_ref().unwrap().title.get(&h.root).unwrap().inner().text(), "b");
     h.act(title, TextAction::Entered("Книга".into()));

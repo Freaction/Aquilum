@@ -44,12 +44,16 @@ impl App {
     fn create_book_note(&mut self, root: &mut RenderRoot) -> Option<PathBuf> {
         let state = self.reader.as_ref()?;
         let workspace = self.tree.root()?;
-        let mut text = crate::app::templates::book_note_text(self.templates_dir().as_deref());
-        if let Some((range, head)) = frontmatter::set(&text, &[(BOOK_FILE, state.link())]) {
-            text.replace_range(range, &head);
-        }
+        let (source, link) = (crate::app::templates::book_note_text(self.templates_dir().as_deref()), state.link());
+        let text = |title: &str| {
+            let mut text = crate::placeholders::apply_placeholders(&source, Some(title));
+            if let Some((range, head)) = frontmatter::set(&text, &[(BOOK_FILE, link.clone())]) {
+                text.replace_range(range, &head);
+            }
+            text
+        };
         let folder = crate::vault_files::notes_dir(&self.workspace.core, workspace);
-        match crate::file_ops::create_note(&self.workspace.core, &folder, Some(&state.book.label()), &text) {
+        match crate::file_ops::create_note(&self.workspace.core, &folder, Some(&state.book.label()), text) {
             Ok(path) => {
                 self.made(root, &path);
                 Some(path)

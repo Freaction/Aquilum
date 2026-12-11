@@ -42,8 +42,12 @@ impl App {
     }
 
     pub(in crate::app) fn close_reader(&mut self, root: &mut RenderRoot) {
-        let Some(mut state) = self.reader.take() else { return };
-        self.save_position(root, &mut state);
+        if self.viewer.take().is_none() && self.reader.is_none() {
+            return;
+        }
+        if let Some(mut state) = self.reader.take() {
+            self.save_position(root, &mut state);
+        }
         if let Some(chrome) = &self.chrome {
             chrome.reader_page.edit(root, |mut slot| Slot::clear(&mut slot));
         }

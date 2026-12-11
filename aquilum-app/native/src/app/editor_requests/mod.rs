@@ -22,10 +22,7 @@ impl App {
             Request::Commands { editor, caret, slash } => self.open_commands(root, editor, caret, slash),
             Request::Read { file, page } => self.open_reader(root, super::reader::Opening { file, page, quote: None }),
             Request::ToggleTask { target, line } => self.toggle_task_in_file(root, &target, line),
-            Request::View(image, path) => {
-                let sharp = path.and_then(|p| std::fs::read(p).ok()).and_then(|bytes| crate::images::decode(&bytes));
-                self.open_viewer(root, Viewer::image(sharp.unwrap_or(image)));
-            }
+            Request::View(image, path) => self.open_viewer(root, Viewer::image(image, path)),
             Request::Watch { video, editor } => self.open_viewer(root, Viewer::video(video, editor)),
             Request::LinkTitle { editor, placeholder, url } => {
                 jobs::deliver("заголовок ссылки", self.titles_tx.clone(), &self.workspace.wake, move || Some((editor, placeholder, aquilum_core::link_title::fetch::page_title(&url))));

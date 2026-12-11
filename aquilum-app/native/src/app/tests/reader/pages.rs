@@ -44,7 +44,7 @@ fn the_page_arrow_stays_while_the_cursor_is_on_it() {
 fn reading_settings(h: &mut Harness) {
     use crate::app::MenuCommand;
     use crate::app::note_page::menu::NoteCommand;
-    h.act(h.app.reader.as_ref().expect("читалка не открылась").bar.more, crate::ui::widgets::Pressed);
+    h.act(h.app.reader.as_ref().expect("читалка не открылась").bar.more.unwrap(), crate::ui::widgets::Pressed);
     let Some(Popup::Menu { layer, commands }) = &h.app.popup else { panic!("меню книги не открылось") };
     let wide = commands.iter().position(|&c| c == MenuCommand::Note(NoteCommand::Wide));
     let (layer, reading) = (*layer, commands.iter().position(|&c| c == MenuCommand::Note(NoteCommand::Reading)).expect("пункт настроек чтения"));

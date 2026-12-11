@@ -50,7 +50,7 @@ impl Slash {
 
     pub fn text(&self) -> (String, usize) {
         let (before, after) = match self.body {
-            Body::Text(before, after) => (apply_placeholders(before), apply_placeholders(after)),
+            Body::Text(before, after) => (apply_placeholders(before, None), apply_placeholders(after, None)),
             Body::Table => (Table::starter(), String::new()),
         };
         let caret = before.len();

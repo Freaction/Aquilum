@@ -107,23 +107,8 @@ impl App {
             return Some(Outcome::default());
         }
         if action.downcast_ref::<Pressed>().is_some() {
-            if id == ids.back {
-                return Some(self.navigate(root, -1));
-            }
-            if id == ids.forward {
-                return Some(self.navigate(root, 1));
-            }
-            if id == ids.bar.focus {
-                self.toggle_focus_mode(root);
-                return Some(Outcome::default());
-            }
             if id == ids.search {
                 self.open_find(root);
-                return Some(Outcome::default());
-            }
-            if id == ids.bar.more {
-                let trigger = root.get_widget(id).map_or(masonry::kurbo::Rect::ZERO, |w| w.ctx().bounding_box());
-                self.open_note_actions_menu(root, trigger);
                 return Some(Outcome::default());
             }
         }
@@ -132,15 +117,5 @@ impl App {
             return Some(Outcome::default());
         }
         None
-    }
-
-    pub fn navigate(&mut self, root: &mut RenderRoot, delta: isize) -> Outcome {
-        let Some(path) = self.navigation.step(delta) else { return Outcome::default() };
-        if !path.is_file() {
-            return Outcome::default();
-        }
-        self.tabs.open(path);
-        self.show_active(root);
-        Outcome { title: true, ..Outcome::default() }
     }
 }

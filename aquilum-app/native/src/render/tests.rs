@@ -1,24 +1,24 @@
 use std::sync::Arc;
 
 use masonry::app::RenderRoot;
-use masonry::core::{NewWidget, WidgetTag};
+use masonry::core::NewWidget;
 use masonry::peniko::Color;
-use masonry::widgets::TextArea;
+use crate::ui::editor::TextEditor;
 
 use super::*;
 
+#[cfg(target_arch = "x86_64")]
+mod levels;
 mod threads;
 mod audit;
 
 const W: u16 = 400;
 const H: u16 = 120;
 const BG: Color = Color::from_rgb8(0x1f, 0x1f, 0x22);
-const TAG: WidgetTag<TextArea<true>> = WidgetTag::named("t");
 
 fn root(text: &str, scale: f64) -> RenderRoot {
     let options = crate::test_dir::options(u32::from(W), u32::from(H), scale);
-    let area = TextArea::new_editable(text);
-    RenderRoot::new(NewWidget::new(area).with_tag(TAG).erased(), |_| (), options)
+    RenderRoot::new(NewWidget::new(TextEditor::new(text)).erased(), |_| (), options)
 }
 
 struct Px {
@@ -66,30 +66,6 @@ fn color_glyphs_follow_window_scale() {
     assert!(near(sx0, f64::from(x0) * 1.75), "x: {x0} → {sx0}");
     assert!(near(sy0, f64::from(y0) * 1.75), "y: {y0} → {sy0}");
     assert!(near(sx1 - sx0, f64::from(x1 - x0) * 1.75), "ширина: {} → {}", x1 - x0, sx1 - sx0);
-}
-
-#[test]
-#[ignore]
-fn big_image_frame_cost() {
-    let (w, h) = (3000u32, 2000u32);
-    let data = masonry::peniko::ImageData {
-        data: masonry::peniko::Blob::new(Arc::new(vec![200u8; (w * h * 4) as usize])),
-        format: masonry::peniko::ImageFormat::Rgba8,
-        alpha_type: masonry::peniko::ImageAlphaType::Alpha,
-        width: w,
-        height: h,
-    };
-    let image = masonry::widgets::Image::new(masonry::peniko::ImageBrush::new(data));
-    let options = crate::test_dir::options(1200, 800, 1.0);
-    let mut root = RenderRoot::new(NewWidget::new(image).erased(), |_| (), options);
-    let mut renderer = Renderer::new(2);
-    let frames = 20;
-    let start = std::time::Instant::now();
-    for _ in 0..frames {
-        let (layers, _) = root.redraw();
-        renderer.draw_frame(&layers, 1200, 800, 1.0, BG, true).unwrap();
-    }
-    eprintln!("кадр с картинкой 3000×2000: {:?}", start.elapsed() / frames);
 }
 
 #[test]

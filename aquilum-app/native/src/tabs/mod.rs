@@ -60,6 +60,10 @@ impl Tab {
         }
     }
 
+    pub fn file(&self) -> Option<&Path> {
+        self.path().or_else(|| self.book().map(|book| book.file.as_path()))
+    }
+
     pub fn book(&self) -> Option<&Book> {
         match &self.content {
             Content::Book(book) => Some(book),

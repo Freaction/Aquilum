@@ -1,4 +1,5 @@
 mod draws;
+mod float;
 mod glyphs;
 mod hash;
 pub(super) mod merge;
@@ -11,6 +12,7 @@ use masonry::kurbo::{Affine, Rect, RoundedRect, Vec2};
 
 use super::scroll::{self, close};
 use super::sprite::Sprite;
+pub use float::Floating;
 use region::{Past, Region};
 
 #[derive(Clone, Copy)]
@@ -28,30 +30,6 @@ struct Solid {
     rect: Rect,
     radius: f64,
     clip: Rect,
-}
-
-impl Solid {
-    fn changed(self, old: Solid) -> Vec<Rect> {
-        let (new, was) = (self.rect.intersect(self.clip), old.rect.intersect(old.clip));
-        let span = new.union(was);
-        let r = self.radius;
-        let band = |a: f64, b: f64| (a != b).then(|| (a.min(b) - r, a.max(b) + r));
-        let columns = [band(was.x0, new.x0), band(was.x1, new.x1)].into_iter().flatten().map(|(x0, x1)| Rect::new(x0, span.y0, x1, span.y1));
-        let rows = [band(was.y0, new.y0), band(was.y1, new.y1)].into_iter().flatten().map(|(y0, y1)| Rect::new(span.x0, y0, span.x1, y1));
-        let edges: Vec<Rect> = columns.chain(rows).map(|rect| rect.intersect(span)).collect();
-        let whole = [new, was];
-        let size = |rects: &[Rect]| rects.iter().map(|r| r.width().max(0.0) * r.height().max(0.0)).sum::<f64>();
-        if size(&edges) < size(&whole) { edges } else { whole.to_vec() }
-    }
-
-    fn closest(self, gone: &[Draw]) -> Option<usize> {
-        let shared = |old: &Solid| {
-            let common = old.rect.intersect(old.clip).intersect(self.rect.intersect(self.clip));
-            common.width().max(0.0) * common.height().max(0.0)
-        };
-        let found = gone.iter().enumerate().filter_map(|(at, d)| Some((at, shared(&d.solid.filter(|o| o.key == self.key)?))));
-        found.filter(|&(_, area)| area > 0.0).max_by(|a, b| a.1.total_cmp(&b.1)).map(|(at, _)| at)
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -92,18 +70,24 @@ pub struct Tracker {
     pub sprites: Vec<Sprite>,
     sprite_draws: Vec<Draw>,
     pub blit: Option<super::blit::Blit>,
+    at: u32,
+    plain: bool,
+    floats: Vec<float::Float>,
+    pub(in crate::render) afloat: Vec<((u16, u16, u16, u16), u64, bool)>,
+    pub floating: Vec<Floating>,
     #[cfg(test)]
     pub causes: Vec<Rect>,
 }
 
 impl Tracker {
     pub fn new() -> Self {
-        Tracker { frame: Rect::ZERO, stack: Vec::new(), draws: Vec::new(), previous: Vec::new(), forced: None, regions: Vec::new(), past: Vec::new(), live: Vec::new(), sprites: Vec::new(), sprite_draws: Vec::new(), blit: None, #[cfg(test)] causes: Vec::new() }
+        Tracker { frame: Rect::ZERO, stack: Vec::new(), draws: Vec::new(), previous: Vec::new(), forced: None, regions: Vec::new(), past: Vec::new(), live: Vec::new(), sprites: Vec::new(), sprite_draws: Vec::new(), blit: None, at: 0, plain: true, floats: Vec::new(), afloat: Vec::new(), floating: Vec::new(), #[cfg(test)] causes: Vec::new() }
     }
 
     pub fn forget(&mut self) {
         self.previous.clear();
         self.past.clear();
+        self.afloat.clear();
     }
 
     pub fn begin(&mut self, width: u16, height: u16, scale: f64) {
@@ -116,6 +100,9 @@ impl Tracker {
         self.sprite_draws.clear();
         self.blit = None;
         self.forced = None;
+        self.at = 0;
+        self.floats.clear();
+        self.floating.clear();
         self.regions = scroll::snapshot()
             .into_iter()
             .map(|r| {
@@ -136,6 +123,7 @@ impl Tracker {
         }
         self.draws.sort_unstable_by_key(|d| d.hash);
         let shifts: Vec<Option<f64>> = self.regions.iter().map(|r| self.shift(r)).collect();
+        self.settle(&shifts);
         let mut rects = Vec::new();
         rects.extend(self.forced);
         super::sprite::cover(&self.sprites);

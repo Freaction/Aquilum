@@ -3,8 +3,6 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use masonry::core::DefaultProperties;
 use masonry::peniko::Color;
-use masonry::properties::{Collapsible, Gap};
-use masonry::widgets::{Flex, ScrollBar};
 
 use aquilum_core::recent::Recent;
 
@@ -124,9 +122,7 @@ pub fn apply_setting(setting: &str, system_dark: bool, primary: &str) {
 }
 
 pub fn default_properties() -> DefaultProperties {
-    let mut properties = masonry::theme::default_property_set();
-    properties.insert::<Flex, _>(Gap::ZERO);
-    properties.insert::<ScrollBar, _>(Collapsible(true));
+    let mut properties = DefaultProperties::new();
     crate::ui::style::install(&mut properties, &current());
     properties
 }
