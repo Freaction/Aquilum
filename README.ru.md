@@ -201,7 +201,7 @@ curl -fsSL https://raw.githubusercontent.com/Freaction/Aquilum/main/scripts/unin
 
 Скрипт удаления убирает `Aquilum.app` из `~/Applications`. Папки баз, Markdown-файлы и настройки приложения остаются нетронутыми.
 
-### Android (8.0 и новее, arm64)
+### Android (6.0 и новее, arm64)
 
 1. Откройте на телефоне [последний выпуск](https://github.com/Freaction/Aquilum/releases/latest) и скачайте `Aquilum_<версия>_arm64.apk`.
 2. Откройте скачанный файл и разрешите установку из этого источника, когда Android спросит.
@@ -235,7 +235,7 @@ curl -fsSL https://raw.githubusercontent.com/Freaction/Aquilum/main/scripts/unin
 - 64-разрядная Windows 10 или Windows 11 на x64 или ARM64.
 - macOS 12 или новее на Apple Silicon (arm64) или Intel (x86_64).
 - Ubuntu 22.04 или новее, x86_64, с библиотеками GStreamer 1.0 (нужны для видео, обычно уже установлены).
-- Android 8.0 или новее на 64-битном ARM (arm64-v8a).
+- Android 6.0 или новее на 64-битном ARM (arm64-v8a).
 
 Aquilum не использует WebView и браузерный движок, поэтому Microsoft Edge WebView2 (Windows) и WebKitGTK (Linux) не нужны.
 
@@ -263,4 +263,4 @@ Aquilum — свободная программа под лицензией [GNU
 
 Название «Aquilum» и логотип обозначают оригинальный проект и не передаются по лицензии изменённым версиям.
 
-Диктовка использует сторонние компоненты под их собственными лицензиями: движок [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) и ONNX Runtime (MIT); модели распознавания [GigaAM-v4](https://github.com/salute-developers/GigaAM) (MIT, [перегонка для sherpa-onnx](https://huggingface.co/Dmitriy-yiu/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28)), [vosk-model-small-streaming-ru](https://huggingface.co/alphacep/vosk-model-small-streaming-ru) и [zipformer-en](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26) (Apache-2.0); подавление эха [DTLN-aec](https://github.com/breizhn/DTLN-aec) © Nils L. Westhausen (MIT, [ONNX-версия с текстами лицензий](https://huggingface.co/Dmitriy-yiu/dtln-aec-128-onnx)). Модели скачиваются по запросу в настройках диктовки.
+Диктовка использует сторонние компоненты под их собственными лицензиями: движок [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) и ONNX Runtime (MIT), в приложение для Android встроены в урезанном виде; распознаватель [tinyasr](https://github.com/dkaraush/tinyasr) (GPL-3.0-or-later, его модели обучены на YODAS под CC BY 3.0) с [Silero VAD](https://github.com/snakers4/silero-vad) (MIT); точная модель [GigaAM-v4](https://github.com/salute-developers/GigaAM) (MIT, [перегонка для sherpa-onnx](https://huggingface.co/Dmitriy-yiu/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28)); подавление эха [DTLN-aec](https://github.com/breizhn/DTLN-aec) © Nils L. Westhausen (MIT, [ONNX-версия с текстами лицензий](https://huggingface.co/Dmitriy-yiu/dtln-aec-128-onnx)). Модели скачиваются по запросу в настройках диктовки.

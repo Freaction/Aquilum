@@ -470,7 +470,7 @@ jobs:
         run: |
           version=$(grep -m1 '^version' native/Cargo.toml | cut -d'"' -f2)
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          cargo ndk -t arm64-v8a -P 26 -o android/app/src/main/jniLibs build -p aquilum-android --release
+          cargo ndk -t arm64-v8a -P 23 -o android/app/src/main/jniLibs build -p aquilum-android --release
           gradle -p android --quiet assembleRelease "-PappVersion=$version" -Pshrink
           mkdir -p "$GITHUB_WORKSPACE/dist"
           cp android/app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/Aquilum_${version}_arm64.apk"

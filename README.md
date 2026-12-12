@@ -201,7 +201,7 @@ curl -fsSL https://raw.githubusercontent.com/Freaction/Aquilum/main/scripts/unin
 
 The uninstall script removes `Aquilum.app` from `~/Applications`. Vault folders, Markdown files, and app settings remain untouched.
 
-### Android (8.0 or later, arm64)
+### Android (6.0 or later, arm64)
 
 1. On the phone, open the [latest release](https://github.com/Freaction/Aquilum/releases/latest) and download `Aquilum_<version>_arm64.apk`.
 2. Open the downloaded file and allow installing apps from this source when Android asks.
@@ -235,7 +235,7 @@ Aquilum checks this public repository for updates at launch. When a newer versio
 - Windows 10 or Windows 11, 64-bit, on x64 or ARM64.
 - macOS 12 or later on Apple Silicon (arm64) or Intel (x86_64).
 - Ubuntu 22.04 or later, x86_64, with the GStreamer 1.0 libraries (used for video; present on most desktop installs).
-- Android 8.0 or later on a 64-bit ARM device (arm64-v8a).
+- Android 6.0 or later on a 64-bit ARM device (arm64-v8a).
 
 Aquilum does not use a WebView or a browser engine, so Microsoft Edge WebView2 (Windows) and WebKitGTK (Linux) are not required.
 
@@ -263,4 +263,4 @@ Aquilum is free software licensed under the [GNU Affero General Public License v
 
 The name “Aquilum” and its logo identify the original project and are not licensed for use by modified versions.
 
-Dictation relies on third-party components under their own licenses: the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) engine (Apache-2.0) and ONNX Runtime (MIT); the speech models [GigaAM-v4](https://github.com/salute-developers/GigaAM) (MIT, [converted for sherpa-onnx](https://huggingface.co/Dmitriy-yiu/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28)), [vosk-model-small-streaming-ru](https://huggingface.co/alphacep/vosk-model-small-streaming-ru) and [zipformer-en](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26) (Apache-2.0); echo cancellation by [DTLN-aec](https://github.com/breizhn/DTLN-aec) © Nils L. Westhausen (MIT, [ONNX version with license texts](https://huggingface.co/Dmitriy-yiu/dtln-aec-128-onnx)). Models are downloaded on request in the dictation settings.
+Dictation relies on third-party components under their own licenses: the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) engine (Apache-2.0) and ONNX Runtime (MIT), built into the Android app in a trimmed form; the [tinyasr](https://github.com/dkaraush/tinyasr) recognizer (GPL-3.0-or-later, its models trained on YODAS under CC BY 3.0) with [Silero VAD](https://github.com/snakers4/silero-vad) (MIT); the accurate model [GigaAM-v4](https://github.com/salute-developers/GigaAM) (MIT, [converted for sherpa-onnx](https://huggingface.co/Dmitriy-yiu/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28)); echo cancellation by [DTLN-aec](https://github.com/breizhn/DTLN-aec) © Nils L. Westhausen (MIT, [ONNX version with license texts](https://huggingface.co/Dmitriy-yiu/dtln-aec-128-onnx)). Models are downloaded on request in the dictation settings.
