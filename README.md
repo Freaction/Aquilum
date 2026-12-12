@@ -201,9 +201,9 @@ curl -fsSL https://raw.githubusercontent.com/Freaction/Aquilum/main/scripts/unin
 
 The uninstall script removes `Aquilum.app` from `~/Applications`. Vault folders, Markdown files, and app settings remain untouched.
 
-### Android (6.0 or later, arm64)
+### Android (6.0 or later, ARM)
 
-1. On the phone, open the [latest release](https://github.com/Freaction/Aquilum/releases/latest) and download `Aquilum_<version>_arm64.apk`.
+1. On the phone, open the [latest release](https://github.com/Freaction/Aquilum/releases/latest) and download `Aquilum_<version>_arm64.apk`. If Android refuses to install it (old devices with a 32-bit system), download `Aquilum_<version>_armv7.apk` instead.
 2. Open the downloaded file and allow installing apps from this source when Android asks.
 
 The app keeps its vaults in its own folder (`Android/data/com.dmitriy.aquilum/files`), so they are visible to file managers and sync tools.
@@ -235,7 +235,7 @@ Aquilum checks this public repository for updates at launch. When a newer versio
 - Windows 10 or Windows 11, 64-bit, on x64 or ARM64.
 - macOS 12 or later on Apple Silicon (arm64) or Intel (x86_64).
 - Ubuntu 22.04 or later, x86_64, with the GStreamer 1.0 libraries (used for video; present on most desktop installs).
-- Android 6.0 or later on a 64-bit ARM device (arm64-v8a).
+- Android 6.0 or later on an ARM device: 64-bit (arm64-v8a) or 32-bit (armeabi-v7a). On slow 32-bit devices dictation may not keep up with speech.
 
 Aquilum does not use a WebView or a browser engine, so Microsoft Edge WebView2 (Windows) and WebKitGTK (Linux) are not required.
 

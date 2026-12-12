@@ -418,6 +418,16 @@ jobs:
           retention-days: 7
 
   android:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            target: aarch64-linux-android
+            arch: arm64
+          - abi: armeabi-v7a
+            target: armv7-linux-androideabi
+            arch: armv7
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -431,12 +441,12 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: ${{ matrix.target }}
 
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: aquilum-app -> ../.artifacts/cargo-native
-          key: release-android
+          key: release-android-${{ matrix.arch }}
           cache-on-failure: true
 
       - uses: actions/setup-java@v5
@@ -470,14 +480,14 @@ jobs:
         run: |
           version=$(grep -m1 '^version' native/Cargo.toml | cut -d'"' -f2)
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          cargo ndk -t arm64-v8a -P 23 -o android/app/src/main/jniLibs build -p aquilum-android --release
-          gradle -p android --quiet assembleRelease "-PappVersion=$version" -Pshrink
+          cargo ndk -t ${{ matrix.abi }} -P 23 -o android/app/src/main/jniLibs build -p aquilum-android --release
+          gradle -p android --quiet assembleRelease "-PappVersion=$version" -Pabi=${{ matrix.abi }} -Pshrink
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          cp android/app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/Aquilum_${version}_arm64.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/Aquilum_${version}_${{ matrix.arch }}.apk"
 
       - name: Same signer as the installed app
         run: |
-          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --print-certs "dist/Aquilum_${VERSION}_arm64.apk" | tee certs.txt
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --print-certs "dist/Aquilum_${VERSION}_${{ matrix.arch }}.apk" | tee certs.txt
           grep -q "SHA-256 digest: $CERT_SHA256" certs.txt
 
       - name: Sign for the updater
@@ -485,12 +495,12 @@ jobs:
           CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          cargo packager signer sign "dist/Aquilum_${VERSION}_arm64.apk"
+          cargo packager signer sign "dist/Aquilum_${VERSION}_${{ matrix.arch }}.apk"
           ls -la dist
 
       - uses: actions/upload-artifact@v7
         with:
-          name: packages-android
+          name: packages-android-${{ matrix.arch }}
           path: |
             dist/*.apk
             dist/*.apk.sig
@@ -533,7 +543,8 @@ jobs:
           deb="Aquilum_${version}_amd64.deb"
           rpm="Aquilum-${version}-1.x86_64.rpm"
           apk="Aquilum_${version}_arm64.apk"
-          for f in "$setup" "$setup_arm" "$apk" Aquilum_aarch64.app.tar.gz Aquilum_x64.app.tar.gz "$appimage" "$deb" "$rpm" "Aquilum_${version}_aarch64.dmg" "Aquilum_${version}_x64.dmg"; do
+          apk_armv7="Aquilum_${version}_armv7.apk"
+          for f in "$setup" "$setup_arm" "$apk" "$apk_armv7" Aquilum_aarch64.app.tar.gz Aquilum_x64.app.tar.gz "$appimage" "$deb" "$rpm" "Aquilum_${version}_aarch64.dmg" "Aquilum_${version}_x64.dmg"; do
             test -f "$f" || { echo "missing $f"; exit 1; }
           done
           cat > latest.json <<EOF
@@ -554,7 +565,8 @@ jobs:
               "linux-x86_64-appimage": $(entry "$appimage"),
               "linux-x86_64-deb": $(entry "$deb"),
               "linux-x86_64-rpm": $(entry "$rpm"),
-              "android-aarch64": $(entry "$apk")
+              "android-aarch64": $(entry "$apk"),
+              "android-armv7": $(entry "$apk_armv7")
             }
           }
           EOF

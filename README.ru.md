@@ -201,9 +201,9 @@ curl -fsSL https://raw.githubusercontent.com/Freaction/Aquilum/main/scripts/unin
 
 Скрипт удаления убирает `Aquilum.app` из `~/Applications`. Папки баз, Markdown-файлы и настройки приложения остаются нетронутыми.
 
-### Android (6.0 и новее, arm64)
+### Android (6.0 и новее, ARM)
 
-1. Откройте на телефоне [последний выпуск](https://github.com/Freaction/Aquilum/releases/latest) и скачайте `Aquilum_<версия>_arm64.apk`.
+1. Откройте на телефоне [последний выпуск](https://github.com/Freaction/Aquilum/releases/latest) и скачайте `Aquilum_<версия>_arm64.apk`. Если Android отказывается его ставить (старые устройства с 32-битной системой), скачайте `Aquilum_<версия>_armv7.apk`.
 2. Откройте скачанный файл и разрешите установку из этого источника, когда Android спросит.
 
 Базы приложение хранит в своей папке (`Android/data/com.dmitriy.aquilum/files`), её видят файловые менеджеры и программы синхронизации.
@@ -235,7 +235,7 @@ curl -fsSL https://raw.githubusercontent.com/Freaction/Aquilum/main/scripts/unin
 - 64-разрядная Windows 10 или Windows 11 на x64 или ARM64.
 - macOS 12 или новее на Apple Silicon (arm64) или Intel (x86_64).
 - Ubuntu 22.04 или новее, x86_64, с библиотеками GStreamer 1.0 (нужны для видео, обычно уже установлены).
-- Android 6.0 или новее на 64-битном ARM (arm64-v8a).
+- Android 6.0 или новее на ARM: 64 бита (arm64-v8a) или 32 бита (armeabi-v7a). На слабых 32-битных устройствах диктовка может не успевать за речью.
 
 Aquilum не использует WebView и браузерный движок, поэтому Microsoft Edge WebView2 (Windows) и WebKitGTK (Linux) не нужны.
 
