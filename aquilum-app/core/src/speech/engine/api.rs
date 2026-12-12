@@ -1,5 +1,4 @@
 use super::offline::OfflineConfig;
-use super::online::OnlineConfig;
 use libloading::Library;
 use std::os::raw::c_char;
 use std::path::Path;
@@ -28,18 +27,6 @@ pub(super) struct Api {
     pub(super) offline_decode: unsafe extern "C" fn(R, S),
     pub(super) offline_json: unsafe extern "C" fn(S) -> Json,
     pub(super) offline_json_free: unsafe extern "C" fn(Json),
-    pub(super) online_create: unsafe extern "C" fn(*const OnlineConfig) -> R,
-    pub(super) online_destroy: unsafe extern "C" fn(R),
-    pub(super) online_stream: unsafe extern "C" fn(R) -> S,
-    pub(super) online_stream_destroy: unsafe extern "C" fn(S),
-    pub(super) online_accept: unsafe extern "C" fn(S, i32, *const f32, i32),
-    pub(super) online_ready: unsafe extern "C" fn(R, S) -> i32,
-    pub(super) online_decode: unsafe extern "C" fn(R, S),
-    pub(super) online_json: unsafe extern "C" fn(R, S) -> Json,
-    pub(super) online_json_free: unsafe extern "C" fn(Json),
-    pub(super) online_reset: unsafe extern "C" fn(R, S),
-    pub(super) online_finished: unsafe extern "C" fn(S),
-    pub(super) online_endpoint: unsafe extern "C" fn(R, S) -> i32,
     pub(super) resampler_create: unsafe extern "C" fn(i32, i32, f32, i32) -> *const Resampler,
     pub(super) resampler_destroy: unsafe extern "C" fn(*const Resampler),
     pub(super) resample: unsafe extern "C" fn(*const Resampler, *const f32, i32, i32) -> *const Resampled,
@@ -51,8 +38,8 @@ pub(super) struct Api {
 impl Api {
     pub(super) fn load(dir: &Path, runtime: &str, library: &str) -> Result<Api, libloading::Error> {
         unsafe {
-            let runtime = Library::new(dir.join(runtime))?;
-            let library = Library::new(dir.join(library))?;
+            let runtime = open(&dir.join(runtime))?;
+            let library = open(&dir.join(library))?;
             Ok(Api {
                 offline_create: symbol(&library, b"SherpaOnnxCreateOfflineRecognizer\0")?,
                 offline_destroy: symbol(&library, b"SherpaOnnxDestroyOfflineRecognizer\0")?,
@@ -63,18 +50,6 @@ impl Api {
                 offline_decode: symbol(&library, b"SherpaOnnxDecodeOfflineStream\0")?,
                 offline_json: symbol(&library, b"SherpaOnnxGetOfflineStreamResultAsJson\0")?,
                 offline_json_free: symbol(&library, b"SherpaOnnxDestroyOfflineStreamResultJson\0")?,
-                online_create: symbol(&library, b"SherpaOnnxCreateOnlineRecognizer\0")?,
-                online_destroy: symbol(&library, b"SherpaOnnxDestroyOnlineRecognizer\0")?,
-                online_stream: symbol(&library, b"SherpaOnnxCreateOnlineStream\0")?,
-                online_stream_destroy: symbol(&library, b"SherpaOnnxDestroyOnlineStream\0")?,
-                online_accept: symbol(&library, b"SherpaOnnxOnlineStreamAcceptWaveform\0")?,
-                online_ready: symbol(&library, b"SherpaOnnxIsOnlineStreamReady\0")?,
-                online_decode: symbol(&library, b"SherpaOnnxDecodeOnlineStream\0")?,
-                online_json: symbol(&library, b"SherpaOnnxGetOnlineStreamResultAsJson\0")?,
-                online_json_free: symbol(&library, b"SherpaOnnxDestroyOnlineStreamResultJson\0")?,
-                online_reset: symbol(&library, b"SherpaOnnxOnlineStreamReset\0")?,
-                online_finished: symbol(&library, b"SherpaOnnxOnlineStreamInputFinished\0")?,
-                online_endpoint: symbol(&library, b"SherpaOnnxOnlineStreamIsEndpoint\0")?,
                 resampler_create: symbol(&library, b"SherpaOnnxCreateLinearResampler\0")?,
                 resampler_destroy: symbol(&library, b"SherpaOnnxDestroyLinearResampler\0")?,
                 resample: symbol(&library, b"SherpaOnnxLinearResamplerResample\0")?,
@@ -88,4 +63,15 @@ impl Api {
 
 unsafe fn symbol<T: Copy>(library: &Library, name: &[u8]) -> Result<T, libloading::Error> {
     unsafe { library.get::<T>(name).map(|symbol| *symbol) }
+}
+
+#[cfg(target_os = "android")]
+unsafe fn open(path: &Path) -> Result<Library, libloading::Error> {
+    const RTLD_NODELETE: i32 = 0x1000;
+    unsafe { libloading::os::unix::Library::open(Some(path), libloading::os::unix::RTLD_NOW | RTLD_NODELETE) }.map(Library::from)
+}
+
+#[cfg(not(target_os = "android"))]
+unsafe fn open(path: &Path) -> Result<Library, libloading::Error> {
+    unsafe { Library::new(path) }
 }

@@ -1,4 +1,25 @@
-use super::online::{CtcFst, Feature, Str, Transducer};
+use std::os::raw::c_char;
+
+pub(super) type Str = *const c_char;
+
+#[repr(C)]
+pub(super) struct Feature {
+    pub(super) sample_rate: i32,
+    pub(super) feature_dim: i32,
+}
+
+#[repr(C)]
+pub(super) struct Transducer {
+    pub(super) encoder: Str,
+    pub(super) decoder: Str,
+    pub(super) joiner: Str,
+}
+
+#[repr(C)]
+struct CtcFst {
+    graph: Str,
+    max_active: i32,
+}
 
 #[repr(C)]
 struct Whisper {

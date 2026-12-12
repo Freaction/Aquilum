@@ -7,6 +7,7 @@ use super::service::{clear_if, OpenIndex, SearchService};
 use super::worker::WorkerHandle;
 use super::IndexNotifier;
 use crate::files::remove_matching;
+use crate::sqlite::Reader;
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
@@ -39,7 +40,7 @@ impl SearchService {
             index,
             worker,
             progress,
-            metadata_path,
+            metadata: Arc::new(Reader::new(metadata_path)),
             generation,
             visible,
         })
@@ -130,6 +131,8 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let (service, workspace) = service(&directory);
         service.prepare(&workspace).unwrap();
+        let tables = service.with_metadata(&workspace, |_, connection| Ok(connection.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get::<_, i64>(0))?));
+        assert!(tables.unwrap() > 0, "чтение оставило читателю открытое соединение");
 
         service.close();
 

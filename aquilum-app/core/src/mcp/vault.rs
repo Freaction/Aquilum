@@ -1,23 +1,33 @@
 use std::path::{Component, Path, PathBuf};
 use crate::app_core::Core;
 use crate::search::paths::{markdown_files, relative_slash_path, strip_root};
-use crate::search::wiki::target::notes_titled;
+use crate::search::service::SearchService;
 
 const SIMILAR_LIMIT: usize = 5;
 
 #[derive(Clone)]
-pub struct Vault {
+pub struct Vault<'a> {
     pub root: PathBuf,
     pub visible: bool,
+    pub search: &'a SearchService,
 }
 
-impl Vault {
-    pub fn active(core: &Core) -> Result<Self, String> {
+#[cfg(test)]
+impl Vault<'static> {
+    pub fn offline(root: PathBuf, visible: bool) -> Self {
+        let search = SearchService::new(root.join("indexes"), std::sync::Arc::new(|_: &Path| {}));
+        Self { root, visible, search: Box::leak(Box::new(search)) }
+    }
+}
+
+impl<'a> Vault<'a> {
+    pub fn active(core: &'a Core) -> Result<Self, String> {
         core.search
             .active_root()
             .map(|root| Self {
                 root,
                 visible: true,
+                search: &core.search,
             })
             .ok_or_else(|| "База знаний не открыта — выберите её в приложении".to_owned())
     }
@@ -27,7 +37,7 @@ impl Vault {
         if direct.is_file() {
             return Ok(direct);
         }
-        let mut matches = notes_titled(&self.root, input);
+        let mut matches = self.search.notes_titled(&self.root, input);
         match matches.len() {
             0 => Err(self.not_found(input)),
             1 => Ok(matches.remove(0)),
@@ -152,13 +162,13 @@ mod tests {
     use super::Vault;
     use std::fs;
 
-    fn vault() -> (tempfile::TempDir, Vault) {
+    fn vault() -> (tempfile::TempDir, Vault<'static>) {
         let directory = tempfile::tempdir().unwrap();
         let root = crate::search::paths::canonical_path(directory.path()).join("vault");
         fs::create_dir_all(root.join("Проекты")).unwrap();
         fs::write(root.join("Проекты/Aquilum.md"), "заметка").unwrap();
         fs::write(root.join("Идея.md"), "другая").unwrap();
-        (directory, Vault { root, visible: true })
+        (directory, Vault::offline(root, true))
     }
 
     #[test]
@@ -211,10 +221,7 @@ mod tests {
     fn a_foreign_vault_keeps_its_own_boundary() {
         let (_guard, vault) = vault();
         let other = tempfile::tempdir().unwrap();
-        let foreign = Vault {
-            root: crate::search::paths::canonical_path(other.path()),
-            visible: false,
-        };
+        let foreign = Vault::offline(crate::search::paths::canonical_path(other.path()), false);
 
         assert!(
             foreign.note_path(&vault.root.join("Идея.md").to_string_lossy()).is_err(),

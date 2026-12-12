@@ -13,19 +13,11 @@ pub use value::{Field, FieldKind};
 
 pub type NoteFieldRows = Vec<(String, Vec<Field>)>;
 
-use serde::Serialize;
 use serde_json::{Map, Value};
 use std::path::Path;
 
 pub fn head_fields(path: &Path) -> Vec<Field> {
     crate::files::document::read_head(path).map(|head| note_fields(&head)).unwrap_or_default()
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NoteFields {
-    pub path: String,
-    pub fields: Map<String, Value>,
 }
 
 pub fn as_object(found: &[Field]) -> Map<String, Value> {

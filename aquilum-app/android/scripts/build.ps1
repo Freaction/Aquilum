@@ -14,7 +14,7 @@ $targets = @($Abi | ForEach-Object { '-t'; $_ })
 $mode = @()
 if ($Release) { $mode += '--release' }
 Push-Location $workspace
-cargo ndk @targets -P 26 -o "$android\app\src\main\jniLibs" build -p aquilum-android @mode
+cargo ndk @targets -P 23 -o "$android\app\src\main\jniLibs" build -p aquilum-android @mode
 $cargo = $LASTEXITCODE
 Pop-Location
 if ($cargo -ne 0) { throw 'cargo ndk failed' }

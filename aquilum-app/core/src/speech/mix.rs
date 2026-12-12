@@ -44,7 +44,10 @@ impl Lane {
         }
     }
 
-    pub(super) fn pull(&mut self, elapsed: Duration) -> Vec<f32> {
+    pub(super) fn pull(&mut self, elapsed: Duration, alone: bool) -> Vec<f32> {
+        if let ([feed], true) = (self.feeds.as_slice(), alone) {
+            return self.take(feed.queue.len());
+        }
         let due = (elapsed.saturating_sub(LATENCY).as_secs_f64() * f64::from(RATE)) as u64;
         let count = due.saturating_sub(self.produced) as usize;
         for feed in &mut self.feeds {
@@ -77,10 +80,10 @@ mod tests {
     fn a_lane_behind_the_clock_is_padded_with_zeros() {
         let mut lane = Lane::new(vec![None]);
         lane.push(0, &[0.5; 800]);
-        let samples = lane.pull(Duration::from_millis(220));
+        let samples = lane.pull(Duration::from_millis(220), false);
         assert_eq!(samples.len(), 1600);
         assert_eq!((samples[799], samples[800]), (0.5, 0.0));
-        assert!(lane.pull(Duration::from_millis(220)).is_empty());
+        assert!(lane.pull(Duration::from_millis(220), false).is_empty());
     }
 
     #[test]
@@ -88,7 +91,7 @@ mod tests {
         let mut lane = Lane::new(vec![None]);
         let ramp: Vec<f32> = (0..10_000).map(|i| i as f32).collect();
         lane.push(0, &ramp);
-        let samples = lane.pull(Duration::from_millis(220));
+        let samples = lane.pull(Duration::from_millis(220), false);
         assert_eq!(samples.first().copied(), Some((10_000 - 1600 - BACKLOG) as f32));
         assert_eq!(lane.rest().len(), BACKLOG);
     }
@@ -98,7 +101,7 @@ mod tests {
         let mut lane = Lane::new(vec![None, None, None]);
         lane.push(0, &[0.25; 1600]);
         lane.push(1, &[0.5; 800]);
-        let samples = lane.pull(Duration::from_millis(220));
+        let samples = lane.pull(Duration::from_millis(220), false);
         assert_eq!(samples.len(), 1600);
         assert_eq!((samples[0], samples[799], samples[800]), (0.75, 0.75, 0.25));
     }
@@ -106,10 +109,25 @@ mod tests {
     #[test]
     fn a_device_added_later_joins_the_mix() {
         let mut lane = Lane::new(Vec::new());
-        assert_eq!(lane.pull(Duration::from_millis(220)), vec![0.0; 1600]);
+        assert_eq!(lane.pull(Duration::from_millis(220), false), vec![0.0; 1600]);
         lane.retune(2, None);
         lane.push(2, &[0.5; 1600]);
         lane.push(0, &[0.25; 1600]);
-        assert_eq!(lane.pull(Duration::from_millis(320)), vec![0.75; 1600]);
+        assert_eq!(lane.pull(Duration::from_millis(320), false), vec![0.75; 1600]);
+    }
+
+    #[test]
+    fn a_lone_device_goes_through_at_once_without_padding_or_drops() {
+        let mut lane = Lane::new(vec![None]);
+        lane.push(0, &[0.5; 800]);
+        assert_eq!(lane.pull(Duration::ZERO, true), vec![0.5; 800]);
+        assert!(lane.pull(Duration::from_secs(5), true).is_empty());
+        let ramp: Vec<f32> = (0..10_000).map(|i| i as f32).collect();
+        lane.push(0, &ramp);
+        assert_eq!(lane.pull(Duration::from_millis(100), true), ramp);
+        let mut pair = Lane::new(vec![None, None]);
+        pair.push(0, &[0.5; 800]);
+        assert!(pair.pull(Duration::ZERO, true).is_empty());
+        assert_eq!(pair.pull(Duration::from_millis(170), true), vec![0.5; 800]);
     }
 }

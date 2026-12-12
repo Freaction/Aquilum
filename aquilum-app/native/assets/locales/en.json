@@ -1,26 +1,20 @@
 {
   "editor": {
-    "resetUiStateWarning": "The reset forgets open tabs, the list of knowledge bases, home pages and book reading positions; notes, history and settings stay.",
-    "restart": "Restart",
-    "stateUnavailable": "Open tabs and positions in notes are not being saved right now: {{reason}}",
     "saveFailed": "Changes are not saved to disk: {{reason}}. The text is not lost, the app still holds it.",
     "conflictCopy": "The file was changed outside the app. Your edit was saved next to it as “{{name}}”.",
     "conflictUnsaved": "The file was changed outside the app and the copy with your edit could not be written. The text is not lost, the app still holds it.",
     "saveRetry": "Save again",
-    "resetUiState": "Reset and restart",
     "openFailedTitle": "Could not open the note",
     "revealFile": "Show the file in its folder",
     "copyPath": "Copy path",
     "closeNote": "Close note",
     "openFailed": "Could not open the note {{path}}: {{reason}}",
-    "openFailedEncoding": "the file is not saved as UTF-8. Open it in another editor and save it as UTF-8.",
     "titleAria": "Document title",
     "untitled": "Untitled",
     "actions": "Editor actions",
     "exportPdf": "Export to PDF",
     "back": "Back",
     "forward": "Forward",
-    "searchInNote": "Search in the note",
     "focusMode": "Focus mode",
     "wideMode": "Full width",
     "normalWidth": "Normal width",
@@ -31,7 +25,6 @@
     "openFile": "Go to the file",
     "close": "Close",
     "find": "Find",
-    "findAria": "Find on the page",
     "prevMatch": "Previous match",
     "nextMatch": "Next match",
     "selectAllMatches": "Select all matches",
@@ -53,12 +46,7 @@
       "alignRight": "Align right",
       "deleteRow": "Delete row",
       "deleteColumn": "Delete column",
-      "deleteTable": "Delete table",
-      "columnAria": "Column {{label}}",
-      "rowAria": "Row {{label}}",
-      "cellAria": "Table cell",
-      "addColumn": "Add column",
-      "addRow": "Add row"
+      "deleteTable": "Delete table"
     }
   },
   "slash": {
@@ -85,8 +73,6 @@
   "tabs": {
     "graph": "Graph",
     "newTab": "New tab",
-    "renameAria": "New note name",
-    "closeNamed": "Close the {{title}} tab",
     "close": "Close tab",
     "list": "All tabs",
     "actions": "Note actions"
@@ -103,7 +89,6 @@
     "indexingHint": "Notes processed: {{count}}",
     "createHint": "{{shortcut}} — create a note",
     "clear": "Clear the search",
-    "resultsAria": "Search results",
     "navigate": "navigate",
     "open": "open",
     "newPane": "in a new tab",
@@ -153,7 +138,6 @@
       "restore": "Restored",
       "revert": "Changes undone"
     },
-    "renameAria": "Version name",
     "versionActions": "Version actions"
   },
   "analysis": {
@@ -161,8 +145,6 @@
     "methodLabel": "Graph analysis method",
     "noteColumn": "Note",
     "scoreColumn": "Relevance",
-    "commonTerms": "Common terms",
-    "commonNeighbors": "Common neighbors",
     "error": "Analysis failed",
     "empty": "No related notes",
     "methods": {
@@ -259,6 +241,10 @@
       "listCallouts": "Colored list items",
       "coloredTags": "Colored tags",
       "coloredTagsHint": "Each tag has its own color, nested tags take the parent's",
+      "codeLineNumbers": "Line numbers in code blocks",
+      "codeLineNumbersHint": "To the left of every line of code",
+      "codeWrap": "Wrap lines in code blocks",
+      "codeWrapHint": "A long line wraps instead of scrolling sideways",
       "selectionMatches": "Highlight matches",
       "selectionMatchesHint": "Highlights other occurrences of the selected text on screen",
       "listCalloutsHint": "A sign after the marker: ! important, ? question, ~ idea, @ info, $ success, & highlight, % muted",
@@ -339,7 +325,7 @@
       "title": "Dictation",
       "model": "Model",
       "showButton": "Show dictation button in notes",
-      "modelHint": "Light is faster and suits slow computers. Accurate adds punctuation and understands speech better.",
+      "modelHint": "Light is faster and suits slow devices. Accurate understands speech better, especially in noise.",
       "tier": {
         "light": "Light",
         "accurate": "Accurate"
@@ -596,7 +582,6 @@
     "maximize": "Maximize"
   },
   "rail": {
-    "toolbar": "Toolbar",
     "hideSidebar": "Hide the left sidebar",
     "showSidebar": "Show the left sidebar",
     "search": "Search the vault",
@@ -620,7 +605,6 @@
     "gray": "Gray"
   },
   "fileTree": {
-    "renameAria": "New file name",
     "filter": "Search",
     "newNote": "New note",
     "newFolder": "New folder",
@@ -664,11 +648,9 @@
     "filesDescription": "The selected files ({{count}}) will move to the knowledge base trash.",
     "noteDescription": "“{{name}}” will move to the knowledge base trash.",
     "folderDescription": "“{{name}}” will move to the knowledge base trash with everything inside.",
-    "deleteMany": "Delete {{count}}",
-    "deleting": "Deleting…"
+    "deleteMany": "Delete {{count}}"
   },
   "error": {
-    "recoveryFailed": "That did not work: {{reason}}",
     "appTitle": "Oops, the app crashed!",
     "title": "The editor crashed",
     "hint": "The text below can be selected and copied (Ctrl+C).",
@@ -759,20 +741,6 @@
     "edges": {
       "one": "{{count}} link",
       "other": "{{count}} links"
-    },
-    "errors": {
-      "contextLost": "The WebGL context was lost",
-      "unknown": "Unknown error",
-      "webgl2Unavailable": "WebGL2 is unavailable",
-      "programCreate": "Could not create the WebGL program",
-      "programLink": "Graph shaders failed to link: {{log}}",
-      "shaderCreate": "Could not create a shader",
-      "shaderCompile": "A graph shader failed to compile: {{log}}",
-      "bufferCreate": "Could not create a graph buffer",
-      "vaoCreate": "Could not create a graph VAO",
-      "textureCreate": "Could not create a graph texture",
-      "labelCanvasUnavailable": "Canvas 2D for the label atlas is unavailable",
-      "labelTextureCreate": "Could not create the label atlas texture"
     }
   },
   "book": {

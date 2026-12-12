@@ -94,26 +94,15 @@ pub fn candidate_query(
     let mut clauses = Vec::<(Occur, Box<dyn Query>)>::with_capacity(terms.len() * 2);
     for term in terms {
         let weight = (term.weight / maximum_weight).max(0.1) as f32;
-        clauses.push((
-            Occur::Should,
-            Box::new(BoostQuery::new(
-                Box::new(TermQuery::new(
-                    Term::from_field_text(index.fields.body, &term.text),
-                    IndexRecordOption::WithFreqs,
+        for (field, boost) in [(index.fields.body, weight), (index.fields.title, weight * params.title_weight)] {
+            clauses.push((
+                Occur::Should,
+                Box::new(BoostQuery::new(
+                    Box::new(TermQuery::new(Term::from_field_text(field, &term.text), IndexRecordOption::WithFreqs)),
+                    boost,
                 )),
-                weight,
-            )),
-        ));
-        clauses.push((
-            Occur::Should,
-            Box::new(BoostQuery::new(
-                Box::new(TermQuery::new(
-                    Term::from_field_text(index.fields.title, &term.text),
-                    IndexRecordOption::WithFreqs,
-                )),
-                weight * params.title_weight,
-            )),
-        ));
+            ));
+        }
     }
     BooleanQuery::new(clauses)
 }

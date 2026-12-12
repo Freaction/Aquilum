@@ -10,6 +10,7 @@ use super::error::SearchError;
 use super::hits::{self, note_pages, note_path};
 use super::index::{SearchFields, SearchIndex};
 use super::models::SearchResult;
+use crate::sqlite::Reader;
 use crate::text::cancel::Cancel;
 use derive::Terms;
 use parse::{parse, Word};
@@ -29,7 +30,7 @@ pub struct Request<'a> {
     pub folder: Option<&'a Path>,
     pub limit: Option<usize>,
     pub cancel: Cancel,
-    pub metadata: Option<&'a Path>,
+    pub metadata: Option<&'a Reader>,
 }
 
 impl<'a> Request<'a> {

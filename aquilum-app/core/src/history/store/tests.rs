@@ -1,4 +1,3 @@
-use super::legacy::adopt_quantum_history;
 use super::retention::DAY;
 use super::{history_dir, history_root, names, remove_expired, version_path, versions, write_name, write_version};
 use crate::history::milestone::Source;
@@ -12,25 +11,6 @@ fn at(seconds: u64) -> SystemTime {
 
 fn latest_text(dir: &Path) -> Option<String> {
     versions(dir).last().and_then(|version| fs::read_to_string(dir.join(&version.id)).ok())
-}
-
-#[test]
-fn history_kept_under_the_quantum_name_moves_to_aquilum_without_overwriting() {
-    let vault = tempfile::tempdir().unwrap();
-    let legacy = vault.path().join(".quantum/history/Идея.md");
-    fs::create_dir_all(&legacy).unwrap();
-    fs::write(legacy.join("1_dev_me.md"), "старая").unwrap();
-    fs::write(legacy.join("2_dev_me.md"), "из quantum").unwrap();
-    let current = history_dir(vault.path(), Path::new("Идея.md"));
-    fs::create_dir_all(&current).unwrap();
-    fs::write(current.join("2_dev_me.md"), "уже в aquilum").unwrap();
-
-    adopt_quantum_history(vault.path());
-
-    assert_eq!(fs::read_to_string(current.join("1_dev_me.md")).unwrap(), "старая");
-    assert_eq!(fs::read_to_string(current.join("2_dev_me.md")).unwrap(), "уже в aquilum");
-    assert!(legacy.join("2_dev_me.md").exists());
-    assert!(!legacy.join("1_dev_me.md").exists());
 }
 
 #[test]

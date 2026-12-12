@@ -21,7 +21,7 @@ pub(super) const LEADING: Leading = Leading::Times(1.21);
 
 pub(super) fn status(text: &str, tone: Tone) -> NewWidget<Label> {
     let paint: Paint = match tone {
-        Tone::Muted => |t| t.text_muted,
+        Tone::Muted => crate::ui::theme::hint,
         Tone::Secondary => |t| t.text_secondary,
         Tone::Danger => |t| t.text_danger,
         Tone::Success => |t| t.icon_success,

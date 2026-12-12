@@ -2,12 +2,9 @@
 #
 #   powershell -File native\scripts\measure.ps1 [-Exe путь] [-Threads 0,2,4] [-Idle 10] [-File заметка.md]
 #
-# Прототип на Freya (probes/freya) меряется тем же скриптом:
-#   measure.ps1 -Exe <freya-probe.exe> -Threads 0 -Size 1646x981 -Env FREYA_RENDERER=software -Label freya-software
-#
 # Для каждого числа потоков vello_cpu: запускает окно, ждёт первый кадр и прогон прокрутки, затем
 # Idle секунд простоя (по ним считается CPU), снимает память и закрывает окно через WM_CLOSE, чтобы
-# приложение успело записать свои замеры. Числа сравнимы с замерами WebView2 в memory-footprint.
+# приложение успело записать свои замеры.
 param(
   [string]$Exe = "$PSScriptRoot\..\..\..\.artifacts\cargo-native\release\aquilum-native.exe",
   [int[]]$Threads = @(0, 2, 4),
@@ -17,7 +14,7 @@ param(
   # Переменная окружения для запускаемого процесса, «ИМЯ=значение».
   [string]$Env = "",
   [string]$Label = "aquilum-native",
-  # Дополнительные аргументы запускаемому окну, например @("--focus") для пробы Masonry.
+  # Дополнительные аргументы запускаемому окну, например @("--focus").
   [string[]]$ExtraArgs = @()
 )
 

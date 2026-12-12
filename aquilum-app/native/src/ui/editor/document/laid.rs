@@ -32,10 +32,10 @@ impl Document {
         self.markdown.as_ref().and(selection).filter(|s| markdown::touches(Some(s), &range)).map(|s| s.start.max(range.start) - range.start..s.end.min(range.end) - range.start)
     }
 
-    fn gutter(&self, line: usize) -> usize {
+    pub fn digits(&self, line: usize) -> usize {
         let block = |j: usize| &self.blocks.get(j).1;
         let body = |j: usize| matches!(block(j), Block::Code { fence: false, lang, .. } if *lang != Some(Lang::Math));
-        if !body(line) {
+        if !body(line) || !self.markdown.as_ref().is_some_and(|fonts| fonts.smart.numbers) {
             return 0;
         }
         let (first, last, digits) = self.gutters.get();
@@ -59,7 +59,7 @@ impl Document {
             None => (Cow::Borrowed(source), None),
         };
         let inside = self.inside(line);
-        let gutter = self.gutter(line);
+        let gutter = self.digits(line);
         let context = self.markdown.as_ref().map(|fonts| markdown::Context { inside, gutter, ..self.context(fonts) });
         let (frame, block) = (self.view(line), &self.blocks.get(line).1);
         let markdown = context.as_ref().map(|context| (context, &frame, block, self.local_selection(line, selection)));

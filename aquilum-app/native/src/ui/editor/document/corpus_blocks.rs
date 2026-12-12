@@ -9,7 +9,7 @@ const CORPUS: &str = include_str!("../../../../testdata/markdown-test.md");
 
 fn corpus() -> Document {
     let mut doc = Document::new(CORPUS);
-    doc.set_markdown(Some(Fonts::new(16.0, true, true)));
+    doc.set_markdown(Some(Fonts::new(16.0, Default::default())));
     doc
 }
 
@@ -61,7 +61,7 @@ fn headings_atx_setext_and_non_headings() {
 #[test]
 fn property_fences_are_rules_and_the_lines_between_are_meta() {
     let mut doc = Document::new("---\nтег: один\nдата: 2026\n---\nтекст");
-    doc.set_markdown(Some(Fonts::new(16.0, true, true)));
+    doc.set_markdown(Some(Fonts::new(16.0, Default::default())));
     let blocks: Vec<&Block> = (0..doc.line_count()).map(|i| doc.block(i)).collect();
     assert!(matches!(blocks[..], [Block::Rule, Block::Meta, Block::Meta, Block::Rule, _]), "{blocks:?}");
     assert!(!matches!(blocks[4], Block::Rule | Block::Meta));

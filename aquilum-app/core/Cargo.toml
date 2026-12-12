@@ -1,6 +1,6 @@
 [package]
 name = "aquilum-core"
-version = "0.3.46"
+version = "0.3.47"
 description = "Aquilum core: documents, files, search, history and settings without any UI"
 authors = ["Dmitriy Chaplinskiy"]
 license = "AGPL-3.0-only"
@@ -28,7 +28,9 @@ base64 = "0.22.1"
 sha2 = "0.11.1"
 tar = "0.4"
 bzip2 = "0.6"
-libloading = "0.8"
+flate2 = "1"
+tinyasr = { path = "../native/vendor/tinyasr" }
+libloading = "0.9"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
 getrandom = { version = "0.4.3", features = ["std"] }
 httparse = "1"

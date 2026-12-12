@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/shortcut_background" />
-    <foreground android:drawable="@drawable/shortcut_note_glyph" />
-</adaptive-icon>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/shortcut_background" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/shortcut_note_glyph" />
+</layer-list>

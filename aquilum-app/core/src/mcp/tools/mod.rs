@@ -89,7 +89,7 @@ pub fn workspace_property() -> Value {
     json!({ "type": "string", "description": "База знаний, если не текущая: address из list_workspaces или полный путь" })
 }
 
-impl super::vault::Vault {
+impl super::vault::Vault<'_> {
     pub fn note_argument(&self, arguments: &Value) -> Result<std::path::PathBuf, String> {
         self.note(&text(arguments, "note")?)
     }

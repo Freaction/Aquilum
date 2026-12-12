@@ -3,7 +3,7 @@ use super::*;
 fn state(installed: Option<Tier>) -> DictationState {
     let inputs = vec![AudioDevice { id: "wasapi:usb".to_owned(), name: "USB".to_owned() }];
     let outputs = vec![AudioDevice { id: "wasapi:speakers".to_owned(), name: "Динамики".to_owned() }, AudioDevice { id: "wasapi:bt".to_owned(), name: "Наушники".to_owned() }];
-    DictationState { english: false, installed, progress: Progress::Idle, disk: 283_157_379, devices: AudioDevices { inputs, outputs } }
+    DictationState { installed, progress: Progress::Idle, disk: 283_157_379, devices: AudioDevices { inputs, outputs } }
 }
 
 fn actions(row: &Row) -> Vec<Action> {
@@ -33,15 +33,6 @@ fn files_are_downloaded_first_and_removed_once_present() {
     assert_eq!(actions(&dictation(&config, &ctx).remove(0).rows[1]), [Action::DictationRemove]);
     ctx.dictation = Some(state(Some(Tier::Light)));
     assert_eq!(actions(&dictation(&config, &ctx).remove(0).rows[1]), [Action::DictationDownload, Action::DictationRemove]);
-}
-
-#[test]
-fn english_offers_the_same_two_tiers() {
-    let mut ctx = Context::new(1.0);
-    ctx.dictation = Some(DictationState { english: true, ..state(Some(Tier::Light)) });
-    let rows = dictation(&AppConfig::default(), &ctx).remove(0).rows;
-    assert!(matches!(rows[0].control, Control::Segmented { selected: 1, .. }));
-    assert_eq!(actions(&rows[1]), [Action::DictationDownload, Action::DictationRemove]);
 }
 
 #[test]

@@ -69,7 +69,7 @@ impl SearchService {
     }
 
     fn link_graph(&self, open: &OpenIndex, revision: u64) -> Result<Arc<GraphSnapshot>, SearchError> {
-        let load = || Ok::<_, SearchError>(Arc::new(GraphSnapshot::load(&crate::sqlite::read(&open.metadata_path)?, &open.root)?));
+        let load = || open.metadata.read(|connection| Ok::<_, SearchError>(Arc::new(GraphSnapshot::load(connection, &open.root)?)));
         if !open.is_visible() {
             return load();
         }

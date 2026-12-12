@@ -7,13 +7,13 @@ use crate::app_core::Core;
 const GUEST_SCAN_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
-pub fn workspace_vault(core: &Core, input: &str) -> Result<Vault, String> {
+pub fn workspace_vault<'a>(core: &'a Core, input: &str) -> Result<Vault<'a>, String> {
     let root = known_workspace(core, input)?;
     let visible = core
         .search
         .active_root()
         .is_some_and(|active| same_path(&active, &root));
-    Ok(Vault { root, visible })
+    Ok(Vault { root, visible, search: &core.search })
 }
 
 pub fn open_guest(core: &Core, root: &Path) -> Result<(), String> {

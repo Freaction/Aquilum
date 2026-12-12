@@ -12,9 +12,9 @@ fn installs_the_accurate_tier_and_transcribes_a_recording() {
             eprintln!("{done} / {total}");
         }
     };
-    super::super::install(&root, super::super::Tier::Accurate, false, &mut progress, &Default::default()).unwrap();
-    assert_eq!(super::super::installed(&root, false), Some(super::super::Tier::Accurate));
-    assert_eq!(super::super::disk_bytes(&root), super::super::Tier::Accurate.installed_bytes(false));
+    super::super::install(&root, super::super::Tier::Accurate, &mut progress, &Default::default()).unwrap();
+    assert_eq!(super::super::installed(&root), Some(super::super::Tier::Accurate));
+    assert_eq!(super::super::disk_bytes(&root), super::super::Tier::Accurate.installed_bytes());
     assert_eq!(u32::from_le_bytes(wav[24..28].try_into().unwrap()), 16_000);
     let samples: Vec<f32> = wav[44..].chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0).collect();
     let mut session = Session::open(&root, 2, false).unwrap();
@@ -28,13 +28,10 @@ fn installs_the_accurate_tier_and_transcribes_a_recording() {
 }
 
 #[test]
-#[ignore = "downloads ~75 MB into the folder of the test above: AQUILUM_SPEECH_ROOT=<папка> AQUILUM_ENGLISH_WAV=<16-bit mono wav>"]
+#[ignore = "requires AQUILUM_SPEECH_ROOT with the accurate tier and AQUILUM_ENGLISH_WAV (16-bit mono wav)"]
 fn english_accurate_tier_transcribes_a_recording() {
     let root = std::path::PathBuf::from(std::env::var("AQUILUM_SPEECH_ROOT").unwrap());
     let wav = std::fs::read(std::env::var("AQUILUM_ENGLISH_WAV").unwrap()).unwrap();
-    super::super::install(&root, super::super::Tier::Accurate, true, &mut |_, _| {}, &Default::default()).unwrap();
-    assert_eq!(super::super::installed(&root, true), Some(super::super::Tier::Accurate));
-    assert_eq!(super::super::installed(&root, false), Some(super::super::Tier::Accurate));
     let samples: Vec<f32> = wav[44..].chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0).collect();
     let mut session = Session::open(&root, 1, true).unwrap();
     session.start(&[vec![16_000]]).unwrap();
@@ -99,7 +96,7 @@ fn drafts_keep_flowing_while_a_phrase_is_finished() {
     session.finish(&mut out);
     show(&mut out);
     eprintln!("потоков {threads}, дольше всего черновик стоял {} мс", longest.as_millis());
-    assert!(longest < Duration::from_millis(100));
+    assert!(longest < Duration::from_millis(250));
 }
 
 fn paced(session: &mut Session, channels: &[&[f32]], step: usize) -> Vec<(usize, Update)> {

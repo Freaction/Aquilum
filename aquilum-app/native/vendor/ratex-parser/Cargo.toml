@@ -7,7 +7,6 @@ license = "MIT"
 repository = "https://github.com/erweixin/RaTeX"
 
 [dependencies]
-ratex-types = "0.1.14"
 ratex-font = "0.1.14"
 ratex-lexer = "0.1.14"
 thiserror = "1.0"

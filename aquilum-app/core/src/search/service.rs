@@ -7,6 +7,7 @@ use super::paths::{canonical_path, canonical_workspace, same_path};
 use super::progress::IndexProgress;
 use super::worker::WorkerHandle;
 use super::IndexNotifier;
+use crate::sqlite::Reader;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
@@ -39,7 +40,7 @@ pub struct OpenIndex {
     pub index: Arc<SearchIndex>,
     pub(super) worker: WorkerHandle,
     pub progress: Arc<IndexProgress>,
-    pub metadata_path: PathBuf,
+    pub metadata: Arc<Reader>,
     pub generation: u64,
     pub(super) visible: Arc<AtomicBool>,
 }

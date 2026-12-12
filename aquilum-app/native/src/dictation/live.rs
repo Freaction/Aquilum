@@ -1,9 +1,7 @@
-use super::capture::{self, Capture, Chosen, Feed, Signal, Source};
+use super::capture::{self, Capture, Chosen, DeviceId, Feed, Signal, Source};
 use crate::i18n::{t, t_with};
 use crate::ui::dictation::LOUDEST;
 use aquilum_core::speech::Session;
-use cpal::DeviceId;
-use cpal::traits::DeviceTrait;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
@@ -89,7 +87,7 @@ impl<'a> Live<'a> {
 
     fn sync(&mut self, lane: usize, source: Source) -> (Vec<(usize, u32)>, Option<String>) {
         let devices = capture::devices(source, self.chosen.of(source));
-        let ids: Vec<Option<DeviceId>> = devices.iter().map(|device| device.id().ok()).collect();
+        let ids: Vec<Option<DeviceId>> = devices.iter().map(capture::id).collect();
         let present = |id: &DeviceId| ids.iter().flatten().any(|known| known == id);
         let feeds = &mut self.lanes[lane];
         for slot in feeds.iter_mut() {

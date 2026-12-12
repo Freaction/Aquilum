@@ -105,7 +105,7 @@ mod tests {
     fn a_note_is_found_in_the_trash_by_its_former_path_or_by_its_trash_address() {
         let directory = tempfile::tempdir().unwrap();
         let root = crate::search::paths::canonical_path(directory.path());
-        let vault = Vault { root: root.clone(), visible: false };
+        let vault = Vault::offline(root.clone(), false);
         let note = root.join("Проекты").join("Идея.md");
         fs::create_dir_all(note.parent().unwrap()).unwrap();
         fs::write(&note, "первая").unwrap();

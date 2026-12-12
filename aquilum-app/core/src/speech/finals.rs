@@ -6,54 +6,46 @@ use std::thread::JoinHandle;
 
 enum Job {
     Terms(Vec<String>),
-    Phrase(u64, usize, Vec<f32>),
+    Phrase(u64, usize, Vec<f32>, String),
 }
 
 pub(super) struct Finals {
     jobs: Option<Sender<Job>>,
     done: Receiver<(u64, usize, String)>,
-    opened: Receiver<()>,
     worker: Option<JoinHandle<()>>,
     waiting: usize,
     round: Arc<AtomicU64>,
 }
 
 impl Finals {
-    /// Модель грузится уже в своём потоке — одновременно с черновой.
     pub(super) fn start(open: impl FnOnce() -> Option<Fine> + Send + 'static) -> Result<Finals, String> {
         let (jobs, inbox) = mpsc::channel();
         let (finished, done) = mpsc::channel();
-        let (ready, opened) = mpsc::channel();
         let round = Arc::new(AtomicU64::new(0));
         let current = Arc::clone(&round);
         let worker = crate::threads::background("чистовик диктовки", move || {
-            let Some(mut fine) = open() else { return };
-            if ready.send(()).is_err() { return; }
+            let mut fine = open();
             for job in inbox {
                 match job {
-                    Job::Terms(terms) => fine.set_terms(&terms),
-                    Job::Phrase(round, _, _) if round != current.load(Ordering::Relaxed) => {}
-                    Job::Phrase(round, channel, audio) => {
-                        if finished.send((round, channel, fine.transcribe(&audio))).is_err() { return; }
+                    Job::Terms(terms) => if let Some(fine) = &mut fine { fine.set_terms(&terms) },
+                    Job::Phrase(round, ..) if round != current.load(Ordering::Relaxed) => {}
+                    Job::Phrase(round, channel, audio, draft) => {
+                        let text = fine.as_ref().map_or(draft, |fine| fine.transcribe(&audio));
+                        if finished.send((round, channel, text)).is_err() { return; }
                     }
                 }
             }
         }).map_err(|error| error.to_string())?;
-        Ok(Finals { jobs: Some(jobs), done, opened, worker: Some(worker), waiting: 0, round })
-    }
-
-    /// Дожидается загрузки модели; `false` — модель не открылась.
-    pub(super) fn opened(&self) -> bool {
-        self.opened.recv().is_ok()
+        Ok(Finals { jobs: Some(jobs), done, worker: Some(worker), waiting: 0, round })
     }
 
     pub(super) fn terms(&self, terms: &[String]) {
         if let Some(jobs) = &self.jobs { let _ = jobs.send(Job::Terms(terms.to_vec())); }
     }
 
-    pub(super) fn transcribe(&mut self, channel: usize, audio: Vec<f32>) -> bool {
+    pub(super) fn transcribe(&mut self, channel: usize, audio: Vec<f32>, draft: String) -> bool {
         let round = self.round.load(Ordering::Relaxed);
-        let sent = self.jobs.as_ref().is_some_and(|jobs| jobs.send(Job::Phrase(round, channel, audio)).is_ok());
+        let sent = self.jobs.as_ref().is_some_and(|jobs| jobs.send(Job::Phrase(round, channel, audio, draft)).is_ok());
         self.waiting += usize::from(sent);
         sent
     }
@@ -84,5 +76,30 @@ impl Drop for Finals {
     fn drop(&mut self) {
         drop(self.jobs.take());
         if let Some(worker) = self.worker.take() { let _ = worker.join(); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_model_still_loading_is_not_waited_for_and_one_that_fails_gives_the_drafts_back() {
+        let started = Instant::now();
+        let mut finals = Finals::start(|| {
+            std::thread::sleep(Duration::from_millis(300));
+            None
+        })
+        .unwrap();
+        assert!(finals.transcribe(0, vec![0.0; 16], "раз".into()));
+        assert!(finals.transcribe(1, vec![0.0; 16], "два".into()));
+        assert!(started.elapsed() < Duration::from_millis(200));
+        assert!(finals.ready().is_empty());
+        assert_eq!(finals.rest(), [(0, "раз".to_owned()), (1, "два".to_owned())]);
+        finals.discard();
+        assert!(finals.transcribe(0, vec![0.0; 16], "три".into()));
+        finals.discard();
+        assert!(finals.rest().is_empty());
     }
 }

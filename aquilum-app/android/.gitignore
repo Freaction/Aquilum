@@ -3,3 +3,4 @@ build/
 app/build/
 app/src/main/jniLibs/
 local.properties
+engine/x86_64/

@@ -64,7 +64,7 @@ impl Sheet<'_> {
     pub fn backdrop(&self, painter: &mut Painter<'_>, i: usize) {
         let p = self.doc.paragraph(i);
         if let Some(item) = p.block.item()
-            && let Some((_, tone)) = item.callout().filter(|_| self.doc.markdown.as_ref().is_some_and(|fonts| fonts.callouts))
+            && let Some((_, tone)) = item.callout().filter(|_| self.doc.markdown.as_ref().is_some_and(|fonts| fonts.smart.callouts))
         {
             let x = self.shift.x + self.doc.origin(i).x + x_at(p.layout(), item.marker().start) - LIST_START;
             let shape = RoundedRect::new(x, self.shift.y + self.doc.top(i), self.edges(i).1 - p.frame.right(), self.shift.y + self.doc.bottom(i), CALLOUT_RADIUS);

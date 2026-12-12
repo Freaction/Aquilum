@@ -43,7 +43,7 @@ pub(super) fn style_spans(builder: &mut RangedBuilder<'_, BrushIndex>, text: &st
     }
     for tag in tags {
         if !decor.shown(Part::Tag, tag.clone()) {
-            let slot = fonts.tags.then(|| palette::tag(text[tag.start + 1..tag.end].split('/').next().unwrap_or_default()));
+            let slot = fonts.smart.tags.then(|| palette::tag(text[tag.start + 1..tag.end].split('/').next().unwrap_or_default()));
             push(builder, StyleProperty::Brush(slot.map_or(ACCENT, tag_brush)), tag.clone());
             decor.tags.push((tag, slot));
         }

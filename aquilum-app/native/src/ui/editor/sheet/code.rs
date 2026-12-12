@@ -36,7 +36,7 @@ impl Sheet<'_> {
         let x = left + frame.x(self.doc.line(first), fonts);
         let bottom = self.doc.bottom(last) - f64::from(self.doc.view(last).closes) * PAD;
         let panel = Rect::new(x, self.shift.y + self.doc.top(first), right - frame.right(), self.shift.y + bottom);
-        let digits = if body.is_empty() || math { 0 } else { panel::digits(body.end() - body.start() + 1) };
+        let digits = if body.is_empty() { 0 } else { self.doc.digits(*body.start()) };
         let area = Rect::new(panel.x0 + PAD + panel::gutter(digits, fonts.ch), panel.y0, panel.x1, panel.y1);
         Code { first, last, header, digits, body, panel, area }
     }

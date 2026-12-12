@@ -27,7 +27,7 @@ impl Downloads {
         self.progress.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    pub(super) fn start(&self, root: PathBuf, tier: Tier, english: bool, wake: Wake) -> Option<JoinHandle<()>> {
+    pub(super) fn start(&self, root: PathBuf, tier: Tier, wake: Wake) -> Option<JoinHandle<()>> {
         if matches!(self.progress(), Progress::Running { .. }) {
             return None;
         }
@@ -37,7 +37,7 @@ impl Downloads {
             *progress.lock().unwrap_or_else(|e| e.into_inner()) = value;
             wake();
         };
-        set(Progress::Running { done: 0, total: speech::missing_bytes(&root, tier, english) });
+        set(Progress::Running { done: 0, total: speech::missing_bytes(&root, tier) });
         let job = move || {
             let mut shown = 0;
             let mut step = |done: u64, total: u64| {
@@ -47,7 +47,7 @@ impl Downloads {
                     set(Progress::Running { done, total });
                 }
             };
-            let result = speech::install(&root, tier, english, &mut step, &cancel);
+            let result = speech::install(&root, tier, &mut step, &cancel);
             set(match result {
                 Ok(()) | Err(Failure::Cancelled) => Progress::Idle,
                 Err(failure) => Progress::Failed(describe(failure)),

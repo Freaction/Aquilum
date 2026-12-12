@@ -7,10 +7,10 @@ use super::error::SearchError;
 use super::index::SearchFields;
 use super::models::SearchResult;
 use super::pages;
+use crate::sqlite::Reader;
 use crate::text::cancel::Cancel;
 use crate::text::matcher::{Fold, Matcher, Mode, Options, EXACT};
 use file::locate;
-use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::path::Path;
 use tantivy::schema::Value;
@@ -43,15 +43,14 @@ pub fn found(path: String, match_count: usize, matched_terms: Vec<String>) -> Se
     }
 }
 
-pub fn results(notes: Vec<(SearchResult, HashSet<String>, usize)>, terms: &[String], metadata: Option<&Path>, cancel: &Cancel) -> Result<Vec<SearchResult>, SearchError> {
+pub fn results(notes: Vec<(SearchResult, HashSet<String>, usize)>, terms: &[String], metadata: Option<&Reader>, cancel: &Cancel) -> Result<Vec<SearchResult>, SearchError> {
     let matcher = query_matcher(terms);
-    let connection = OnceCell::new();
     let mut results = Vec::with_capacity(notes.len());
     for (mut result, hits, count) in notes {
         let path = Path::new(&result.path);
         let placed = || match (count, hits.iter().next()) {
             (1, Some(key)) => Some(vec![pages::Placed { key: key.clone(), start: 0, start_utf16: 0 }]),
-            _ => connection.get_or_init(|| metadata.and_then(|metadata| crate::sqlite::read(metadata).ok())).as_ref().and_then(|connection| pages::placed(connection, &result.path).ok()),
+            _ => metadata.and_then(|metadata| metadata.read(|connection| pages::placed(connection, &result.path)).ok()),
         };
         let first = if hits.is_empty() {
             None

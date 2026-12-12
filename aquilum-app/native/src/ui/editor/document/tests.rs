@@ -7,7 +7,7 @@ use super::{Document, text};
 
 pub(super) fn markdown(text: &str) -> Document {
     let mut doc = Document::new(text);
-    doc.set_markdown(Some(Fonts::new(16.0, true, true)));
+    doc.set_markdown(Some(Fonts::new(16.0, Default::default())));
     doc
 }
 
@@ -37,7 +37,7 @@ fn typing_markdown_never_breaks_layout() {
     let mut fcx = FontContext::default();
     let mut lcx = LayoutContext::new();
     let styles = StyleSet::new(16.0);
-    let fonts = Fonts { ch: 8.0, ..Fonts::new(16.0, true, true) };
+    let fonts = Fonts { ch: 8.0, ..Fonts::new(16.0, Default::default()) };
     let unresolved = Unresolved::new();
     let context = markdown::Context { fonts: &fonts, unresolved: &unresolved, resolver: None, inside: false, gutter: 0, print: false };
     for line in TYPED.lines() {

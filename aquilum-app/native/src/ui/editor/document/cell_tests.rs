@@ -7,7 +7,7 @@ use crate::ui::editor::markdown::{self, Fonts};
 const WIDTH: f64 = 300.0;
 
 fn cell(text: &str, align: Alignment, widths: &[Option<f32>]) -> Document {
-    let mut doc = Document::cell(text, Fonts::new(16.0, true, true), None, align, false);
+    let mut doc = Document::cell(text, Fonts::new(16.0, Default::default()), None, align, false);
     let (mut fcx, mut lcx) = (FontContext::default(), LayoutContext::new());
     for width in widths {
         doc.layout(&mut fcx, &mut lcx, &StyleSet::new(16.0), *width, None, None);

@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "com.dmitriy.aquilum"
-        minSdk = 26
+        minSdk = 23
         targetSdk = 36
         versionName = appVersion
         versionCode = appVersion.split('.').fold(0) { code, part -> code * 100 + part.toInt() }
@@ -37,6 +37,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    sourceSets.getByName("main").jniLibs.srcDir("../engine")
 }
 
 dependencies {

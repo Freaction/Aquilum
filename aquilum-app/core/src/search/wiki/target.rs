@@ -99,8 +99,12 @@ pub fn title_key(path: &Path) -> String {
     crate::search::paths::title(path).to_lowercase()
 }
 
+pub fn typed_key(title: &str) -> String {
+    strip_markdown_extension(title.trim()).to_lowercase()
+}
+
 pub fn notes_titled(root: &Path, title: &str) -> Vec<PathBuf> {
-    let key = strip_markdown_extension(title.trim()).to_lowercase();
+    let key = typed_key(title);
     if key.is_empty() {
         return Vec::new();
     }

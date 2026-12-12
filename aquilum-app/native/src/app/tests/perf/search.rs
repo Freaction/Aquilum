@@ -37,7 +37,7 @@ fn breakdown(note: &Path, query: &str) {
 }
 
 fn index_size(core: &aquilum_core::Core, workspace: &str) {
-    let storage = core.search.with_index(workspace, |open| Ok(open.metadata_path.parent().unwrap().to_path_buf())).unwrap();
+    let storage = core.search.with_index(workspace, |open| Ok(core.search.base_directory.join(aquilum_core::search::paths::cache_key(&open.root)))).unwrap();
     let index = storage.join(format!("index-v{}", aquilum_core::search::ANALYZER_VERSION));
     let (mut total, mut store) = (0, 0);
     for entry in std::fs::read_dir(&index).unwrap().flatten() {

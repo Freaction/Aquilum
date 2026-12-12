@@ -84,8 +84,9 @@ fn real_vault(vault: &str) {
     let scan_ms = started.elapsed().as_millis();
     let index_bytes = directory_size(&bench.directory.path().join("index"));
     record("search_pipeline", &format!("vault={vault} documents={} scan_ms={scan_ms} index_bytes={index_bytes}", bench.search_index.document_count()));
+    let metadata = crate::sqlite::Reader::new(bench.metadata.clone());
     for query in QUERIES {
-        let request = Request { metadata: Some(&bench.metadata), ..Request::new(query) };
+        let request = Request { metadata: Some(&metadata), ..Request::new(query) };
         let started = Instant::now();
         let found = bench.search_index.search(&request).unwrap();
         let cold = ms(started.elapsed());

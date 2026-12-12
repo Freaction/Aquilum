@@ -1,6 +1,5 @@
 use super::api::{Api, Recognizer};
-use super::offline::OfflineConfig;
-use super::online::Feature;
+use super::offline::{Feature, OfflineConfig};
 use super::{transcript, Files};
 use std::path::Path;
 use std::collections::HashSet;

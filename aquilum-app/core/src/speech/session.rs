@@ -1,3 +1,4 @@
+use super::draft::Draft;
 use super::dtln::Models;
 use super::engine::{self, Engine, Resample};
 use super::finals::Finals;
@@ -28,8 +29,7 @@ impl Session {
     pub fn open(root: &Path, threads: usize, english: bool) -> Result<Session, String> {
         let engine = Engine::load(root)?;
         let fine = engine.fine(root, RATE as i32, threads).map(Finals::start).transpose()?;
-        let draft = engine.draft(root, RATE as i32, english).ok_or("draft model is missing")?;
-        if fine.as_ref().is_some_and(|fine| !fine.opened()) { return Err("could not open the accurate model".into()); }
+        let draft = Draft::open(root, english, threads).ok_or("draft model is missing")?;
         Ok(Session { engine, tracks: vec![Track::new(draft)], fine, voice: None, echo: None, root: root.to_path_buf() })
     }
 
@@ -42,7 +42,7 @@ impl Session {
         let lanes: Option<Vec<Lane>> = lanes.iter().map(|rates| rates.iter().map(|&rate| self.resampler(rate)).collect::<Option<Vec<_>>>().map(Lane::new)).collect();
         let lanes = lanes.ok_or("resampler is unavailable")?;
         while self.tracks.len() < lanes.len() {
-            let track = self.tracks[0].fork().ok_or("could not create an audio stream")?;
+            let track = self.tracks[0].fork();
             self.tracks.push(track);
         }
         self.tracks.truncate(lanes.len().max(1));
@@ -80,7 +80,8 @@ impl Session {
         for (channel, text) in self.fine.as_mut().map(Finals::ready).unwrap_or_default() {
             self.tracks[channel].settle(text, channel, out);
         }
-        let pulled: Vec<Vec<f32>> = self.tracks.iter_mut().map(|track| track.lane.pull(elapsed)).collect();
+        let alone = self.tracks.len() == 1;
+        let pulled: Vec<Vec<f32>> = self.tracks.iter_mut().map(|track| track.lane.pull(elapsed, alone)).collect();
         // По 100 мс, как с устройства: звук, накопленный за загрузку моделей, проходит эхоподавление и черновик так же, как живой.
         for from in (0..pulled[0].len()).step_by(STEP) {
             let mut parts: Vec<Vec<f32>> = pulled.iter().map(|samples| samples[from.min(samples.len())..(from + STEP).min(samples.len())].to_vec()).collect();

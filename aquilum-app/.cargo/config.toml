@@ -1,2 +1,5 @@
 [build]
 target-dir = "../.artifacts/cargo-native"
+
+[env]
+ANDROID_GAMES_SDK = { value = "native/vendor/android-games-sdk", relative = true }

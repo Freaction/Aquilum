@@ -1,6 +1,6 @@
 [package]
 name = "aquilum-native"
-version = "0.3.46"
+version = "0.3.47"
 description = "Aquilum native UI (Masonry on winit + vello_cpu), no WebView"
 authors = ["Dmitriy Chaplinskiy"]
 license = "AGPL-3.0-only"
@@ -66,7 +66,6 @@ ratex-katex-fonts = "0.1.14"
 mermaid-rs-renderer = { path = "vendor/mermaid-rs-renderer" }
 aq_trace = { path = "vendor/aq_trace" }
 crop = { version = "0.4", features = ["utf16-metric"] }
-cpal = "0.18"
 blake3 = "1.8.5"
 sys-locale = "0.3.2"
 
@@ -74,14 +73,16 @@ sys-locale = "0.3.2"
 softbuffer = "0.4.8"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
+cpal = "0.18"
 arboard = { version = "3", default-features = false, features = ["image-data", "wayland-data-control"] }
 rfd = "0.16"
 
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { version = "=0.31.0-beta.3", features = ["android-game-activity"] }
 jni = "0.22"
-ndk = { version = "0.9", default-features = false, features = ["rwh_06", "nativewindow"] }
+ndk = { version = "0.9", default-features = false, features = ["rwh_06"] }
 ndk-sys = "0.6"
+libloading = "0.9"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 accesskit_macos = "=0.26.3"
@@ -98,7 +99,7 @@ accesskit_unix = "=0.22.1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-core = "0.62"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectManipulation", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging", "Win32_Media_Audio", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_System_Registry", "Win32_UI_Input_Pointer", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectManipulation", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_System_Registry", "Win32_UI_Input_Pointer", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 # Под accesskit 0.24 из Masonry: та же версия, что у accesskit_winit 0.32.
 accesskit_windows = "=0.32.1"
 

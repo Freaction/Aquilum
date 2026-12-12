@@ -28,7 +28,7 @@ pub struct FindBar {
 
 pub fn find_bar() -> (NewWidget<dyn Widget>, FindBar) {
     let (placeholder, field, placeholder_handle) = search::field("", t("editor.find"), size::SIZE_24);
-    let counter = NewWidget::new(Label::new("0/0", |t| t.text_muted).nowrap());
+    let counter = NewWidget::new(Label::new("0/0", crate::ui::theme::hint).nowrap());
     let counter_handle = Handle::of(&counter);
     let icon = IconView::new(icons::SEARCH, size::SIZE_16, size::SIZE_16, 1.4, |t| t.icon_secondary);
     let input = InputBox::new(search::input_row(icon, placeholder, Some(search::after_gap(counter).erased())), size::PAGE_SEARCH_MAX_WIDTH);

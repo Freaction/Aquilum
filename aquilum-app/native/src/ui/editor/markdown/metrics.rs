@@ -21,6 +21,38 @@ pub(super) const WARNING_STROKE: f64 = 2.0;
 pub(super) const H1: f32 = 24.0 / 14.0;
 pub(super) const H2: f32 = 16.0 / 14.0;
 
+#[derive(Clone, Copy, PartialEq)]
+pub struct Smart {
+    pub links: bool,
+    pub dashes: bool,
+    pub callouts: bool,
+    pub tags: bool,
+    pub numbers: bool,
+    pub wrap: bool,
+    pub matches: bool,
+}
+
+impl Default for Smart {
+    fn default() -> Self {
+        Self { links: true, dashes: true, callouts: true, tags: true, numbers: true, wrap: false, matches: false }
+    }
+}
+
+impl Smart {
+    pub fn from_config(config: &aquilum_core::settings::models::AppConfig) -> Self {
+        let editor = &config.editor;
+        Self {
+            links: editor.auto_link_title,
+            dashes: editor.smart_dashes,
+            callouts: editor.list_callouts,
+            tags: editor.colored_tags,
+            numbers: editor.code_line_numbers,
+            wrap: editor.code_wrap,
+            matches: editor.selection_matches,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Fonts {
     pub size: f32,
@@ -30,12 +62,11 @@ pub struct Fonts {
     pub space: f32,
     pub line: f32,
     pub digits: std::sync::Arc<Vec<Layout<BrushIndex>>>,
-    pub callouts: bool,
-    pub tags: bool,
+    pub smart: Smart,
 }
 
 impl Fonts {
-    pub fn new(size: f32, callouts: bool, tags: bool) -> Fonts {
-        Fonts { size, mono: crate::ui::theme::editor_font("iA Writer Mono"), ch: 0.0, mark: 0.0, space: 0.0, line: 0.0, digits: Default::default(), callouts, tags }
+    pub fn new(size: f32, smart: Smart) -> Fonts {
+        Fonts { size, mono: crate::ui::theme::editor_font("iA Writer Mono"), ch: 0.0, mark: 0.0, space: 0.0, line: 0.0, digits: Default::default(), smart }
     }
 }

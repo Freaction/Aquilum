@@ -16,5 +16,4 @@ pub mod span;
 mod tests;
 pub mod value;
 
-pub use execute::QueryOutput;
 pub use syntax::{check_query, syntax_help};

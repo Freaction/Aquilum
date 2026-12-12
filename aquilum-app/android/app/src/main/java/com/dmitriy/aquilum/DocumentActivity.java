@@ -18,7 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import com.google.androidgamesdk.GameActivity;
 
 import java.io.FileNotFoundException;
-import java.util.Arrays;
+import java.util.LinkedHashSet;
 
 public abstract class DocumentActivity extends GameActivity {
     private final ActivityResultLauncher<Intent> documents = registerForActivityResult(
@@ -81,8 +81,9 @@ public abstract class DocumentActivity extends GameActivity {
     }
 
     public void pickDocument(String extensions) {
-        String[] types = Arrays.stream(extensions.split(" ")).map(DocumentActivity::mimeType).distinct().toArray(String[]::new);
-        ask(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, types));
+        LinkedHashSet<String> types = new LinkedHashSet<>();
+        for (String extension : extensions.split(" ")) types.add(mimeType(extension));
+        ask(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0])));
     }
 
     public void createDocument(String name) {

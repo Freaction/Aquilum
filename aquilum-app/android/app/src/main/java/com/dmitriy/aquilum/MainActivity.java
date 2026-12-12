@@ -74,6 +74,14 @@ public class MainActivity extends DocumentActivity {
         });
     }
 
+    public int microphoneStart() {
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ? Microphone.start() : 0;
+    }
+
+    public void microphoneStop() {
+        Microphone.stop();
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);

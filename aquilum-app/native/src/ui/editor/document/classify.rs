@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 
 use foldhash::fast::FixedState;
 
-use super::super::markdown::{self, Block, Fonts, Frame};
+use super::super::markdown::{self, Block, Fonts, Frame, Smart};
 use super::Document;
 
 struct Interned<T> {
@@ -95,12 +95,10 @@ impl Blocks {
 }
 
 impl Document {
-    pub fn set_flavors(&mut self, callouts: bool, tags: bool) {
-        if let Some(fonts) = self.markdown.as_mut()
-            && (fonts.callouts != callouts || fonts.tags != tags)
-        {
-            fonts.callouts = callouts;
-            fonts.tags = tags;
+    pub fn set_flavors(&mut self, smart: Smart) {
+        if let Some(fonts) = self.markdown.as_mut().filter(|fonts| fonts.smart != smart) {
+            fonts.smart = smart;
+            self.scrolls.clear();
             self.invalidate_all();
         }
     }

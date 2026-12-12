@@ -102,6 +102,12 @@ impl Cell {
     }
 }
 
+pub(super) fn bounds(coordinates: &[f64]) -> [f64; 4] {
+    coordinates.chunks_exact(2).fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |[min_x, min_y, max_x, max_y], pair| {
+        [min_x.min(pair[0]), min_y.min(pair[1]), max_x.max(pair[0]), max_y.max(pair[1])]
+    })
+}
+
 struct Quadtree {
     cells: Vec<Cell>,
 }
@@ -109,16 +115,7 @@ struct Quadtree {
 impl Quadtree {
     fn build(coordinates: &[f64]) -> Self {
         let count = coordinates.len() / 2;
-        let mut min_x = f64::INFINITY;
-        let mut min_y = f64::INFINITY;
-        let mut max_x = f64::NEG_INFINITY;
-        let mut max_y = f64::NEG_INFINITY;
-        for pair in coordinates.chunks_exact(2) {
-            min_x = min_x.min(pair[0]);
-            min_y = min_y.min(pair[1]);
-            max_x = max_x.max(pair[0]);
-            max_y = max_y.max(pair[1]);
-        }
+        let [min_x, min_y, max_x, max_y] = bounds(coordinates);
         let size = (max_x - min_x).max(max_y - min_y).max(1e-6) * 1.01;
         let mut tree = Self {
             cells: Vec::with_capacity(count * 2),

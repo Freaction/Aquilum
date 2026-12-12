@@ -77,7 +77,7 @@ fn relative_paths_use_forward_slashes_and_lose_only_the_markdown_extension() {
 #[test]
 fn only_service_folders_and_system_files_are_hidden() {
     let root = Path::new("C:/vault");
-    for hidden in [".trash/note.md", ".aquilum/history/note.md", ".quantum/history/note.md", ".git/HEAD", ".obsidian/app.json", "Проекты/.git/config", ".DS_Store", "Проекты/._note.md"] {
+    for hidden in [".trash/note.md", ".aquilum/history/note.md", ".git/HEAD", ".obsidian/app.json", "Проекты/.git/config", ".DS_Store", "Проекты/._note.md"] {
         assert!(is_hidden(root, &root.join(hidden)), "{hidden}");
     }
     for visible in ["notes/note.md", ".заметки/note.md", "Проекты/.архив/note.md", ".note.md"] {

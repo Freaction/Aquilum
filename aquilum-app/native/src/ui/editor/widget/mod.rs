@@ -52,7 +52,7 @@ mod paste;
 mod pointer;
 #[cfg(target_os = "linux")]
 mod primary;
-pub use paste::Smart;
+pub use super::markdown::Smart;
 #[cfg(any(target_os = "android", test))]
 pub use paste::is_bare_url;
 mod select;

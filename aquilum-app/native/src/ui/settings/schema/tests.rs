@@ -29,6 +29,26 @@ fn setters_write_config() {
 }
 
 #[test]
+fn code_blocks_switch_line_numbers_and_wrapping() {
+    let mut config = AppConfig::default();
+    assert!(config.editor.code_line_numbers && !config.editor.code_wrap, "по умолчанию номера есть, длинные строки прокручиваются");
+    for (key, on) in [("settings.editor.codeLineNumbers", true), ("settings.editor.codeWrap", false)] {
+        let label = t(key);
+        assert_ne!(label, key, "у переключателя нет перевода");
+        let row = appearance::editor(&config).into_iter().flat_map(|block| block.rows).find(|row| row.label == label).expect(key);
+        assert!(matches!(row.control, Control::Switch(state) if state == on), "{key}");
+        assert!(row.description.is_some_and(|hint| !hint.starts_with("settings.")), "{key}: нет пояснения");
+        let Some(Setter::Config(set)) = row.setter else { panic!("{key} пишется в настройки") };
+        set(&mut config, &Value::Bool(!on));
+    }
+    assert!(!config.editor.code_line_numbers && config.editor.code_wrap);
+    let smart = crate::ui::editor::Smart::from_config(&config);
+    assert!(!smart.numbers && smart.wrap, "редактор получает оба переключателя");
+    let old: AppConfig = serde_json::from_str(r#"{"editor":{"coloredTags":false}}"#).unwrap();
+    assert!(old.editor.code_line_numbers && !old.editor.code_wrap && !old.editor.colored_tags, "прежний файл настроек читается с умолчаниями");
+}
+
+#[test]
 fn templates_path_and_trash_size() {
     let workspace = Path::new("/kb");
     assert_eq!(templates_path(workspace, ""), workspace.join("Templates"));

@@ -224,7 +224,7 @@ version = "0.1.0"
 
 [[package]]
 name = "aquilum-android"
-version = "0.3.46"
+version = "0.3.47"
 dependencies = [
  "aquilum-native",
  "jni",
@@ -232,16 +232,17 @@ dependencies = [
 
 [[package]]
 name = "aquilum-core"
-version = "0.3.46"
+version = "0.3.47"
 dependencies = [
  "atomic-write-file",
  "base64",
  "blake3",
  "bzip2",
+ "flate2",
  "getrandom 0.4.3",
  "httparse",
  "levenshtein_automata",
- "libloading 0.8.9",
+ "libloading 0.9.1",
  "memchr",
  "notify",
  "ort",
@@ -256,6 +257,7 @@ dependencies = [
  "tantivy-fst",
  "tar",
  "tempfile",
+ "tinyasr",
  "unicode-normalization",
  "ureq",
  "url",
@@ -275,7 +277,7 @@ dependencies = [
 
 [[package]]
 name = "aquilum-native"
-version = "0.3.46"
+version = "0.3.47"
 dependencies = [
  "accesskit_macos",
  "accesskit_unix",
@@ -301,6 +303,7 @@ dependencies = [
  "jni",
  "jpeg-decoder",
  "krilla",
+ "libloading 0.9.1",
  "masonry",
  "mermaid-rs-renderer",
  "minisign-verify",
@@ -4029,7 +4032,6 @@ version = "0.1.14"
 dependencies = [
  "ratex-font",
  "ratex-lexer",
- "ratex-types",
  "regex",
  "serde",
  "serde_json",
@@ -5056,6 +5058,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyasr"
+version = "0.1.0"
+
+[[package]]
 name = "tinystr"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5986,6 +5992,7 @@ name = "winit-android"
 version = "0.31.0-beta.3"
 dependencies = [
  "android-activity",
+ "android-properties",
  "bitflags",
  "dpi",
  "jni",

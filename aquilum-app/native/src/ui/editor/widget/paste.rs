@@ -2,28 +2,6 @@ use super::*;
 use crate::ui::editor::resolve::Request;
 use aquilum_core::markdown::escape;
 
-#[derive(Clone, Copy, PartialEq)]
-pub struct Smart {
-    pub links: bool,
-    pub dashes: bool,
-    pub callouts: bool,
-    pub tags: bool,
-    pub matches: bool,
-}
-
-impl Default for Smart {
-    fn default() -> Self {
-        Self { links: true, dashes: true, callouts: true, tags: true, matches: false }
-    }
-}
-
-impl Smart {
-    pub fn from_config(config: &aquilum_core::settings::models::AppConfig) -> Self {
-        let editor = &config.editor;
-        Self { links: editor.auto_link_title, dashes: editor.smart_dashes, callouts: editor.list_callouts, tags: editor.colored_tags, matches: editor.selection_matches }
-    }
-}
-
 pub fn separate_pasted_frontmatter(text: &str) -> std::borrow::Cow<'_, str> {
     use std::borrow::Cow::{Borrowed, Owned};
     let Some(end) = crate::frontmatter::end(text) else { return Borrowed(text) };
@@ -42,14 +20,14 @@ pub fn is_bare_url(text: &str) -> bool {
 impl TextEditor {
     pub fn with_smart(mut self, smart: Smart) -> Self {
         self.smart = smart;
-        self.doc.set_flavors(smart.callouts, smart.tags);
+        self.doc.set_flavors(smart);
         self
     }
 
     pub fn set_smart(this: &mut WidgetMut<'_, Self>, smart: Smart) {
         if this.widget.smart != smart {
             this.widget.smart = smart;
-            this.widget.doc.set_flavors(smart.callouts, smart.tags);
+            this.widget.doc.set_flavors(smart);
             Self::repaint(this);
         }
     }

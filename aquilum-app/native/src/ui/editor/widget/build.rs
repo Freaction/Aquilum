@@ -97,7 +97,7 @@ impl TextEditor {
 
     pub fn markdown(mut self) -> Self {
         let size = self.styles.inner().values().find_map(|p| if let StyleProperty::FontSize(s) = p { Some(*s) } else { None }).unwrap_or(16.0);
-        self.doc.set_markdown(Some(Fonts::new(size, self.smart.callouts, self.smart.tags)));
+        self.doc.set_markdown(Some(Fonts::new(size, self.smart)));
         if self.relay.is_none() {
             self.cell = Some(TextEditor::cell_pod());
         }

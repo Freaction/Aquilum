@@ -23,7 +23,7 @@ pub(super) fn style_item(builder: &mut RangedBuilder<'_, BrushIndex>, item: &Ite
     {
         hide(builder, range, CHECKBOX / BOX_CHARS as f32);
     }
-    if let Some((at, tone)) = callout.filter(|_| fonts.callouts) {
+    if let Some((at, tone)) = callout.filter(|_| fonts.smart.callouts) {
         push(builder, StyleProperty::Brush(BrushIndex(TOKENS + usize::from(tone))), at..at + 1);
         push(builder, StyleProperty::FontWeight(FontWeight::BOLD), at..at + 1);
     }

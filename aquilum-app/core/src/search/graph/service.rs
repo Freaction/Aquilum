@@ -4,19 +4,21 @@ use crate::search::error::SearchError;
 use crate::search::models::SearchIndexState;
 use crate::search::paths::same_workspace;
 use crate::search::service::SearchService;
+use crate::sqlite::Reader;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 struct GraphSource {
     root: PathBuf,
-    metadata_path: PathBuf,
+    metadata: Arc<Reader>,
 }
 
 impl SearchService {
     pub fn render_graph(&self, workspace: &str) -> Result<(Vec<u8>, Vec<String>), SearchError> {
         let source = self.graph_source(workspace)?;
         let _building = self.render_lock.lock().map_err(SearchError::task)?;
-        let snapshot = RenderSnapshot::build(&crate::sqlite::read(&source.metadata_path)?, &source.root)?;
+        let snapshot = source.metadata.read(|connection| RenderSnapshot::build(connection, &source.root))?;
         let epoch = self.next_render_epoch.fetch_add(1, Ordering::Relaxed) + 1;
         Ok((encode(&snapshot, epoch), snapshot.paths))
     }
@@ -46,7 +48,7 @@ impl SearchService {
         }
         Ok(GraphSource {
             root: active.root.clone(),
-            metadata_path: active.metadata_path.clone(),
+            metadata: Arc::clone(&active.metadata),
         })
     }
 }

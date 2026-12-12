@@ -169,13 +169,7 @@ fn filter_candidate_paths(
 fn collect_field_equals(expr: &Expr, equals: &mut Vec<(String, String)>) {
     match expr {
         Expr::Binary { operator: BinaryOp::Equal, left, right } => {
-            if let (Expr::Variable(key), Expr::Literal(val)) = (&**left, &**right) {
-                if is_frontmatter_field(key) {
-                    if let Some(text) = literal_to_text(val) {
-                        equals.push((key.clone(), text));
-                    }
-                }
-            } else if let (Expr::Literal(val), Expr::Variable(key)) = (&**left, &**right) {
+            if let (Expr::Variable(key), Expr::Literal(val)) | (Expr::Literal(val), Expr::Variable(key)) = (&**left, &**right) {
                 if is_frontmatter_field(key) {
                     if let Some(text) = literal_to_text(val) {
                         equals.push((key.clone(), text));

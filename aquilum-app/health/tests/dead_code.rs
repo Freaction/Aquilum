@@ -9,8 +9,9 @@ use syn::{Attribute, Ident, Visibility};
 
 struct Definitions<'a> {
     source: &'a Source,
-    found: Vec<(String, usize, String)>,
+    found: Vec<(String, usize, String, String)>,
     in_trait_impl: bool,
+    owner: String,
 }
 
 impl Definitions<'_> {
@@ -20,7 +21,7 @@ impl Definitions<'_> {
         if matches!(vis, Visibility::Inherited) || exported || name == "main" {
             return;
         }
-        self.found.push((self.source.path.clone(), ident.span().start().line, name));
+        self.found.push((self.source.path.clone(), ident.span().start().line, name, self.owner.clone()));
     }
 }
 
@@ -55,9 +56,9 @@ impl<'ast> Visit<'ast> for Definitions<'_> {
     }
 
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
-        let outer = std::mem::replace(&mut self.in_trait_impl, item.trait_.is_some());
+        let outer = (std::mem::replace(&mut self.in_trait_impl, item.trait_.is_some()), std::mem::replace(&mut self.owner, owner(&item.self_ty)));
         syn::visit::visit_item_impl(self, item);
-        self.in_trait_impl = outer;
+        (self.in_trait_impl, self.owner) = outer;
     }
 
     fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
@@ -73,6 +74,30 @@ impl<'ast> Visit<'ast> for Definitions<'_> {
     }
 }
 
+fn owner(ty: &syn::Type) -> String {
+    match ty {
+        syn::Type::Path(path) => path.path.segments.last().map(|segment| segment.ident.to_string()).unwrap_or_default(),
+        syn::Type::Reference(reference) => owner(&reference.elem),
+        _ => String::new(),
+    }
+}
+
+fn calls<'a>(sources: impl Iterator<Item = &'a Source>) -> HashSet<(String, String)> {
+    let mut found = HashSet::new();
+    for source in sources {
+        let mut flat = Vec::new();
+        tokens::flat(source.file.to_token_stream(), &mut flat);
+        for index in 1..flat.len() {
+            if flat[index - 1].0 == "." {
+                found.insert((String::new(), flat[index].0.clone()));
+            } else if index >= 3 && flat[index - 1].0 == ":" && flat[index - 2].0 == ":" {
+                found.insert((flat[index - 3].0.clone(), flat[index].0.clone()));
+            }
+        }
+    }
+    found
+}
+
 fn mentions<'a>(sources: impl Iterator<Item = &'a Source>) -> HashMap<String, usize> {
     let mut count = HashMap::new();
     for source in sources {
@@ -86,15 +111,23 @@ fn every_named_item_is_used_outside_its_definition() {
     let sources = source::load();
     let production = mentions(source::production(&sources));
     let everywhere = mentions(sources.iter());
+    let called = calls(source::production(&sources));
     let mut findings = Vec::new();
     for source in source::production(&sources) {
-        let mut definitions = Definitions { source, found: Vec::new(), in_trait_impl: false };
+        let mut definitions = Definitions { source, found: Vec::new(), in_trait_impl: false, owner: String::new() };
         definitions.visit_file(&source.file);
-        for (path, line, name) in definitions.found {
-            if production.get(&name).copied().unwrap_or(0) > 1 {
+        for (path, line, name, owner) in definitions.found {
+            let named = production.get(&name).copied().unwrap_or(0) > 1;
+            if named && (owner.is_empty() || ["", "Self", owner.as_str()].iter().any(|from| called.contains(&(from.to_string(), name.clone())))) {
                 continue;
             }
-            let reason = if everywhere.get(&name).copied().unwrap_or(0) > 1 { "нужен только тестам — перенести под #[cfg(test)]" } else { "нигде не используется" };
+            let reason = if named {
+                "у своего типа не вызывается"
+            } else if everywhere.get(&name).copied().unwrap_or(0) > 1 {
+                "нужен только тестам — перенести под #[cfg(test)]"
+            } else {
+                "нигде не используется"
+            };
             findings.push(format!("{path}:{line} `{name}` {reason}"));
         }
     }

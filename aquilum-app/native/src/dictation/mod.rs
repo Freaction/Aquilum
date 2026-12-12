@@ -50,7 +50,7 @@ impl Dictation {
     }
 
     pub fn installed(&self) -> Option<Tier> {
-        speech::installed(&self.root, english())
+        speech::installed(&self.root)
     }
 
     pub fn progress(&self) -> Progress {
@@ -59,7 +59,7 @@ impl Dictation {
 
     pub fn download(&mut self, tier: Tier) -> Option<JoinHandle<()>> {
         self.close();
-        self.downloads.start(self.root.clone(), tier, english(), Arc::clone(&self.wake))
+        self.downloads.start(self.root.clone(), tier, Arc::clone(&self.wake))
     }
 
     pub fn cancel(&self) {

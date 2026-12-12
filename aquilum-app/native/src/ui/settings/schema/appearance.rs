@@ -104,6 +104,8 @@ pub(super) fn editor(config: &AppConfig) -> Vec<Block> {
                 switch("smartDashes", e.smart_dashes, |c, v| c.editor.smart_dashes = flag(v)),
                 switch("listCallouts", e.list_callouts, |c, v| c.editor.list_callouts = flag(v)),
                 switch("coloredTags", e.colored_tags, |c, v| c.editor.colored_tags = flag(v)),
+                switch("codeLineNumbers", e.code_line_numbers, |c, v| c.editor.code_line_numbers = flag(v)),
+                switch("codeWrap", e.code_wrap, |c, v| c.editor.code_wrap = flag(v)),
                 switch("selectionMatches", e.selection_matches, |c, v| c.editor.selection_matches = flag(v)),
                 switch("autoLinkTitle", e.auto_link_title, |c, v| c.editor.auto_link_title = flag(v)),
                 switch("pasteFormatting", e.paste_formatting, |c, v| c.editor.paste_formatting = flag(v)),

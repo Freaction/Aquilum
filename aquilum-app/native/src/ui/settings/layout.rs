@@ -53,10 +53,10 @@ fn row_widget(row: Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<
         None => text.with_fixed(name),
     };
     if let Some(description) = &row.description {
-        text = text.with_fixed(selectable(description, |t| t.text_muted, None, LEADING));
+        text = text.with_fixed(selectable(description, crate::ui::theme::hint, None, LEADING));
     }
     if let Some((at, format)) = row.countdown {
-        text = text.with_fixed(Countdown::new(at, format, |t| t.text_muted, LEADING));
+        text = text.with_fixed(Countdown::new(at, format, crate::ui::theme::hint, LEADING));
     }
     if let Control::Status { text: line, tone } = &row.control {
         text = text.with_fixed(status(line, *tone));

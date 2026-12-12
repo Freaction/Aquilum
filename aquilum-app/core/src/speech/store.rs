@@ -1,4 +1,4 @@
-use super::catalog::{draft, Engine, Model, Tier, DRAFT, ECHO, ECHO_NEEDED, ENGLISH, ENGINE, ENGINE_FOLDER, FINAL};
+use super::catalog::{Engine, Model, Tier, DRAFT, ECHO, ENGINE, ENGINE_FOLDER, FINAL, VAD};
 use super::fetch::fetch;
 use super::unpack::unpack;
 use crate::web_agent::{agent, TRANSFER_TIMEOUT};
@@ -18,18 +18,18 @@ pub enum Failure {
     Cancelled,
 }
 
-pub fn installed(root: &Path, english: bool) -> Option<Tier> {
+pub fn installed(root: &Path) -> Option<Tier> {
     let engine = ENGINE.as_ref()?;
-    (engine_ready(root, engine) && model_ready(root, draft(english)) && (!ECHO_NEEDED || model_ready(root, &ECHO))).then(|| if model_ready(root, &FINAL) { Tier::Accurate } else { Tier::Light })
+    (engine_ready(root, engine) && Tier::Light.models().into_iter().all(|model| model_ready(root, model))).then(|| if model_ready(root, &FINAL) { Tier::Accurate } else { Tier::Light })
 }
 
-pub fn missing_bytes(root: &Path, tier: Tier, english: bool) -> u64 {
+pub fn missing_bytes(root: &Path, tier: Tier) -> u64 {
     let Some(engine) = ENGINE.as_ref() else {
         return 0;
     };
-    let engine_bytes = if engine_ready(root, engine) { 0 } else { engine.archive.bytes };
+    let engine_bytes = engine.archive.as_ref().filter(|_| !engine_ready(root, engine)).map_or(0, |archive| archive.bytes);
     let model_bytes: u64 = tier
-        .models(english)
+        .models()
         .iter()
         .flat_map(|model| model.files.iter().filter(|item| !present(&root.join(model.folder).join(item.name), item.bytes)))
         .map(|item| item.bytes)
@@ -37,8 +37,8 @@ pub fn missing_bytes(root: &Path, tier: Tier, english: bool) -> u64 {
     engine_bytes + model_bytes
 }
 
-pub fn install(root: &Path, tier: Tier, english: bool, progress: &mut dyn FnMut(u64, u64), cancel: &AtomicBool) -> Result<(), Failure> {
-    let result = download(root, tier, english, progress, cancel);
+pub fn install(root: &Path, tier: Tier, progress: &mut dyn FnMut(u64, u64), cancel: &AtomicBool) -> Result<(), Failure> {
+    let result = download(root, tier, progress, cancel);
     if result.is_err() {
         tidy(root);
     } else if tier == Tier::Light {
@@ -63,30 +63,27 @@ pub fn disk_bytes(root: &Path) -> u64 {
 }
 
 pub fn tidy(root: &Path) {
-    // Без движка модели не стираются: на Android до 0.3.41 он лежал в APK, и после обновления докачивается только он.
-    let usable = [&DRAFT, &ENGLISH].into_iter().any(|model| model_ready(root, model));
-    if !usable {
+    if !model_ready(root, &DRAFT) {
         let _ = remove_folder(root);
         return;
     }
-    for model in [&DRAFT, &ENGLISH, &FINAL, &ECHO] {
+    for model in [&VAD, &FINAL, &ECHO] {
         if !model_ready(root, model) {
             let _ = remove_folder(&root.join(model.folder));
         }
     }
 }
 
-fn download(root: &Path, tier: Tier, english: bool, progress: &mut dyn FnMut(u64, u64), cancel: &AtomicBool) -> Result<(), Failure> {
+fn download(root: &Path, tier: Tier, progress: &mut dyn FnMut(u64, u64), cancel: &AtomicBool) -> Result<(), Failure> {
     let engine = ENGINE.as_ref().ok_or(Failure::Unsupported)?;
-    let total = missing_bytes(root, tier, english);
+    let total = missing_bytes(root, tier);
     let agent = agent("speech", TRANSFER_TIMEOUT);
     let mut done = 0;
     let mut step = |bytes: u64| {
         done += bytes;
         progress(done, total);
     };
-    if !engine_ready(root, engine) {
-        let source = &engine.archive;
+    if let Some(source) = engine.archive.as_ref().filter(|_| !engine_ready(root, engine)) {
         let dir = root.join(ENGINE_FOLDER);
         fs::create_dir_all(&dir).map_err(Failure::Disk)?;
         let archive = dir.join(ARCHIVE);
@@ -95,7 +92,7 @@ fn download(root: &Path, tier: Tier, english: bool, progress: &mut dyn FnMut(u64
         fs::remove_file(&archive).map_err(Failure::Disk)?;
         unpacked.map_err(Failure::Disk)?;
     }
-    for model in tier.models(english) {
+    for model in tier.models() {
         let dir = root.join(model.folder);
         fs::create_dir_all(&dir).map_err(Failure::Disk)?;
         for item in model.files.iter().filter(|item| !present(&dir.join(item.name), item.bytes)) {
@@ -113,7 +110,7 @@ fn remove_folder(path: &Path) -> io::Result<()> {
 }
 
 fn engine_ready(root: &Path, engine: &Engine) -> bool {
-    engine.files().iter().all(|library| present(&root.join(ENGINE_FOLDER).join(library.name), library.bytes))
+    engine.archive.is_none() || engine.files().iter().all(|library| present(&root.join(ENGINE_FOLDER).join(library.name), library.bytes))
 }
 
 fn model_ready(root: &Path, model: &Model) -> bool {

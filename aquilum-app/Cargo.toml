@@ -6,6 +6,18 @@ resolver = "2"
 [profile.dev.build-override]
 opt-level = 2
 
+[profile.dev.package.aquilum-health]
+opt-level = 2
+
+[profile.dev.package.tinyasr]
+opt-level = 3
+
+[profile.dev.package.syn]
+opt-level = 2
+
+[profile.dev.package.proc-macro2]
+opt-level = 2
+
 [profile.release]
 incremental = true
 opt-level = "s"
@@ -92,6 +104,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.moxcms]
+opt-level = 3
+
+[profile.release.package.tinyasr]
 opt-level = 3
 
 [patch."https://github.com/linebender/xilem"]

@@ -122,3 +122,17 @@ fn text_on_a_light_custom_accent_stays_readable_and_the_default_keeps_white() {
     let default = themed(false, DEFAULT_PRIMARY);
     assert_eq!(default.text_on_accent, tokens::LIGHT.text_on_accent);
 }
+
+#[test]
+fn text_that_explains_something_is_readable_on_every_surface_in_both_themes() {
+    use super::colors::{contrast, themed};
+    for dark in [false, true] {
+        let theme = themed(dark, DEFAULT_PRIMARY);
+        for (surface, background) in [("холст", theme.bg_canvas), ("поверхность", theme.bg_surface), ("приподнятая", theme.bg_surface_raised), ("редактор", theme.editor_bg)] {
+            for (role, text) in [("основной", theme.text_primary), ("второстепенный", theme.text_secondary), ("пояснение", super::hint(&theme))] {
+                let ratio = contrast(text, background);
+                assert!(ratio >= 4.5, "{role} текст на фоне «{surface}» (тёмная: {dark}): контраст {ratio:.2} ниже 4,5");
+            }
+        }
+    }
+}

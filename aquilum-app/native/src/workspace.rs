@@ -24,12 +24,6 @@ impl Workspace {
     /// Открывает ядро в `data_dir` и выбирает базу: `vault`, иначе последнюю открытую в этом каталоге данных.
     pub fn open(data_dir: &Path, vault: Option<&Path>, wake: Arc<dyn Fn() + Send + Sync>) -> Result<Self, String> {
         std::fs::create_dir_all(data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
-        if data_dir.ends_with(APP_ID) {
-            aquilum_core::migration::migrate_legacy_data(data_dir);
-            let (data, webview) = (data_dir.to_path_buf(), std::env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join(APP_ID)));
-            let _ = aquilum_core::threads::background("остатки прежней версии", move || aquilum_core::migration::remove_tauri_leftovers(&data, webview.as_deref()));
-        }
-
         let (sender, events) = channel();
         let waker = Arc::clone(&wake);
         let sink: Arc<dyn EventSink> = Arc::new(move |event: CoreEvent| {

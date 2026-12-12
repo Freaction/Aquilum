@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 impl SearchService {
     pub fn search(&self, workspace: &str, request: &Request) -> Result<SearchResponse, SearchError> {
         let found = self.with_index(workspace, |open| {
-            let found = open.index.search(&Request { metadata: Some(&open.metadata_path), cancel: request.cancel.clone(), ..*request })?;
+            let found = open.index.search(&Request { metadata: Some(&open.metadata), cancel: request.cancel.clone(), ..*request })?;
             Ok(SearchResponse { query_terms: found.terms, results: found.results, has_more: found.has_more, status: open.progress.snapshot() })
         });
         match found {
@@ -71,7 +71,7 @@ impl SearchService {
         if self.with_index(workspace, |_| Ok(())).is_err() {
             self.prepare(workspace)?;
         }
-        self.with_index(workspace, |open| work(&open.root, &crate::sqlite::read(&open.metadata_path)?))
+        self.with_index(workspace, |open| open.metadata.read(|connection| work(&open.root, connection)))
     }
 
     pub fn active_root(&self) -> Option<PathBuf> {

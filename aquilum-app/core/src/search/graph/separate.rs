@@ -48,16 +48,7 @@ impl Grid {
 
     fn rebuild(&mut self, coordinates: &[f64], cell: f64) {
         let count = coordinates.len() / 2;
-        let mut min_x = f64::INFINITY;
-        let mut min_y = f64::INFINITY;
-        let mut max_x = f64::NEG_INFINITY;
-        let mut max_y = f64::NEG_INFINITY;
-        for node in 0..count {
-            min_x = min_x.min(coordinates[node * 2]);
-            max_x = max_x.max(coordinates[node * 2]);
-            min_y = min_y.min(coordinates[node * 2 + 1]);
-            max_y = max_y.max(coordinates[node * 2 + 1]);
-        }
+        let [min_x, min_y, max_x, max_y] = super::force::bounds(coordinates);
         self.columns = (((max_x - min_x) / cell).floor() as i64 + 1).max(1);
         self.rows = (((max_y - min_y) / cell).floor() as i64 + 1).max(1);
         self.min_x = min_x;

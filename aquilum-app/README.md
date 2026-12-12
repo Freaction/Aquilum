@@ -39,5 +39,3 @@ cargo packager -p aquilum-native --release --formats nsis --out-dir ..\.artifact
 Версия приложения указана в `core/Cargo.toml` и `native/Cargo.toml` (одинаковая в обоих).
 
 Кэш сборки: `../.artifacts/cargo-native/`.
-
-Прежняя версия на Tauri лежит в `../tauri-version/` и нужна только для сверки возможностей.

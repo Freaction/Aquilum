@@ -63,14 +63,14 @@ pub fn call(
     })
 }
 
-pub fn requested_vault(core: &Core, arguments: &Value) -> Result<Vault, String> {
+pub fn requested_vault<'a>(core: &'a Core, arguments: &Value) -> Result<Vault<'a>, String> {
     match optional_text(arguments, "workspace") {
         Some(input) => workspace_vault(core, &input),
         None => Vault::active(core),
     }
 }
 
-pub fn indexed_vault(core: &Core, arguments: &Value) -> Result<Vault, String> {
+pub fn indexed_vault<'a>(core: &'a Core, arguments: &Value) -> Result<Vault<'a>, String> {
     let vault = requested_vault(core, arguments)?;
     if !vault.visible {
         open_guest(core, &vault.root)?;

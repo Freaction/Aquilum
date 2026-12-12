@@ -1,6 +1,7 @@
 package com.dmitriy.aquilum;
 
 import android.media.MediaPlayer;
+import android.os.Build;
 import android.util.SparseArray;
 import android.view.Surface;
 
@@ -66,7 +67,10 @@ final class VideoPlayer {
 
     static void seek(int id, double fraction) {
         VideoPlayer video = get(id);
-        if (video != null) video.player.seekTo((long) (fraction * video.duration * 1000), MediaPlayer.SEEK_CLOSEST);
+        if (video == null) return;
+        long at = (long) (fraction * video.duration * 1000);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) video.player.seekTo(at, MediaPlayer.SEEK_CLOSEST);
+        else video.player.seekTo((int) at);
     }
 
     static void mute(int id) {

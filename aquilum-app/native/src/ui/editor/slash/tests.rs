@@ -25,7 +25,7 @@ fn a_block_right_under_a_line_of_text_is_the_same_block() {
     use crate::ui::editor::markdown::{Block, Fonts};
     let blocks = |source: &str, skip: usize| -> Vec<Block> {
         let mut doc = Document::new(source);
-        doc.set_markdown(Some(Fonts::new(16.0, true, true)));
+        doc.set_markdown(Some(Fonts::new(16.0, Default::default())));
         (skip..doc.paragraphs().count()).map(|line| doc.block(line).clone()).collect()
     };
     for slash in ALL.iter().filter(|slash| !slash.inline) {

@@ -2,7 +2,7 @@
 
 use jni::EnvUnowned;
 use jni::errors::ThrowRuntimeExAndDefault;
-use jni::objects::{JCharArray, JClass, JIntArray, JString};
+use jni::objects::{JCharArray, JClass, JIntArray, JShortArray, JString};
 use jni::sys::{jboolean, jint};
 
 pub use aquilum_native::AndroidApp;
@@ -15,6 +15,21 @@ fn android_main(app: AndroidApp) {
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_dmitriy_aquilum_MainActivity_onMicrophone<'local>(_: EnvUnowned<'local>, _: JClass<'local>, granted: jboolean) {
     aquilum_native::android_microphone(granted);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dmitriy_aquilum_Microphone_onSound<'local>(mut env: EnvUnowned<'local>, _: JClass<'local>, samples: JShortArray<'local>, count: jint) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let Ok(count) = usize::try_from(count) else {
+            aquilum_native::android_sound(None);
+            return Ok(());
+        };
+        let mut buffer = vec![0; count];
+        samples.get_region(env, 0, &mut buffer)?;
+        aquilum_native::android_sound(Some(&buffer));
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
 }
 
 #[unsafe(no_mangle)]

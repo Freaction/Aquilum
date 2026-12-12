@@ -4,7 +4,6 @@ use crate::ui::keymap::{self, Command, Scope};
 use aquilum_core::speech::Tier;
 
 pub struct DictationState {
-    pub english: bool,
     pub installed: Option<Tier>,
     pub progress: Progress,
     pub disk: u64,
@@ -55,7 +54,7 @@ fn device(key: &str, default: &str, devices: &[AudioDevice], saved: &str, setter
 }
 
 fn files(state: &DictationState, tier: Tier) -> Row {
-    let target = format_size(tier.installed_bytes(state.english));
+    let target = format_size(tier.installed_bytes());
     let disk = format_size(state.disk);
     let download = |label: &str| Button::new(t(label), Action::DictationDownload);
     let remove = || Button::new(t("settings.dictation.remove"), Action::DictationRemove);

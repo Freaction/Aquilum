@@ -15,7 +15,7 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 
 pub use lineage::common;
-pub use read::{HistoryPage, VersionTexts, VersionView};
+pub use read::{HistoryPage, VersionView};
 pub use save::{Change, NoteWrite};
 
 const DEVICE_FILE: &str = "device-id";

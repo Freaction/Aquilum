@@ -1,7 +1,6 @@
 package com.dmitriy.aquilum;
 
 import android.app.Notification;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
@@ -11,6 +10,12 @@ import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
+
+import androidx.core.app.NotificationChannelCompat;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.app.ServiceCompat;
+import androidx.core.content.ContextCompat;
 
 public class SyncService extends Service {
     private static final int NOTIFICATION = 1;
@@ -44,7 +49,7 @@ public class SyncService extends Service {
 
     static void keep(Context context) {
         if (syncing) {
-            allowed(() -> context.startForegroundService(new Intent(context, SyncService.class)));
+            allowed(() -> ContextCompat.startForegroundService(context, new Intent(context, SyncService.class)));
         }
     }
 
@@ -69,7 +74,7 @@ public class SyncService extends Service {
     public void onCreate() {
         super.onCreate();
         String channelName = (title != null && !title.isEmpty()) ? title : "Sync";
-        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL, channelName, NotificationManager.IMPORTANCE_LOW));
+        NotificationManagerCompat.from(this).createNotificationChannel(new NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW).setName(channelName).build());
         awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aquilum:sync");
         awake.setReferenceCounted(false);
     }
@@ -108,7 +113,7 @@ public class SyncService extends Service {
 
     private void stop() {
         running = null;
-        stopForeground(STOP_FOREGROUND_REMOVE);
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         stopSelf(lastStart);
     }
 
@@ -119,13 +124,13 @@ public class SyncService extends Service {
 
     private Notification notification() {
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return new Notification.Builder(this, CHANNEL)
+        return new NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setContentTitle(title)
                 .setContentText(total > 0 ? done + " / " + total : null)
                 .setProgress(total, done, total == 0)
                 .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
-                .setCategory(Notification.CATEGORY_PROGRESS)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .build();

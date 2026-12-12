@@ -5,7 +5,7 @@ use super::images::FakeMedia;
 fn laid(text: &str, caret: Option<usize>) -> crate::ui::editor::document::Document {
     use masonry::parley::{FontContext, LayoutContext};
     let mut doc = crate::ui::editor::document::Document::new(text);
-    doc.set_markdown(Some(crate::ui::editor::markdown::Fonts::new(16.0, true, true)));
+    doc.set_markdown(Some(crate::ui::editor::markdown::Fonts::new(16.0, Default::default())));
     doc.resolver = Some(Arc::new(FakeMedia));
     doc.keep = (0.0, 10_000.0);
     doc.layout(&mut FontContext::default(), &mut LayoutContext::new(), &masonry::core::StyleSet::new(16.0), Some(600.0), None, caret.map(|c| c..c));

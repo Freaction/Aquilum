@@ -82,17 +82,13 @@ fn tokenize(source: &str) -> Vec<Tok> {
             }
             Some("[") => {
                 match ch {
-                    Some(';') if !escape => {
+                    Some(c @ (';' | ',' | ']')) if !escape => {
                         tokens.push(Tok::Bracket(std::mem::take(&mut value)));
-                        state = Some(";".into());
-                    }
-                    Some(',') if !escape => {
-                        tokens.push(Tok::Bracket(std::mem::take(&mut value)));
-                        state = Some("[".into());
-                    }
-                    Some(']') if !escape => {
-                        tokens.push(Tok::Bracket(std::mem::take(&mut value)));
-                        state = None;
+                        state = match c {
+                            ';' => Some(";".into()),
+                            ',' => Some("[".into()),
+                            _ => None,
+                        };
                     }
                     _ => {
                         value.extend(ch);
@@ -107,13 +103,9 @@ fn tokenize(source: &str) -> Vec<Tok> {
                         state = Some(format!(";{value}"));
                         value.clear();
                     }
-                    Some(';') if !escape => {
+                    Some(c @ (';' | ']')) if !escape => {
                         tokens.push(Tok::Param(param.to_owned(), std::mem::take(&mut value)));
-                        state = Some(";".into());
-                    }
-                    Some(']') if !escape => {
-                        tokens.push(Tok::Param(param.to_owned(), std::mem::take(&mut value)));
-                        state = None;
+                        state = (c == ';').then(|| ";".into());
                     }
                     _ => {
                         value.extend(ch);

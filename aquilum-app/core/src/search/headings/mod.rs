@@ -3,7 +3,7 @@ use std::ops::Range;
 
 mod outline;
 
-pub use outline::{find_spot, outline, Spot};
+pub use outline::{find_spot, outline};
 use outline::{collect, Builder};
 
 #[derive(Debug)]

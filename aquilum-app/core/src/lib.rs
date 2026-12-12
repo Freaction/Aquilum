@@ -12,7 +12,6 @@ pub mod log;
 pub mod markdown;
 pub mod mcp;
 pub mod recent;
-pub mod migration;
 pub mod paths;
 pub mod progress;
 pub mod search;
@@ -26,4 +25,4 @@ pub mod ui_state;
 pub mod web_agent;
 pub mod wikixiv;
 
-pub use app_core::{Core, CoreEvent, EventSink, TaskFailed};
+pub use app_core::{Core, CoreEvent, EventSink};

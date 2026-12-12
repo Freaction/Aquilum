@@ -63,31 +63,24 @@ fn the_libraries_come_from_the_folder_of_this_processor() {
 }
 
 #[test]
-fn an_unfinished_download_is_cleared_away_entirely() {
+fn an_unfinished_download_or_an_old_draft_is_cleared_away_entirely() {
+    use super::catalog::DRAFT;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("speech");
-    fs::create_dir_all(root.join("draft")).unwrap();
-    fs::write(root.join("draft").join("encoder.int8.onnx.part"), b"half").unwrap();
-    assert_eq!(installed(&root, false), None);
-    assert!(missing_bytes(&root, Tier::Light, false) < missing_bytes(&root, Tier::Accurate, false));
+    for (folder, name) in [(DRAFT.folder, "en-ru-uk.tzf.gz.part"), ("draft", "encoder.int8.onnx"), ("english", "tokens.txt"), ("final", "encoder.int8.onnx")] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+        fs::write(root.join(folder).join(name), b"half").unwrap();
+    }
+    assert_eq!(installed(&root), None);
+    assert!(missing_bytes(&root, Tier::Light) < missing_bytes(&root, Tier::Accurate));
+    assert!(Tier::Light.installed_bytes() < Tier::Accurate.installed_bytes());
     tidy(&root);
     assert!(!root.exists());
 }
 
 #[test]
-fn both_languages_share_the_accurate_model() {
-    for english in [false, true] {
-        assert!(Tier::Light.installed_bytes(english) < Tier::Accurate.installed_bytes(english));
-    }
-    assert_eq!(
-        Tier::Accurate.installed_bytes(true) - Tier::Light.installed_bytes(true),
-        Tier::Accurate.installed_bytes(false) - Tier::Light.installed_bytes(false),
-    );
-}
-
-#[test]
-fn cleanup_keeps_both_drafts_and_drops_an_outdated_accurate_model() {
-    use super::catalog::{DRAFT, ECHO, ENGLISH, ENGINE, ENGINE_FOLDER, FINAL};
+fn cleanup_keeps_the_draft_and_drops_an_outdated_accurate_model() {
+    use super::catalog::{DRAFT, ECHO, ENGINE, ENGINE_FOLDER, FINAL, VAD};
     let Some(engine) = ENGINE.as_ref() else { return };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -98,7 +91,7 @@ fn cleanup_keeps_both_drafts_and_drops_an_outdated_accurate_model() {
     for item in engine.files() {
         sized(ENGINE_FOLDER, item.name, item.bytes);
     }
-    for model in [&DRAFT, &ENGLISH, &ECHO] {
+    for model in [&DRAFT, &VAD, &ECHO] {
         for item in model.files {
             sized(model.folder, item.name, item.bytes);
         }
@@ -106,19 +99,18 @@ fn cleanup_keeps_both_drafts_and_drops_an_outdated_accurate_model() {
     for item in FINAL.files {
         sized(FINAL.folder, item.name, item.bytes + 1);
     }
-    assert_eq!(installed(root, false), Some(Tier::Light));
+    assert_eq!(installed(root), Some(Tier::Light));
     tidy(root);
-    assert_eq!(installed(root, false), Some(Tier::Light));
-    assert_eq!(installed(root, true), Some(Tier::Light));
+    assert_eq!(installed(root), Some(Tier::Light));
     assert!(!root.join(FINAL.folder).exists());
     for item in FINAL.files {
         sized(FINAL.folder, item.name, item.bytes);
     }
     tidy(root);
-    assert_eq!(installed(root, true), Some(Tier::Accurate));
-    assert_eq!(missing_bytes(root, Tier::Accurate, false), 0);
+    assert_eq!(installed(root), Some(Tier::Accurate));
+    assert_eq!(missing_bytes(root, Tier::Accurate), 0);
     fs::remove_dir_all(root.join(ENGINE_FOLDER)).unwrap();
     tidy(root);
-    assert_eq!(installed(root, false), None);
-    assert_eq!(missing_bytes(root, Tier::Accurate, false), engine.archive.bytes, "без движка стёрлись модели");
+    assert_eq!(installed(root), engine.archive.is_none().then_some(Tier::Accurate));
+    assert_eq!(missing_bytes(root, Tier::Accurate), engine.archive.as_ref().map_or(0, |archive| archive.bytes), "без движка стёрлись модели");
 }
