@@ -27,11 +27,12 @@ impl Choreographer {
     }
 
     fn wait(&self) {
-        unsafe extern "C" fn on_frame(frame_time_nanos: i64, data: *mut std::ffi::c_void) {
+        unsafe extern "C" fn on_frame(frame_time_nanos: std::ffi::c_long, data: *mut std::ffi::c_void) {
             let vsync = unsafe { &*(data as *const Choreographer) };
-            let prev = vsync.last_nanos.swap(frame_time_nanos, Ordering::Relaxed);
-            if prev > 0 && (4_000_000..=34_000_000).contains(&(frame_time_nanos - prev)) {
-                vsync.period_nanos.fetch_min(frame_time_nanos - prev, Ordering::Relaxed);
+            let prev = vsync.last_nanos.swap(frame_time_nanos as i64, Ordering::Relaxed);
+            let step = frame_time_nanos.wrapping_sub(prev as std::ffi::c_long) as i64;
+            if prev != 0 && (4_000_000..=34_000_000).contains(&step) {
+                vsync.period_nanos.fetch_min(step, Ordering::Relaxed);
             }
             vsync.fired.store(true, Ordering::Release);
         }

@@ -3,3 +3,6 @@ target-dir = "../.artifacts/cargo-native"
 
 [env]
 ANDROID_GAMES_SDK = { value = "native/vendor/android-games-sdk", relative = true }
+
+[target.armv7-linux-androideabi]
+rustflags = ["-C", "target-feature=+neon"]

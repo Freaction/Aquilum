@@ -3,7 +3,7 @@ $CmdlineTools = '16111833'
 $CompileSdk = 36
 $BuildTools = '36.0.0'
 $NdkVersion = '29.0.14206865'
-$RustTargets = @('aarch64-linux-android', 'x86_64-linux-android')
+$RustTargets = @('aarch64-linux-android', 'armv7-linux-androideabi', 'x86_64-linux-android')
 $GradleVersion = '9.6.0'
 
 $AndroidRoot = if ($env:AQUILUM_ANDROID_ROOT) { $env:AQUILUM_ANDROID_ROOT } else { "$env:LOCALAPPDATA\Android" }

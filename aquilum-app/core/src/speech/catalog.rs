@@ -149,7 +149,7 @@ pub(super) const ENGINE: Option<Engine> = Some(Engine {
     library: Library { name: "libsherpa-onnx-c-api.dylib", bytes: 4_629_056 },
 });
 
-#[cfg(all(target_os = "android", any(target_arch = "aarch64", target_arch = "x86_64")))]
+#[cfg(target_os = "android")]
 pub(super) const ENGINE: Option<Engine> = Some(Engine {
     archive: None,
     runtime: Library { name: "libsherpa-onnx-c-api.so", bytes: 0 },
@@ -160,6 +160,6 @@ pub(super) const ENGINE: Option<Engine> = Some(Engine {
     all(windows, any(target_arch = "x86_64", target_arch = "aarch64")),
     all(target_os = "linux", target_arch = "x86_64"),
     all(target_os = "macos", any(target_arch = "aarch64", target_arch = "x86_64")),
-    all(target_os = "android", any(target_arch = "aarch64", target_arch = "x86_64")),
+    target_os = "android",
 )))]
 pub(super) const ENGINE: Option<Engine> = None;

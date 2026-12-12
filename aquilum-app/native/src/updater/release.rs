@@ -24,6 +24,8 @@ fn target() -> Option<String> {
         "x86_64"
     } else if cfg!(target_arch = "aarch64") {
         "aarch64"
+    } else if cfg!(target_arch = "arm") {
+        "armv7"
     } else {
         return None;
     };

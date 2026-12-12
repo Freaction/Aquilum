@@ -20,7 +20,7 @@ Pop-Location
 if ($cargo -ne 0) { throw 'cargo ndk failed' }
 
 $task = if ($Release) { 'assembleRelease' } else { 'assembleDebug' }
-& $Gradle -p $android --quiet $task "-PappVersion=$version"
+& $Gradle -p $android --quiet $task "-PappVersion=$version" "-Pabi=$($Abi -join ',')"
 if ($LASTEXITCODE -ne 0) { throw 'gradle failed' }
 
 $kind = if ($Release) { 'release' } else { 'debug' }

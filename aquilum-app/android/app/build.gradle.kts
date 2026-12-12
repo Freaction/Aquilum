@@ -16,6 +16,7 @@ android {
         targetSdk = 36
         versionName = appVersion
         versionCode = appVersion.split('.').fold(0) { code, part -> code * 100 + part.toInt() }
+        providers.gradleProperty("abi").orNull?.let { ndk.abiFilters += it.split(',') }
     }
 
     signingConfigs {
