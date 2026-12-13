@@ -48,8 +48,8 @@
   <tr>
     <td><b>macOS</b><br><sub>12+</sub></td>
     <td>
-      <a href="https://github.com/Freaction/Aquilum/releases/download/v0.3.47/Aquilum_0.3.47_aarch64.dmg"><img src="https://img.shields.io/badge/Apple_Silicon_.dmg-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS Apple Silicon"></a>
-      <a href="https://github.com/Freaction/Aquilum/releases/download/v0.3.47/Aquilum_0.3.47_x64.dmg"><img src="https://img.shields.io/badge/Intel_.dmg-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS Intel"></a>
+      <a href="https://github.com/Freaction/Aquilum/releases/download/v0.3.47/Aquilum_0.3.47_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Apple_Silicon_.dmg-FFFFFF?style=for-the-badge&logo=apple&logoColor=black"><img src="https://img.shields.io/badge/Apple_Silicon_.dmg-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS Apple Silicon"></picture></a>
+      <a href="https://github.com/Freaction/Aquilum/releases/download/v0.3.47/Aquilum_0.3.47_x64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Intel_.dmg-FFFFFF?style=for-the-badge&logo=apple&logoColor=black"><img src="https://img.shields.io/badge/Intel_.dmg-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS Intel"></picture></a>
       <br><sub>Apple Silicon for Macs with M1 and newer, Intel for older Macs</sub>
     </td>
   </tr>
