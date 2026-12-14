@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use masonry::app::RenderRoot;
 use masonry::core::{ErasedAction, WidgetId};
 use masonry::kurbo::Point;
@@ -5,13 +7,17 @@ use masonry::kurbo::Point;
 use super::App;
 use super::confirm::Confirmed;
 use crate::i18n::{t, t_with};
-use crate::ui::update::{Splash, UpdateBar, update_bar};
+use crate::ui::icons;
+use crate::ui::progress::{Progress, Task};
+use crate::ui::settings::schema::format_size;
+use crate::ui::update::{UpdateBar, update_bar};
 use crate::ui::widgets::{Pressed, Slot};
 use crate::updater::Status;
 
 #[derive(Default)]
 pub(super) struct UpdateView {
     shown: Option<(Status, bool)>,
+    began: Option<Instant>,
     pub(super) splash: Option<WidgetId>,
     pub(super) bar: Option<(String, UpdateBar)>,
     pub(super) exporting: Option<WidgetId>,
@@ -26,15 +32,25 @@ impl App {
         let waiting = self.spoken.active();
         if self.update.shown.as_ref() != Some(&(status.clone(), waiting)) {
             self.update.shown = Some((status.clone(), waiting));
+            let task = |icon, version: &str, detail, percent, note, hint| Task { icon, title: t_with("update.plate", &[("version", version)]), detail: t(detail), percent: Some(percent), note, hint };
             let shown = match &status {
                 _ if waiting => None,
-                Status::Downloading { done, total, .. } => {
-                    let percent = total.filter(|t| *t > 0).map(|t| *done as f64 * 100.0 / t as f64);
-                    Some((t("update.downloading"), percent.map_or_else(|| t("update.preparing"), |p| format!("{}%", p.round())), percent))
-                }
-                Status::Ready(_) | Status::Installing => Some((t("update.installing"), t("update.willOpen"), Some(100.0))),
+                Status::Downloading { version, done, total } => Some(match total.filter(|total| *total > 0) {
+                    Some(total) => {
+                        let seconds = self.update.began.get_or_insert_with(Instant::now).elapsed().as_secs_f64();
+                        let left = (*done > 0 && seconds >= 1.0).then(|| seconds * (total - done) as f64 / *done as f64);
+                        let hint = left.map_or_else(String::new, |left| t_with("update.left", &[("time", &crate::dates::clock(left))]));
+                        let note = t_with("update.size", &[("done", &format_size(*done)), ("total", &format_size(total))]);
+                        task(icons::DOWNLOAD, version, "update.downloading", *done as f64 * 100.0 / total as f64, note, hint)
+                    }
+                    None => Task { percent: None, ..task(icons::DOWNLOAD, version, "update.downloading", 0.0, t("update.preparing"), String::new()) },
+                }),
+                Status::Ready(version) | Status::Installing(version) => Some(task(icons::REFRESH_CW, version, "update.applying", 100.0, t("update.willOpen"), String::new())),
                 _ => None,
             };
+            if !matches!(status, Status::Downloading { .. }) {
+                self.update.began = None;
+            }
             splash(root, &mut self.update.splash, shown);
             if let Status::ManualRequired { version, url } = &status {
                 self.show_manual_update_dialog(root, version, url);
@@ -107,13 +123,13 @@ impl App {
 }
 
 /// Заставка ожидания в своём слое: показать, обновить или убрать (`None`). Её показывают загрузка обновления и «Поделиться».
-pub(super) fn splash(root: &mut RenderRoot, layer: &mut Option<WidgetId>, shown: Option<(String, String, Option<f64>)>) {
+pub(super) fn splash(root: &mut RenderRoot, layer: &mut Option<WidgetId>, shown: Option<Task>) {
     match (shown, *layer) {
-        (Some((title, detail, progress)), Some(id)) => {
-            root.edit_widget(id, |mut w| Splash::set(&mut w.downcast(), title, detail, progress));
+        (Some(task), Some(id)) => {
+            root.edit_widget(id, |mut w| Progress::set(&mut w.downcast(), task));
         }
-        (Some((title, detail, progress)), None) => {
-            let widget = Splash::new(title, detail, progress);
+        (Some(task), None) => {
+            let widget = Progress::overlay(task);
             *layer = Some(widget.id());
             root.add_layer(widget, Point::ORIGIN);
         }

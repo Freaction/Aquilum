@@ -4,19 +4,13 @@ use masonry::core::{
     UpdateCtx, Widget, WidgetPod,
 };
 use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, Axis, Point, Rect, RoundedRect, Size, Stroke};
+use masonry::kurbo::{Axis, Point, Rect, Size};
 use masonry::widgets::Flex;
 use masonry::layout::{LenReq, Length};
 
 use super::{CardSize, DialogAnswer, Modal};
 use crate::ui::keymap::{self, Command, Scope};
-use crate::render::fade::Fade;
-use crate::ui::menu::{box_shadow, shadow_reach};
-use crate::ui::theme;
 use crate::ui::tokens::size;
-
-const LIFT: f64 = 8.0;
-const SHRINK: f64 = 0.02;
 
 impl Widget for Modal {
     type Action = DialogAnswer;
@@ -98,36 +92,10 @@ impl Widget for Modal {
     }
 
     fn paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
-        let t = theme::current();
         let window = ctx.content_box();
-        let fullscreen = self.card_rect.width() >= window.width() - 1.0 && self.card_rect.height() >= window.height() - 1.0;
-        match self.id.get().filter(|_| self.intro.running() || self.closing) {
-            Some(id) => {
-                let v = if self.closing { self.intro.reversed() } else { self.intro.value() };
-                let center = self.card_rect.center().to_vec2();
-                let scale = 1.0 - SHRINK * (1.0 - v);
-                let transform = Affine::translate((0.0, LIFT * (1.0 - v))) * Affine::translate(center) * Affine::scale(scale) * Affine::translate(-center);
-                let bounds = self.card_rect.inflate(shadow_reach(t.dialog_shadow), shadow_reach(t.dialog_shadow));
-                crate::render::fade::publish_fade(id, Fade { backdrop: t.dialog_overlay_bg.multiply_alpha(v as f32), bounds, transform, alpha: v as f32 });
-            }
-            None => {
-                if let Some(id) = self.id.get() {
-                    crate::render::fade::publish_covers(id, fullscreen);
-                }
-                if !fullscreen {
-                    painter.fill(window, t.dialog_overlay_bg).draw();
-                }
-            }
-        }
-        if fullscreen {
-            painter.fill(self.card_rect, t.dialog_bg).draw();
-        } else {
-            let shape = RoundedRect::from_rect(self.card_rect, size::DIALOG_RADIUS);
-            box_shadow(painter, shape, t.dialog_shadow);
-            painter.fill(shape, t.dialog_bg).draw();
-            let border = RoundedRect::from_rect(self.card_rect.inflate(-0.5, -0.5), size::DIALOG_RADIUS - 0.5);
-            painter.stroke(&border, &Stroke::new(size::BORDER_1), t.dialog_border).draw();
-        }
+        let shown = (self.intro.running() || self.closing).then(|| if self.closing { self.intro.reversed() } else { self.intro.value() });
+        super::backdrop(painter, &self.id, window, self.card_rect, shown);
+        super::frame(painter, window, self.card_rect);
     }
 
     fn accessibility_role(&self) -> Role {

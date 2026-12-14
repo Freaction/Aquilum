@@ -25,7 +25,7 @@ pub enum Status {
     Available(Release),
     Downloading { version: String, done: u64, total: Option<u64> },
     Ready(String),
-    Installing,
+    Installing(String),
     Failed(String),
     ManualRequired { version: String, url: String },
 }
@@ -63,7 +63,7 @@ impl Updater {
     }
 
     fn busy(&self) -> bool {
-        matches!(self.status(), Status::Checking | Status::Downloading { .. } | Status::Ready(_) | Status::Installing)
+        matches!(self.status(), Status::Checking | Status::Downloading { .. } | Status::Ready(_) | Status::Installing(_))
     }
 
     pub fn check(&self) {
@@ -115,13 +115,19 @@ impl Updater {
         let mut reader = response.into_reader();
         let mut data = Vec::with_capacity(total.unwrap_or(0) as usize);
         let mut buffer = vec![0u8; CHUNK];
+        let step = |done: u64| total.filter(|total| *total > 0).map_or(done >> 20, |total| done * 100 / total);
+        let mut shown = step(0);
         loop {
             let read = reader.read(&mut buffer).map_err(|e| e.to_string())?;
             if read == 0 {
                 break;
             }
             data.extend_from_slice(&buffer[..read]);
-            self.set(Status::Downloading { version: release.version.clone(), done: data.len() as u64, total });
+            let done = data.len() as u64;
+            if step(done) != shown {
+                shown = step(done);
+                self.set(Status::Downloading { version: release.version.clone(), done, total });
+            }
         }
         verify(&data, &release.signature, PUBLIC_KEY)?;
         *self.payload.lock().unwrap_or_else(|e| e.into_inner()) = Some((release.version.clone(), release.url.clone(), data));
@@ -152,11 +158,9 @@ impl Updater {
     }
 
     pub fn take_ready(&self) -> Option<(String, String, Vec<u8>)> {
-        if !matches!(self.status(), Status::Ready(_)) {
-            return None;
-        }
+        let Status::Ready(version) = self.status() else { return None };
         let payload = self.payload.lock().unwrap_or_else(|e| e.into_inner()).take()?;
-        self.set(Status::Installing);
+        self.set(Status::Installing(version));
         Some(payload)
     }
 }

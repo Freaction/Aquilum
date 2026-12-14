@@ -1,6 +1,7 @@
 mod buttons;
 mod hero;
 mod panels;
+mod progress;
 mod search_dialog;
 mod settings_dialog;
 mod tree;
@@ -30,9 +31,7 @@ impl Scene<'_> {
     }
 }
 
-#[test]
-#[ignore = "снимки для просмотра глазами"]
-fn snapshot_tree_menu_dialog() {
+fn each_theme(mut shoot: impl FnMut(&Scene, &str)) {
     let _theme = theme::test_lock();
     let vault = crate::test_dir::tempdir();
     let data = crate::test_dir::tempdir();
@@ -43,20 +42,32 @@ fn snapshot_tree_menu_dialog() {
         std::fs::write(vault.path().join(note), "").unwrap();
     }
     crate::i18n::set_language("ru");
-    let config = aquilum_core::settings::models::AppConfig::default();
-    for (dark, suffix) in [(true, "dark"), (false, "light")] {
-        let mode = if dark { "dark" } else { "light" };
+    for (mode, suffix) in [("dark", "dark"), ("light", "light")] {
         theme::apply_setting(mode, false, "");
-        let scene = Scene { vault: vault.path(), data: data.path(), suffix };
-        buttons::snapshot(&scene);
-        tree::snapshots(&scene);
-        panels::snapshots(&scene);
-        search_dialog::snapshot(&scene);
-        workspaces_dialog::snapshots(&scene);
-        hero::snapshots(&scene);
-        theme::apply_setting(mode, false, "#e05a2b");
-        settings_dialog::primary(&scene, &config);
-        theme::apply_setting(mode, false, "");
-        settings_dialog::snapshots(&scene, &config);
+        shoot(&Scene { vault: vault.path(), data: data.path(), suffix }, mode);
     }
+}
+
+#[test]
+#[ignore = "снимки для просмотра глазами"]
+fn snapshot_tree_menu_dialog() {
+    let config = aquilum_core::settings::models::AppConfig::default();
+    each_theme(|scene, mode| {
+        buttons::snapshot(scene);
+        tree::snapshots(scene);
+        panels::snapshots(scene);
+        search_dialog::snapshot(scene);
+        workspaces_dialog::snapshots(scene);
+        hero::snapshots(scene);
+        theme::apply_setting(mode, false, "#e05a2b");
+        settings_dialog::primary(scene, &config);
+        theme::apply_setting(mode, false, "");
+        settings_dialog::snapshots(scene, &config);
+    });
+}
+
+#[test]
+#[ignore = "снимки для просмотра глазами"]
+fn snapshot_progress() {
+    each_theme(|scene, _| progress::snapshots(scene));
 }

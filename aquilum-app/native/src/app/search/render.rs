@@ -3,11 +3,14 @@ use aquilum_core::search::models::SearchIndexState;
 use aquilum_core::text::matcher::Matcher;
 use masonry::app::RenderRoot;
 use masonry::core::{NewWidget, Widget};
+use masonry::properties::types::{CrossAxisAlignment, MainAxisAlignment};
+use masonry::widgets::Flex;
 
 use super::{App, Popup};
 use crate::i18n::{plural, t, t_with};
 use crate::ui::handle::Handle;
 use crate::ui::icons;
+use crate::ui::progress::{Progress, Task};
 use crate::ui::scroll::ScrollArea;
 use crate::ui::search::{self, CardData, Placeholder, ResultCard};
 use crate::ui::widgets::Slot;
@@ -38,7 +41,9 @@ impl App {
             empty(icons::SEARCH, "search.title", t("search.titleHint"))
         } else if state.results.is_empty() && indexing {
             let scanned = state.status.as_ref().map_or(0, |s| s.scanned_documents).to_string();
-            empty(icons::SEARCH, "search.indexing", t_with("search.indexingHint", &[("count", &scanned)]))
+            let note = t_with("search.indexingHint", &[("count", &scanned)]);
+            let task = Task { icon: icons::SEARCH, title: t("search.index"), detail: t("search.indexing"), percent: None, note, hint: String::new() };
+            NewWidget::new(Flex::column().main_axis_alignment(MainAxisAlignment::Center).cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(Progress::inline(task))).erased()
         } else if state.results.is_empty() {
             empty(icons::SEARCH_X, "search.noResults", t_with("search.createHint", &[("shortcut", "Shift + ↵")]))
         } else {

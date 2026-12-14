@@ -28,6 +28,7 @@ pub enum SyncStatus {
     Running(Progress),
     Deletions { planned: usize, synced: usize },
     Offline,
+    Paused,
     Unsynced { files: usize, first: String, problem: Problem },
     Full(Space),
     Failed(Problem),

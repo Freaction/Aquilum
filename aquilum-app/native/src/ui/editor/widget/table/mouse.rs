@@ -152,7 +152,7 @@ impl TextEditor {
         cell.doc.link_at(at)
     }
 
-    pub(in super::super) fn table_cursor(&self, point: Point) -> Option<CursorIcon> {
+    pub(in super::super) fn table_cursor(&self, point: Point, touch: bool) -> Option<CursorIcon> {
         let held = match self.table.as_ref().map_or(Drag::None, |s| s.drag) {
             Drag::None => None,
             Drag::Cells { .. } => Some(CursorIcon::Text),
@@ -165,6 +165,9 @@ impl TextEditor {
             Some(match hit {
                 Hit::Thumb => CursorIcon::Grab,
                 Hit::Cell(..) if self.doc.table_at(start).is_some_and(|(_, view)| self.cell_link(view, start, hit).is_some()) => CursorIcon::Pointer,
+                Hit::Cell(r, c, _) if touch && !self.table.as_ref().is_some_and(|s| s.start == start && s.active == self.doc.table_at(start).map(|(_, view)| view.model.anchor(r, c))) => {
+                    CursorIcon::Cell
+                }
                 Hit::Cell(..) => CursorIcon::Text,
                 Hit::Column(_) | Hit::Row(_) => CursorIcon::Move,
                 Hit::ColumnBorder(_) => CursorIcon::ColResize,

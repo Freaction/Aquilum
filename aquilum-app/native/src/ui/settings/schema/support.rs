@@ -24,7 +24,7 @@ pub(super) fn bound(label: String, description: Option<String>, control: Control
 }
 
 pub(super) fn info(label: String, description: Option<String>, control: Control) -> Row {
-    Row { label, description, control, setter: None, code: None, countdown: None, logo: None, tag: None, nested: Vec::new(), alert: false }
+    Row { label, description, control, setter: None, code: None, countdown: None, logo: None, tag: None, nested: Vec::new(), alert: false, press: None }
 }
 
 pub(super) fn index(value: &Value) -> usize {
@@ -108,4 +108,16 @@ pub(super) fn font_rows(
         ),
         row(t("settings.font.size"), None, Control::Number(Number::font_size(font.font_size_base)), set_size),
     ]
+}
+
+impl Row {
+    pub(super) fn whole(mut self) -> Self {
+        if let Control::Buttons(buttons) | Control::Syncing(buttons) = &mut self.control
+            && let [button] = buttons.as_slice()
+        {
+            self.press = Some(button.action.clone());
+            buttons.clear();
+        }
+        self
+    }
 }

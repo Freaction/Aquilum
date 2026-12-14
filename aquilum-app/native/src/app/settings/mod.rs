@@ -63,6 +63,7 @@ impl App {
         Context {
             workspace,
             scale: self.interface.scale(),
+            compact: self.interface.screen().compact,
             home_page,
             mcp: Some(self.workspace.core.mcp.status()),
             copied,

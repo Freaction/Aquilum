@@ -21,7 +21,7 @@ pub(super) fn format_locale(value: f64, digits: usize) -> String {
     }
 }
 
-pub(super) fn format_size(bytes: u64) -> String {
+pub(crate) fn format_size(bytes: u64) -> String {
     if bytes < 1024 {
         return t_with("settings.trash.bytes", &[("value", &format_locale(bytes as f64, 0))]);
     }

@@ -9,7 +9,7 @@ use masonry::widgets::Flex;
 use super::Binding;
 use super::control::{LEADING, control_widget, status};
 use super::row::SettingRow;
-use super::schema::{Block, Control, Row, Tone};
+use super::schema::{Action, Block, Control, Row, Tone};
 use crate::ui::scroll::ScrollArea;
 use crate::ui::text::selectable;
 use crate::ui::tokens::{number, size};
@@ -71,7 +71,18 @@ fn row_widget(mut row: Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWid
         Some(logo) => NewWidget::new(Flex::row().with_fixed(LogoView::new(logo)).with(text, 1.0)).with_props(PropertySet::new().with(Gap::new(Length::px(size::GAP_LG)))),
         None => text,
     };
-    let line = SettingRow::new(text, control_widget(&row, bindings));
+    let control = match &row.press {
+        Some(action) => {
+            let sign = if matches!(action, Action::Menu(_)) { icons::MORE_HORIZONTAL } else { icons::CHEVRON_RIGHT };
+            let chevron = IconView::new(sign, size::SIZE_20, size::SIZE_16, number::ICON_BUTTON_ICON_STROKE, |t| t.icon_muted);
+            NewWidget::new(Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(control_widget(&row, bindings)).with_fixed(chevron)).erased()
+        }
+        None => control_widget(&row, bindings),
+    };
+    let line = SettingRow::new(text, control, row.press.is_some());
+    if let Some(action) = row.press.clone() {
+        bindings.insert(line.id(), Binding::Button(action));
+    }
     let Some(below) = below else {
         return line.with_props(PropertySet::new().with(Padding::from_vh(Length::px(size::GAP_XL), Length::ZERO))).erased();
     };

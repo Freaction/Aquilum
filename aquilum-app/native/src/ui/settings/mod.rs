@@ -4,7 +4,7 @@ pub mod schema;
 mod control;
 mod layout;
 mod panes;
-mod row;
+pub(crate) mod row;
 
 use std::collections::HashMap;
 

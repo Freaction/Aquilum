@@ -11,13 +11,13 @@ pub fn update_row(status: &Status) -> Row {
         Status::Latest => t("settings.system.updatesLatest"),
         Status::Available(release) => t_with("settings.system.updatesAvailable", &[("version", &release.version)]),
         Status::Downloading { version, .. } | Status::Ready(version) => t_with("settings.system.updatesInstalling", &[("version", version)]),
-        Status::Installing => t("update.installing"),
+        Status::Installing(_) => t("update.installing"),
         Status::Failed(message) => t_with("settings.system.updatesFailed", &[("message", message)]),
         Status::ManualRequired { version, .. } => t_with("settings.system.updatesManualRequired", &[("version", version)]),
     };
     let button = match status {
         Status::Available(_) => Button::new(t("settings.system.installUpdate"), Action::InstallUpdate),
-        Status::Checking | Status::Downloading { .. } | Status::Ready(_) | Status::Installing => Button::new(t("settings.system.checkUpdates"), Action::CheckUpdates).enabled(false),
+        Status::Checking | Status::Downloading { .. } | Status::Ready(_) | Status::Installing(_) => Button::new(t("settings.system.checkUpdates"), Action::CheckUpdates).enabled(false),
         Status::ManualRequired { url, .. } => Button::new(t("settings.system.downloadManual"), Action::OpenUrl(url.clone())),
         _ => Button::new(t("settings.system.checkUpdates"), Action::CheckUpdates),
     };

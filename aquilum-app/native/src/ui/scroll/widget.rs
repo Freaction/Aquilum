@@ -77,6 +77,8 @@ impl<W: Widget> Widget for ScrollArea<W> {
                 Axis::Vertical => (target.y0, target.y1),
                 Axis::Horizontal => (target.x0, target.x1),
             };
+            let room = ((self.view() - (end - start)) / 2.0).clamp(0.0, size::SPACE_24);
+            let (start, end) = (start - room, end + room);
             if start < self.offset {
                 self.offset = start;
             } else if end > self.offset + self.view() {

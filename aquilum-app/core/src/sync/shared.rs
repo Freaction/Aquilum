@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use std::sync::{Condvar, Mutex, MutexGuard};
 
 pub(super) const BACKUP_MARK: &str = "backup";
+pub(super) const PAUSED_MARK: &str = "paused";
 pub(super) const FRESH: &[u8] = b"new";
 const PATIENCE: Duration = Duration::from_secs(30);
 
@@ -75,6 +76,10 @@ impl Shared {
 
     pub(super) fn assign(&self, backup: bool) -> Result<(), super::SyncError> {
         super::role::assign(&*(self.open)(&self.folder, "")?, backup)
+    }
+
+    pub(super) fn paused(&self) -> bool {
+        self.folder.join(PAUSED_MARK).is_file()
     }
 
     pub(super) fn connected(&self) -> bool {

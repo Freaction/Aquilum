@@ -63,9 +63,14 @@ function Stop-App($process) {
 function Build {
     Write-Host ''
     Write-Host ("[{0:HH:mm:ss}] сборка..." -f (Get-Date)) -ForegroundColor Cyan
+    $old = "$exe.old"
+    Remove-Item $old -Force -ErrorAction SilentlyContinue
+    if (Test-Path $exe) { Move-Item $exe $old -Force }
     Push-Location $app
     try { & cargo @cargoArgs } finally { Pop-Location }
-    $LASTEXITCODE -eq 0
+    $built = $LASTEXITCODE -eq 0
+    if (-not (Test-Path $exe) -and (Test-Path $old)) { Move-Item $old $exe }
+    $built
 }
 
 Get-Process aquilum-app, aquilum-native -ErrorAction SilentlyContinue | ForEach-Object { Stop-App $_ }

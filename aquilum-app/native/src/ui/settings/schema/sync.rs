@@ -54,6 +54,7 @@ fn status(state: &CloudState) -> String {
         SyncStatus::Login => t(if state.cloud.address().is_some() { "settings.sync.verifying" } else { "settings.sync.login" }),
         SyncStatus::Deletions { planned, synced } => t_with("settings.sync.deletions", &[("planned", &planned.to_string()), ("synced", &synced.to_string())]),
         SyncStatus::Offline => t("settings.sync.offline"),
+        SyncStatus::Paused => t("settings.sync.paused"),
         SyncStatus::Running(progress) if progress.total == 0 => t("settings.sync.checking"),
         SyncStatus::Running(_) => t(&role(state, "Running")),
         SyncStatus::Ready => match state.last {
@@ -83,18 +84,20 @@ fn running(progress: &Progress) -> String {
 fn provider(state: &CloudState, backup: bool, signing: bool) -> Control {
     let cloud = state.cloud;
     let promote = state.backup.then(|| button("makeMain", Action::SyncMakeMain(cloud)));
-    let more = button("more", Action::Menu(promote.into_iter().chain([button("disconnect", Action::SyncDisconnect(cloud))]).collect())).icon(ButtonIcon::More);
+    let paused = state.status == SyncStatus::Paused;
+    let pause = button(if paused { "resume" } else { "pause" }, Action::SyncPause(cloud, !paused));
+    let more = button("more", Action::Menu(promote.into_iter().chain([pause, button("disconnect", Action::SyncDisconnect(cloud))]).collect())).icon(ButtonIcon::More);
     match state.status {
         SyncStatus::Off(_) if signing => Control::Buttons(Vec::new()),
         SyncStatus::Off(_) => Control::Buttons(vec![button("connect", Action::SyncConnect(cloud, backup))]),
         SyncStatus::Login => Control::Buttons(vec![button("cancel", Action::SyncDisconnect(cloud))]),
         SyncStatus::Deletions { .. } => Control::Buttons(vec![button("allowDeletions", Action::SyncAllowDeletions(cloud)), more]),
         SyncStatus::Running(_) => Control::Syncing(vec![more]),
-        SyncStatus::Ready | SyncStatus::Offline | SyncStatus::Unsynced { .. } | SyncStatus::Full(_) | SyncStatus::Failed(_) => Control::Buttons(vec![more]),
+        SyncStatus::Ready | SyncStatus::Offline | SyncStatus::Paused | SyncStatus::Unsynced { .. } | SyncStatus::Full(_) | SyncStatus::Failed(_) => Control::Buttons(vec![more]),
     }
 }
 
-fn cloud_row(state: &CloudState, main: Option<Cloud>, draft: Option<&SignIn>) -> Row {
+fn cloud_row(state: &CloudState, main: Option<Cloud>, draft: Option<&SignIn>, compact: bool) -> Row {
     let backup = main.is_some_and(|main| main != state.cloud);
     let draft = draft.filter(|draft| draft.cloud == state.cloud && matches!(state.status, SyncStatus::Off(_)));
     let hint = if backup && draft.is_none() && state.status == SyncStatus::Off(None) {
@@ -117,6 +120,9 @@ fn cloud_row(state: &CloudState, main: Option<Cloud>, draft: Option<&SignIn>) ->
         Cloud::Nextcloud => &logos::NEXTCLOUD,
         Cloud::Webdav => &logos::WEBDAV,
     });
+    if compact && state.status != SyncStatus::Login {
+        row = row.whole();
+    }
     if state.status == SyncStatus::Offline && let Some(due) = state.due {
         row.description = None;
         row.countdown = Some((due, offline_retry as fn(u64) -> String));
@@ -156,7 +162,7 @@ pub(super) fn sync(_config: &AppConfig, ctx: &Context) -> Vec<Block> {
     let main = ctx.clouds.iter().find(|state| !state.backup && !matches!(state.status, SyncStatus::Off(_))).map(|state| state.cloud);
     let mut clouds: Vec<&CloudState> = ctx.clouds.iter().collect();
     clouds.sort_by_key(|state| (main != Some(state.cloud), !state.status.connected()));
-    let mut blocks = vec![Block { title: t("settings.sync.providers"), rows: clouds.into_iter().map(|state| cloud_row(state, main, ctx.sign_in.as_ref())).collect() }];
+    let mut blocks = vec![Block { title: t("settings.sync.providers"), rows: clouds.into_iter().map(|state| cloud_row(state, main, ctx.sign_in.as_ref(), ctx.compact)).collect() }];
     let connected: Vec<&CloudState> = ctx.clouds.iter().filter(|state| state.status.connected()).collect();
     let Some(vault) = ctx.vault_sync.filter(|_| !connected.is_empty()) else { return blocks };
     let mut schedule = vault_row("enabled", Control::Switch(vault.enabled), |sync, value| sync.enabled = flag(value));

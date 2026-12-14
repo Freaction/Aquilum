@@ -19,7 +19,7 @@ pub fn beside(trigger: Rect, wanted: Size, area: Rect, axis: Axis, centered: boo
     let cross = axis.cross();
     let ((low, high), (from, to)) = (span(trigger, cross), span(area, cross));
     let width = wanted.get_coord(cross);
-    let lead = if centered { (low + high - width) / 2.0 } else { low };
+    let lead = if centered { (low + high - width) / 2.0 } else if low + high > from + to { high - width } else { low };
     (axis.pack_point(main, lead.min(to - width - margin).max(from + margin)).round(), fitted)
 }
 

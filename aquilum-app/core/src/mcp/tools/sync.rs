@@ -111,6 +111,7 @@ fn status_value(status: &SyncStatus) -> Value {
             "synced": synced,
         }),
         SyncStatus::Offline => json!({ "state": "offline" }),
+        SyncStatus::Paused => json!({ "state": "paused" }),
         SyncStatus::Unsynced { files, first, problem } => json!({
             "state": "unsynced",
             "files": files,

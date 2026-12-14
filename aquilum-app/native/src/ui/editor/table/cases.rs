@@ -202,6 +202,6 @@ fn the_cell_menu_starts_with_copying_the_whole_table() {
     let t = table("| a | b |\n| --- | --- |\n| 1 | 2 |");
     let view = blank_view(&t);
     let mut session = Session::new(0);
-    assert_eq!(session.context(&view, 1, 0)[0], (Command::Copy, true));
+    assert_eq!(session.context(&view, 1, 0, None)[0], (Command::Copy, true));
     assert!(matches!(session.run(&view, Command::Copy), Outcome::Copy(text) if text == t.serialize()));
 }

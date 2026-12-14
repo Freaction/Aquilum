@@ -181,7 +181,7 @@ fn one_list_shows_every_cloud_with_its_role_and_hides_rare_actions_in_a_menu() {
     let (rest, clouds) = view(&ctx);
     assert_eq!(rest, [t("settings.sync.settings")]);
     assert_eq!((&clouds[0].0, &clouds[0].1), (&yandex, &main), "основное облако стоит первым");
-    assert_eq!(menu(&clouds[0].2), [Action::SyncDisconnect(Yandex)]);
+    assert_eq!(menu(&clouds[0].2), [Action::SyncPause(Yandex, true), Action::SyncDisconnect(Yandex)]);
     assert_eq!(clouds[1], (dropbox.clone(), None, vec![Action::SyncConnect(Dropbox, true)]), "второе подключается только копией");
 
     ctx.clouds[0].status = SyncStatus::Offline;
@@ -189,7 +189,7 @@ fn one_list_shows_every_cloud_with_its_role_and_hides_rare_actions_in_a_menu() {
     ctx.clouds[0].due = Some(std::time::Instant::now() + std::time::Duration::from_secs(30));
     let (_, clouds) = view(&ctx);
     assert_eq!((&clouds[1].0, &clouds[1].1), (&dropbox, &copy));
-    assert_eq!(menu(&clouds[1].2), [Action::SyncMakeMain(Dropbox), Action::SyncDisconnect(Dropbox)]);
+    assert_eq!(menu(&clouds[1].2), [Action::SyncMakeMain(Dropbox), Action::SyncPause(Dropbox, true), Action::SyncDisconnect(Dropbox)]);
     let row = blocks(Section::Sync, &config, &ctx).remove(0).rows.remove(1);
     assert_eq!(row.countdown.map(|(_, text)| text(30)), Some(t_with("settings.sync.offlineRetry", &[("time", "0:30")])));
 

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::release::{ENDPOINT, PUBLIC_KEY, newer, verify};
+use super::release::{ENDPOINT, PUBLIC_KEY, Release, newer, verify};
 use super::{Status, Updater};
 
 #[test]
@@ -103,4 +103,30 @@ fn verifies_real_release_signature() {
     verify(&data, platform["signature"].as_str().unwrap(), PUBLIC_KEY).unwrap();
     data[100] ^= 1;
     assert!(verify(&data, platform["signature"].as_str().unwrap(), PUBLIC_KEY).is_err());
+}
+
+#[test]
+fn a_fast_download_wakes_the_window_once_per_percent_not_per_chunk() {
+    use std::io::{Read, Write};
+    use std::sync::atomic::AtomicUsize;
+    const SIZE: usize = 16 * 1024 * 1024;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/Aquilum.exe", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut head = [0u8; 4096];
+        let _ = stream.read(&mut head).unwrap();
+        stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {SIZE}\r\nConnection: close\r\n\r\n").as_bytes()).unwrap();
+        stream.write_all(&vec![7u8; SIZE]).unwrap();
+    });
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&wakes);
+    let updater = Updater::new(tempfile::tempdir().unwrap().keep(), Arc::new(move || {
+        counted.fetch_add(1, Ordering::Relaxed);
+    }));
+    let release = Release { version: "9.9.9".into(), url, signature: String::new() };
+    assert!(updater.download(&release).is_err(), "без подписи файл не принимается");
+    server.join().unwrap();
+    let woken = wakes.load(Ordering::Relaxed);
+    assert!(woken <= 102, "окно разбужено {woken} раз за 16 МБ: перерисовка не успевает, плашка стоит на первом кадре");
 }

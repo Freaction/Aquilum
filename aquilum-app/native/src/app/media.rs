@@ -65,7 +65,14 @@ impl App {
     /// Заставка «Сохраняем присланное» — от начала копирования в Java до новой заметки.
     #[cfg(any(target_os = "android", test))]
     pub fn sharing(&mut self, root: &mut RenderRoot, busy: bool) {
-        let shown = busy.then(|| (crate::i18n::t("share.saving"), crate::i18n::t("share.copying"), None));
+        let shown = busy.then(|| crate::ui::progress::Task {
+            icon: crate::ui::icons::INBOX,
+            title: crate::i18n::t("share.title"),
+            detail: crate::i18n::t("share.copying"),
+            percent: None,
+            note: String::new(),
+            hint: String::new(),
+        });
         super::update::splash(root, &mut self.update.sharing, shown);
     }
 

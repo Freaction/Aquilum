@@ -9,6 +9,7 @@ pub mod note;
 pub mod editor;
 pub mod scroll;
 pub mod update;
+pub mod progress;
 pub mod notice;
 pub mod search;
 pub mod find;

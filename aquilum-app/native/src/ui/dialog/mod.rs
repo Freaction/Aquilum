@@ -1,3 +1,4 @@
+mod backdrop;
 mod confirm;
 mod modal;
 mod widget;
@@ -12,6 +13,7 @@ use super::text::label;
 use super::tokens::size;
 use super::widgets::{Intro, Leading, Rule, spaced};
 
+pub use backdrop::{backdrop, frame};
 pub use confirm::{ConfirmDialog, DialogIds};
 
 #[derive(Clone, Copy, Debug, PartialEq)]

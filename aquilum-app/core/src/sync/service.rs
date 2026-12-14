@@ -1,7 +1,7 @@
 use super::decide::edited;
 use super::records::{Large, Size};
 use super::scan::relative;
-use super::shared::{mark, Shared, FRESH};
+use super::shared::{mark, Shared, FRESH, PAUSED_MARK};
 use super::state::SyncStatus;
 use super::worker::{listen, work, Open};
 use super::{account, Cloud, SyncError};
@@ -44,7 +44,20 @@ impl SyncService {
     }
 
     pub fn status(&self) -> SyncStatus {
-        self.shared.lock().status(self.shared.connected())
+        let status = self.shared.lock().status(self.shared.connected());
+        if status.connected() && self.shared.paused() { SyncStatus::Paused } else { status }
+    }
+
+    pub fn pause(&self, paused: bool) -> io::Result<()> {
+        let path = self.shared.folder.join(PAUSED_MARK);
+        if paused {
+            fs::write(path, b"")?;
+            self.shared.change(|state| (state.epoch, state.running) = (state.epoch + 1, None));
+        } else {
+            crate::files::missing_ok(fs::remove_file(path))?;
+            self.shared.request(Duration::ZERO);
+        }
+        Ok(())
     }
 
     pub fn vault_root(&self) -> Option<PathBuf> {

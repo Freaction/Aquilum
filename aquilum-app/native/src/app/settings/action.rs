@@ -7,6 +7,7 @@ use super::{App, Effect, OpenMenu, Outcome, Popup};
 use crate::ui::dialog::DialogAnswer;
 use crate::ui::menu::{Menu, MenuChoice};
 use crate::ui::settings::Binding;
+use crate::ui::settings::row::SettingRow;
 use crate::ui::settings::controls::{Changed, DropdownButton, Picked};
 use crate::ui::settings::schema::{Action, Value};
 use crate::ui::widgets::Pressed;
@@ -144,7 +145,8 @@ impl App {
                 Action::Menu(items) => {
                     let labels: Vec<&str> = items.iter().map(|item| item.label.as_str()).collect();
                     let list = Menu::new("", &labels);
-                    let (layer, trigger) = (list.id(), root.get_widget(id).map(|button| button.ctx().bounding_box()));
+                    let anchor = |button: masonry::core::WidgetRef<'_, dyn masonry::core::Widget>| button.downcast::<SettingRow>().and_then(|row| row.children().last().map(|sign| sign.ctx().bounding_box()));
+                    let (layer, trigger) = (list.id(), root.get_widget(id).map(|button| anchor(button).unwrap_or_else(|| button.ctx().bounding_box())));
                     root.add_layer(list, Point::ZERO);
                     self.place_layer(root, layer, trigger.unwrap_or_default());
                     root.focus_on(Some(layer));

@@ -46,6 +46,7 @@ pub struct CloudState {
 pub struct Context {
     pub workspace: Option<PathBuf>,
     pub scale: f64,
+    pub compact: bool,
     pub home_page: String,
     pub mcp: Option<McpStatus>,
     pub copied: Option<usize>,
@@ -63,7 +64,7 @@ pub struct Context {
 impl Context {
     #[cfg(test)]
     pub fn new(scale: f64) -> Self {
-        Context { workspace: None, scale, home_page: String::new(), mcp: None, copied: None, trash_page: 0, autostart: None, update: None, clouds: Cloud::ALL.iter().map(|&cloud| CloudState { cloud, status: SyncStatus::Off(None), due: None, last: None, backup: false }).collect(), sign_in: None, vault_sync: None, sync_large: Vec::new(), sync_size: Size::default(), dictation: None }
+        Context { workspace: None, scale, compact: false, home_page: String::new(), mcp: None, copied: None, trash_page: 0, autostart: None, update: None, clouds: Cloud::ALL.iter().map(|&cloud| CloudState { cloud, status: SyncStatus::Off(None), due: None, last: None, backup: false }).collect(), sign_in: None, vault_sync: None, sync_large: Vec::new(), sync_size: Size::default(), dictation: None }
     }
 }
 
@@ -76,6 +77,7 @@ pub enum Action {
     SyncDisconnect(Cloud),
     SyncAllowDeletions(Cloud),
     SyncMakeMain(Cloud),
+    SyncPause(Cloud, bool),
     Menu(Vec<Button>),
     Reveal(String),
     SyncSend(Vec<String>),
@@ -181,6 +183,7 @@ pub struct Row {
     pub tag: Option<(String, Tone)>,
     pub nested: Vec<Row>,
     pub alert: bool,
+    pub press: Option<Action>,
 }
 
 pub struct Block {

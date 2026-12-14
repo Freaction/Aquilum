@@ -89,7 +89,8 @@
     "unavailableHint": "Could not open the search index",
     "title": "Search the knowledge base",
     "titleHint": "A note name or its text. \"phrase\" — exact, -word — without it, #word — in a heading",
-    "indexing": "Building the search index",
+    "index": "Search index",
+    "indexing": "Building…",
     "indexingHint": "Notes processed: {{count}}",
     "createHint": "{{shortcut}} — create a note",
     "clear": "Clear the search",
@@ -522,6 +523,9 @@
       "unsynced": "{{problem}}. Not synced: {{files}}",
       "full": "The cloud is full, {{missing}} short. Free up space or change the plan",
       "fullUnknown": "The cloud is full. Free up space or change the plan",
+      "pause": "Pause",
+      "resume": "Resume",
+      "paused": "Paused",
       "badLogin": "Wrong login or password",
       "signInFailed": "Could not sign in: {{problem}}",
       "problems": {
@@ -736,7 +740,11 @@
   },
   "update": {
     "installing": "Installing the update",
-    "downloading": "Downloading the update",
+    "plate": "Update {{version}}",
+    "downloading": "Downloading…",
+    "applying": "Installing…",
+    "size": "{{done}} of {{total}}",
+    "left": "{{time}} left",
     "willOpen": "The app will open automatically",
     "preparing": "Preparing the new version",
     "manualTitle": "Automatic update failed",
@@ -745,12 +753,13 @@
     "install": "Update"
   },
   "pdfExport": {
-    "saving": "Saving the PDF",
+    "title": "Export to PDF",
+    "collecting": "Gathering pages and images",
     "failed": "The PDF was not saved",
     "retry": "Try again"
   },
   "share": {
-    "saving": "Saving what you shared",
+    "title": "Shared files",
     "copying": "Copying files to the vault"
   },
   "reader": {

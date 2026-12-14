@@ -19,6 +19,7 @@
   --q-z-system: 900;
 
   --q-opacity-0: 0;
+  --q-opacity-20: 0.2;
   --q-opacity-50: 0.5;
   --q-opacity-60: 0.6;
   --q-opacity-90: 0.9;

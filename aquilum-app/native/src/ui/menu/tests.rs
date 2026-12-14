@@ -24,7 +24,7 @@ fn rows(divided: bool) -> Vec<(f64, bool)> {
 #[test]
 fn a_menu_stays_inside_the_safe_area() {
     let (area, menu) = (Rect::new(0.0, 40.0, 360.0, 700.0), Size::new(180.0, 140.0));
-    assert_eq!(beside(Rect::new(300.0, 0.0, 340.0, 20.0), menu, area, Axis::Vertical, false), (Point::new(172.0, 48.0), 140.0), "под строкой состояния и у правого края");
+    assert_eq!(beside(Rect::new(300.0, 0.0, 340.0, 20.0), menu, area, Axis::Vertical, false), (Point::new(160.0, 48.0), 140.0), "под строкой состояния, правым краем к правому краю кнопки");
     assert_eq!(beside(Rect::new(10.0, 650.0, 60.0, 670.0), menu, area, Axis::Vertical, false), (Point::new(10.0, 506.0), 140.0), "у нижнего края — над выделением");
     assert_eq!(beside(Rect::new(10.0, 100.0, 60.0, 120.0), menu, area, Axis::Vertical, false), (Point::new(10.0, 124.0), 140.0), "под выделением");
 }

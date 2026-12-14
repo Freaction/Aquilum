@@ -1,11 +1,14 @@
-use masonry::accesskit::{Node, Role};
-use masonry::core::{AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NewWidget, PaintCtx, PropertiesRef, RegisterCtx, Widget, WidgetPod};
+use masonry::accesskit::{Action, Node, Role};
+use masonry::core::{
+    AccessCtx, AccessEvent, ChildrenIds, CursorIcon, EventCtx, LayoutCtx, MeasureCtx, NewWidget, PaintCtx, PointerEvent, PropertiesMut, PropertiesRef, QueryCtx, RegisterCtx, Widget,
+    WidgetPod,
+};
 use masonry::imaging::Painter;
 use masonry::kurbo::{Axis, Point, Size};
 use masonry::layout::{LenReq, Length};
 
 use crate::ui::tokens::size;
-use crate::ui::widgets::MaxContent;
+use crate::ui::widgets::{MaxContent, Press, Pressed};
 
 const CONTROL_SHARE: f64 = 0.4;
 
@@ -41,11 +44,12 @@ impl Arrangement {
 pub struct SettingRow {
     text: WidgetPod<dyn Widget>,
     control: WidgetPod<dyn Widget>,
+    press: Option<Press>,
 }
 
 impl SettingRow {
-    pub fn new(text: NewWidget<impl Widget + ?Sized>, control: NewWidget<dyn Widget>) -> NewWidget<Self> {
-        NewWidget::new(SettingRow { text: text.erased().to_pod(), control: control.to_pod() })
+    pub fn new(text: NewWidget<impl Widget + ?Sized>, control: NewWidget<dyn Widget>, pressable: bool) -> NewWidget<Self> {
+        NewWidget::new(SettingRow { text: text.erased().to_pod(), control: control.to_pod(), press: pressable.then(Press::default) })
     }
 
     fn pod(&mut self, part: Part) -> &mut WidgetPod<dyn Widget> {
@@ -57,7 +61,23 @@ impl SettingRow {
 }
 
 impl Widget for SettingRow {
-    type Action = masonry::core::NoAction;
+    type Action = Pressed;
+
+    fn on_pointer_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &PointerEvent) {
+        if let Some(press) = &mut self.press {
+            press.tap(ctx, event);
+        }
+    }
+
+    fn on_access_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &AccessEvent) {
+        if self.press.is_some() {
+            Press::access(ctx, event);
+        }
+    }
+
+    fn get_cursor(&self, _ctx: &QueryCtx<'_>, _pos: Point) -> CursorIcon {
+        if self.press.is_some() { CursorIcon::Pointer } else { CursorIcon::Default }
+    }
 
     fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
         ctx.register_child(&mut self.text);
@@ -93,10 +113,14 @@ impl Widget for SettingRow {
     fn paint(&mut self, _ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, _painter: &mut Painter<'_>) {}
 
     fn accessibility_role(&self) -> Role {
-        Role::GenericContainer
+        if self.press.is_some() { Role::Button } else { Role::GenericContainer }
     }
 
-    fn accessibility(&mut self, _ctx: &mut AccessCtx<'_>, _props: &PropertiesRef<'_>, _node: &mut Node) {}
+    fn accessibility(&mut self, _ctx: &mut AccessCtx<'_>, _props: &PropertiesRef<'_>, node: &mut Node) {
+        if self.press.is_some() {
+            node.add_action(Action::Click);
+        }
+    }
 
     fn children_ids(&self) -> ChildrenIds {
         ChildrenIds::from_slice(&[self.text.id(), self.control.id()])

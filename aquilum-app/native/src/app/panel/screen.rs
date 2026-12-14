@@ -3,7 +3,8 @@ use masonry::kurbo::{Insets, Point, Rect, Size};
 use masonry::layout::Length;
 use masonry::properties::Padding;
 
-use crate::app::App;
+use crate::app::{App, Popup};
+use crate::ui::settings::schema::Section;
 use crate::interface::{Screen, WidthClass};
 use crate::ui::editor::TextEditor;
 use crate::ui::titlebar::{OWN_CONTROLS, window_controls};
@@ -51,6 +52,9 @@ impl App {
         if class {
             self.apply_focus(root);
             self.fit_note_page(root);
+            if matches!(&self.popup, Some(Popup::Settings { dialog, .. }) if dialog.section == Section::Sync) {
+                self.refresh_settings(root);
+            }
         }
         if class || hidden && self.panel_visible() {
             self.request_panel(root);
@@ -88,9 +92,11 @@ impl App {
     }
 
     fn keep_caret(&self, root: &mut RenderRoot) {
-        let Some(ids) = &self.note_ids else { return };
-        if root.focused_widget() == Some(ids.body.id()) {
-            ids.body.edit(root, |mut body| TextEditor::keep_caret(&mut body));
-        }
+        let Some(focused) = root.focused_widget() else { return };
+        root.edit_widget(focused, |mut widget| {
+            if let Some(mut field) = widget.try_downcast::<TextEditor>() {
+                TextEditor::keep_caret(&mut field);
+            }
+        });
     }
 }

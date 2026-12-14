@@ -75,6 +75,12 @@ impl App {
                 core.sync.make_main(core, cloud);
                 Effect::Content
             }
+            Action::SyncPause(cloud, paused) => {
+                if let Err(error) = core.sync.get(cloud).pause(paused) {
+                    eprintln!("синхронизация: пауза не переключена: {error}");
+                }
+                Effect::Content
+            }
             Action::Trash(path) => {
                 let Some(workspace) = workspace else { return Effect::None };
                 if let Err(error) = gate::trash(core, &workspace, &workspace.join(path)) {

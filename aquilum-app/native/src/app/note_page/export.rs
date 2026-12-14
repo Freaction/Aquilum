@@ -16,6 +16,8 @@ use super::super::embeds::Embeds;
 use crate::native_dialog::Destination;
 use crate::ui::editor::resolve::Resolver;
 use crate::ui::editor::{Smart, TextEditor};
+use crate::ui::icons;
+use crate::ui::progress::Task;
 use crate::ui::tokens::size;
 use crate::ui::{style, theme};
 use crate::i18n::t;
@@ -49,7 +51,10 @@ impl App {
         let Some(note) = self.note.as_ref().map(|n| n.path.clone()) else { return };
         let (body, smart) = (self.body(), Smart::from_config(&self.workspace.core.settings.get_config()));
         let embeds = self.tree.root().map(|root| loading(&self.workspace.core, root, note.clone(), &self.workspace.data_dir));
-        super::super::update::splash(root, &mut self.update.exporting, Some((t("pdfExport.saving"), dest.to_string(), None)));
+        let file = dest.to_string();
+        let detail = Path::new(&file).file_name().map_or(file.clone(), |name| name.to_string_lossy().into_owned());
+        let task = Task { icon: icons::FILE_TEXT, title: t("pdfExport.title"), detail, percent: None, note: t("pdfExport.collecting"), hint: String::new() };
+        super::super::update::splash(root, &mut self.update.exporting, Some(task));
         self.own(jobs::deliver("экспорт PDF", self.picked_tx.clone(), &self.workspace.wake, move || {
             let written = render(&stem(&note), body, smart, embeds).and_then(|pdf| dest.write(&pdf));
             Some(Picked::Exported(written.map_err(|error| format!("{dest}: {error}"))))

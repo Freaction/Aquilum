@@ -29,6 +29,7 @@ pub use data::templates_path;
 pub use dictation::DictationState;
 pub use mcp::new_token;
 pub use number::*;
+pub(crate) use trash::format_size;
 pub use section::Section;
 #[cfg(test)]
 pub use system::update_row;

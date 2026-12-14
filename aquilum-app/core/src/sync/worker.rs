@@ -157,7 +157,7 @@ fn wait(shared: &Shared) -> Option<Job> {
         }
         let now = Instant::now();
         match (state.vault.clone(), state.due) {
-            (Some((root, scope, offset_seconds)), Some(due)) if due <= now && shared.connected() => {
+            (Some((root, scope, offset_seconds)), Some(due)) if due <= now && shared.connected() && !shared.paused() => {
                 (state.due, state.asked) = (Some(now + SAFETY), None);
                 state.running = Some(Progress::default());
                 let (allowed, allow_deletions) = (state.memory.allowed.clone(), std::mem::take(&mut state.allow_deletions));
