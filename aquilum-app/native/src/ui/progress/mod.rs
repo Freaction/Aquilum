@@ -193,4 +193,3 @@ impl Layer for Progress {
         ctx.set_handled();
     }
 }
-
