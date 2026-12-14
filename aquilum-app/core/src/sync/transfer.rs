@@ -21,7 +21,7 @@ pub struct Net<'a> {
 pub fn execute(vault: &Vault<'_>, steps: &[(Facts<'_>, Action)], outcome: &mut Outcome) -> Result<(), SyncError> {
     let (net, next) = (vault.net(), AtomicUsize::new(0));
     thread::scope(|scope| {
-        let (sender, results) = mpsc::channel();
+        let (sender, results) = mpsc::sync_channel(0);
         for _ in 0..TRANSFERS.min(steps.len()) {
             let (sender, net, next) = (sender.clone(), &net, &next);
             scope.spawn(move || {
