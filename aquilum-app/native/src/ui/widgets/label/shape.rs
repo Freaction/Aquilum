@@ -1,6 +1,6 @@
 use masonry::core::BrushIndex;
 use masonry::parley::style::StyleProperty;
-use masonry::parley::{Alignment, AlignmentOptions, FontContext, FontFamily, Layout, LayoutContext, TextWrapMode};
+use masonry::parley::{Alignment, AlignmentOptions, FontContext, FontFamily, Layout, LayoutContext, OverflowWrap, TextWrapMode};
 
 use super::{Font, Label, Leading, Scale};
 use crate::ui::{text, theme};
@@ -48,9 +48,7 @@ impl Label {
         if self.cached.is_none() {
             let (family, style) = self.style();
             let mut builder = text::builder(fcx, lcx, &self.text, family, style);
-            if !self.wrap {
-                builder.push_default(StyleProperty::TextWrapMode(TextWrapMode::NoWrap));
-            }
+            builder.push_default(if self.wrap { StyleProperty::OverflowWrap(OverflowWrap::Anywhere) } else { StyleProperty::TextWrapMode(TextWrapMode::NoWrap) });
             let mut layout = builder.build(&self.text);
             fit(&mut layout, width, centered);
             self.cached = Some((key, layout));

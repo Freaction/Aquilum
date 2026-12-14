@@ -120,6 +120,7 @@ pub struct App {
     interface: Interface,
     popup: Option<Popup>,
     typing: Option<(crate::ui::settings::schema::Setter, String, usize)>,
+    sign_in: Option<crate::ui::settings::schema::SignIn>,
     graph: graph_page::GraphState,
     reader: Option<Box<reader::ReaderState>>,
     viewer: Option<reader::MediaTab>,

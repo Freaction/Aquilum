@@ -22,7 +22,7 @@ pub use collapse::*;
 pub use countdown::Countdown;
 pub use document_item::*;
 pub use items::*;
-pub use kbd::{kbd, ICON_STROKE_GRID as KEY_ICON_STROKE, icon as key_icon};
+pub use kbd::{INVERSE, Keycaps, Keys, PLAIN};
 pub use label::{Font, Label, Leading, Paint, Scale};
 pub use layout::*;
 pub use sash::{Edge, Edged, Sash, SashAction};

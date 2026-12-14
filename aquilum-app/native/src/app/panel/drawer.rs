@@ -29,6 +29,14 @@ impl App {
         }
     }
 
+    pub(in crate::app) fn set_sidebar(&mut self, root: &mut RenderRoot, open: bool) {
+        if self.compact() {
+            return self.set_drawer(root, open.then_some(Side::Sidebar));
+        }
+        self.interface.set_sidebar_open(open);
+        self.apply_panels(root, true);
+    }
+
     pub(in crate::app) fn toggle_drawer(&mut self, root: &mut RenderRoot, side: Side) {
         let drawer = (self.interface.screen().drawer != Some(side)).then_some(side);
         self.set_drawer(root, drawer);

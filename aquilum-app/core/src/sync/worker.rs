@@ -85,7 +85,7 @@ pub fn work(shared: &Shared, core: &Weak<Core>, peers: &[Arc<Shared>]) {
                 if state.problem != before {
                     changed = Some(state.problem.clone());
                 }
-                if matches!(state.problem, Some(SyncStatus::Offline | SyncStatus::Unsynced { .. } | SyncStatus::Failed(_))) {
+                if matches!(state.problem, Some(SyncStatus::Offline | SyncStatus::Unsynced { .. } | SyncStatus::Full(_) | SyncStatus::Failed(_))) {
                     state.failures = state.failures.saturating_add(1);
                     let retry = Instant::now() + retry_after(state.failures);
                     state.due = Some(state.due.map_or(retry, |due| due.min(retry)));

@@ -125,7 +125,7 @@ pub fn filter_box(query: &str, hint: String) -> FilterBox {
     let clear_handle = Handle::of(&clear);
     let clear_slot = Slot::shown(after_gap(clear), !query.is_empty());
     let clear_slot_handle = Handle::of(&clear_slot);
-    let widget = InputBox::unfilled(InputBox::compact(input_row(icon, placeholder, Some(clear_slot.erased()))));
+    let widget = InputBox::raised(InputBox::compact(input_row(icon, placeholder, Some(clear_slot.erased()))));
     FilterBox { widget, field, placeholder: placeholder_handle, clear: clear_handle, clear_slot: clear_slot_handle }
 }
 

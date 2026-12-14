@@ -62,11 +62,19 @@ impl Widget for TextEditor {
     }
 
     fn accessibility_role(&self) -> Role {
-        if self.single_line { Role::TextInput } else { Role::MultilineTextInput }
+        if self.doc.masked {
+            Role::PasswordInput
+        } else if self.single_line {
+            Role::TextInput
+        } else {
+            Role::MultilineTextInput
+        }
     }
 
     fn accessibility(&mut self, _ctx: &mut AccessCtx<'_>, _props: &PropertiesRef<'_>, node: &mut Node) {
-        node.set_value(self.doc.loaded().1);
+        if !self.doc.masked {
+            node.set_value(self.doc.loaded().1);
+        }
     }
 
     fn children_ids(&self) -> ChildrenIds {

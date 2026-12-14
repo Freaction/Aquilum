@@ -54,6 +54,18 @@ impl TextEditor {
             .collect()
     }
 
+    pub fn stops(&self) -> Vec<f64> {
+        let text = self.text();
+        let mut stops: Vec<f64> = text.char_indices().map(|(at, _)| at).chain([text.len()]).map(|at| self.caret_at(at, 0, Affinity::Downstream).x0).collect();
+        stops.sort_by(f64::total_cmp);
+        stops.dedup_by(|next, last| (*next - *last).abs() < 0.01);
+        stops
+    }
+
+    pub fn caret_box(&self) -> Rect {
+        self.caret()
+    }
+
     pub fn brush_at(&self, offset: usize) -> Option<BrushIndex> {
         let (_, local, layout) = self.local(offset);
         layout?.lines().flat_map(|line| line.items().collect::<Vec<_>>()).find_map(|item| match item {

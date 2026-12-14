@@ -12,6 +12,12 @@ pub struct RemoteFile {
     pub modified: u64,
 }
 
+impl RemoteFile {
+    pub fn matches(&self, checksum: &str) -> bool {
+        !checksum.is_empty() && self.checksum == checksum
+    }
+}
+
 pub struct Delta {
     pub changed: Vec<RemoteFile>,
     pub removed: Vec<String>,
@@ -24,6 +30,7 @@ pub enum RemoteError {
     Stale,
     Missing,
     Taken,
+    Full,
     Offline(String),
     Failed(String),
 }
@@ -44,6 +51,7 @@ impl fmt::Display for RemoteError {
             Self::Stale => formatter.write_str("файл в облаке изменился во время синхронизации"),
             Self::Missing => formatter.write_str("файла или версии в облаке уже нет"),
             Self::Taken => formatter.write_str("в этом облаке база уже синхронизируется, резервной копией его взять нельзя"),
+            Self::Full => formatter.write_str("в облаке закончилось место"),
             Self::Offline(message) | Self::Failed(message) => formatter.write_str(message),
         }
     }
@@ -65,5 +73,6 @@ pub trait Remote: Sync {
     fn upload(&self, path: &str, content: &dyn Content, modified: u64, replaces: Option<&RemoteFile>) -> RemoteResult<RemoteFile>;
     fn delete(&self, file: &RemoteFile) -> RemoteResult<()>;
     fn find(&self, path: &str) -> RemoteResult<Option<RemoteFile>>;
+    fn free(&self) -> RemoteResult<Option<u64>>;
     fn checksum(&self, content: &dyn Content) -> io::Result<String>;
 }

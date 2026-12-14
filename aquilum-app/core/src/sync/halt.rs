@@ -66,6 +66,10 @@ impl Remote for Halt<'_, &dyn Remote> {
         self.inner.delete(file)
     }
 
+    fn free(&self) -> RemoteResult<Option<u64>> {
+        self.inner.free()
+    }
+
     fn checksum(&self, content: &dyn Content) -> io::Result<String> {
         self.inner.checksum(content)
     }

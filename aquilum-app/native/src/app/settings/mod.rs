@@ -16,6 +16,7 @@ mod action;
 mod apply;
 mod bindings;
 mod cleanup;
+mod press;
 mod refresh;
 
 use crate::system;
@@ -24,7 +25,7 @@ use crate::ui::dialog::ConfirmDialog;
 use crate::ui::menu::Menu;
 use crate::ui::settings::controls::{Changed, ColorPicker, Committed, DropdownButton, Segmented, Switch};
 use crate::ui::keymap::{self, Command, Scope};
-use crate::ui::settings::schema::{self, Action, Context, Section, Setter, Value, Wipe};
+use crate::ui::settings::schema::{self, Action, Context, Section, Setter, SignIn, Value, Wipe};
 use crate::ui::settings::{self, Binding, SettingsDialog};
 use crate::ui::widgets::Pressed;
 
@@ -41,6 +42,7 @@ pub(super) enum Effect {
     Rescale,
     Panel,
     Content,
+    Open(Setter),
     Restyle(bool, bool),
     Everything,
 }
@@ -68,6 +70,7 @@ impl App {
             autostart: crate::autostart::available().then(crate::autostart::enabled),
             update: crate::updater::available().then(|| self.updater.status()),
             clouds: self.workspace.core.sync.each().map(|(cloud, service)| crate::ui::settings::schema::CloudState { cloud, status: service.status(), due: service.due(), last: service.last(), backup: service.backup() }).collect(),
+            sign_in: self.sign_in.clone(),
             vault_sync: known.map(|known| known.sync),
             sync_large,
             sync_size: self.workspace.core.sync.size(),
@@ -80,6 +83,7 @@ impl App {
     }
 
     fn present_settings(&mut self, root: &mut RenderRoot, section: Section, listing: bool) {
+        self.sign_in = None;
         let config = self.workspace.core.settings.get_config();
         let ctx = self.settings_context(section, None, 0);
         let (layer, mut dialog) = settings::dialog(&config, &ctx, section);
@@ -127,6 +131,12 @@ impl App {
             Effect::Content => {
                 self.refresh_settings(root);
                 self.refresh_analysis(root);
+                Outcome::default()
+            }
+            Effect::Open(field) => {
+                self.typing = Some((field, String::new(), 0));
+                self.refresh_settings(root);
+                self.reveal_group(root);
                 Outcome::default()
             }
             Effect::Restyle(fonts, rows) => {

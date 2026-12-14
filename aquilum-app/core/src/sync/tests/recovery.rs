@@ -1,5 +1,10 @@
-use super::device::Device;
+use super::lab::{Fault, Lab, Op};
+use super::device::{Device, EVERYTHING};
 use super::fake::FakeRemote;
+use crate::sync::Outcome;
+use std::sync::Arc;
+
+const TRASHED: &str = ".trash/Заметка.md";
 
 fn two_synced(text: &str) -> (FakeRemote, Device, Device) {
     let remote = FakeRemote::default();
@@ -55,11 +60,11 @@ fn a_failed_upload_leaves_no_extra_conflict_copies() {
     let device = Device::new();
     device.write("Спор.md", "с устройства");
 
-    remote.refuse_uploads(true);
+    remote.fail(Op::Upload, "", Fault::Refused);
     device.sync(&remote);
     device.sync(&remote);
     assert!(device.copies().is_empty());
-    remote.refuse_uploads(false);
+    remote.heal();
     device.sync(&remote);
 
     assert_eq!(device.copies().len(), 1);
@@ -119,4 +124,45 @@ fn a_download_left_by_a_crash_is_cleared_by_the_next_pass() {
     device.sync(&remote);
 
     assert!(!device.staging().join("оборванная загрузка").exists());
+}
+
+fn sent_meanwhile(cloud: Option<&str>, mine: &str, other: &'static str) -> (Arc<FakeRemote>, Device, Outcome) {
+    let remote = Arc::new(FakeRemote::default());
+    let laptop = Device::with(EVERYTHING);
+    if let Some(text) = cloud {
+        laptop.write(TRASHED, text);
+        laptop.sync(&*remote);
+    }
+    laptop.write(TRASHED, mine);
+    laptop.write("Общая.md", "одинаковая");
+    remote.put("Общая.md", "одинаковая");
+    let phone = Arc::clone(&remote);
+    remote.once_after("checksum", move || phone.put(TRASHED, other));
+    let outcome = laptop.sync(&*remote);
+    (remote, laptop, outcome)
+}
+
+#[test]
+fn a_copy_the_other_device_sent_meanwhile_counts_as_sent() {
+    let (remote, laptop, outcome) = sent_meanwhile(None, "удалённое", "удалённое");
+
+    assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
+    let uploads = remote.uploads();
+    assert!(laptop.sync(&*remote).failed.is_empty());
+    assert_eq!(remote.uploads(), uploads);
+}
+
+#[test]
+fn the_same_edit_sent_meanwhile_counts_as_sent() {
+    let (_, _, outcome) = sent_meanwhile(Some("было"), "стало у обоих", "стало у обоих");
+
+    assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
+}
+
+#[test]
+fn a_different_copy_sent_meanwhile_is_not_overwritten() {
+    let (remote, _, outcome) = sent_meanwhile(None, "моё", "чужое");
+
+    assert_eq!(remote.text(TRASHED).as_deref(), Some("чужое"));
+    assert_eq!(outcome.failed.iter().map(|(path, _)| path.as_str()).collect::<Vec<_>>(), [TRASHED]);
 }

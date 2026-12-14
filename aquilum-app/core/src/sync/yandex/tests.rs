@@ -1,9 +1,13 @@
-use super::{app_folder, folders, Yandex, CLIENT};
+use super::{Yandex, CLIENT};
 use crate::sync::mock::{self, untouched, Reply, Request};
+use crate::sync::polled::Polled;
 use crate::sync::{Remote, RemoteError, RemoteFile};
 use crate::web_agent::web_agent;
 use std::collections::HashMap;
 use std::time::Duration;
+
+mod account;
+mod refusals;
 
 const MISSING: &str = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 const EXISTS: &str = "HTTP/1.1 409 Conflict\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
@@ -12,10 +16,10 @@ const NEW_ABC: &str = r#"{"name":"Новая.md","type":"file","resource_id":"r9
 const REVISION_5: &str = r#"{"name":"Заметка.md","type":"file","resource_id":"r1","revision":5,"sha256":"aa","size":1,"modified":"2026-01-01T00:00:00+00:00"}"#;
 const REVISION_6: &str = r#"{"name":"Заметка.md","type":"file","resource_id":"r1","revision":6,"sha256":"bb","size":1,"modified":"2026-01-01T00:00:00+00:00"}"#;
 
-fn disk(replies: Vec<Reply>, folder: &str) -> (Yandex, std::thread::JoinHandle<(Vec<Request>, std::net::TcpListener)>, tempfile::TempDir) {
+fn disk(replies: Vec<Reply>, folder: &str) -> (Polled<Yandex>, std::thread::JoinHandle<(Vec<Request>, std::net::TcpListener)>, tempfile::TempDir) {
     let directory = tempfile::tempdir().unwrap();
     let (url, server) = mock::cloud("/v1/disk", "OAuth token", replies);
-    let disk = Yandex::at(url, mock::account(CLIENT, directory.path()), web_agent("test"), folder, Duration::from_millis(1), Duration::from_millis(1));
+    let disk = Polled::new(Yandex::at(url, mock::account(CLIENT, directory.path()), web_agent("test"), folder, Duration::from_millis(1)), Duration::from_millis(1));
     (disk, server, directory)
 }
 
@@ -43,7 +47,7 @@ const LISTED: &str = r#"{"_embedded":{"total":2,"items":[
     {"name":"b.md","type":"file","resource_id":"r2","revision":12,"sha256":"bb","size":2,"modified":"2026-01-01T00:00:02+00:00"}]}}"#;
 
 fn cursors(listings: &[&'static str]) -> Vec<String> {
-    let replies = listings.iter().flat_map(|listing| [Reply::Json("{}"), Reply::Json(listing)]).collect();
+    let replies = listings.iter().map(|listing| Reply::Json(listing)).collect();
     let (disk, server, _directory) = disk(replies, "База");
     let cursors = listings.iter().map(|_| disk.snapshot().unwrap().0).collect();
     server.join().unwrap();
@@ -66,14 +70,14 @@ fn the_cursor_stays_the_same_while_nothing_in_the_folder_changes() {
 fn the_check_for_changes_starts_no_pass_until_the_folder_really_changes() {
     let edited = r#"{"_embedded":{"total":1,"items":[
         {"name":"a.md","type":"file","resource_id":"r1","revision":13,"sha256":"cc","size":1,"modified":"2026-01-01T00:00:01+00:00"}]}}"#;
-    let replies = vec![Reply::Json("{}"), Reply::Json(LISTED), Reply::Json(LISTED), Reply::Json(LISTED), Reply::Json(edited)];
+    let replies = vec![Reply::Json(LISTED), Reply::Json(LISTED), Reply::Json(LISTED), Reply::Json(edited)];
     let (disk, server, _directory) = disk(replies, "База");
 
     let (cursor, files) = disk.snapshot().unwrap();
     assert_eq!(files.len(), 2);
 
     assert_eq!([disk.changed(&cursor).unwrap(), disk.changed(&cursor).unwrap(), disk.changed(&cursor).unwrap()], [false, false, true]);
-    assert_eq!(server.join().unwrap().0.len(), 5);
+    assert_eq!(server.join().unwrap().0.len(), 4);
 }
 
 #[test]
@@ -176,34 +180,4 @@ fn deleting_checks_the_version_first() {
     assert_eq!(requests.len(), 4);
     assert_eq!(requests[3].0, "DELETE");
     assert_eq!(query(&requests[3].1).1["permanently"], "false");
-}
-
-#[test]
-fn the_account_is_known_by_its_app_folder() {
-    let (disk, server, _directory) = disk(vec![Reply::Json(r#"{"resource_id":"1130000012345:9a8b7c"}"#)], "");
-
-    assert_eq!(app_folder(&disk).unwrap(), "1130000012345:9a8b7c");
-    let requests = server.join().unwrap().0;
-    assert_eq!(calls(&requests)[0], ("GET".to_owned(), "/v1/disk/resources".to_owned(), "app:/".to_owned()));
-    assert_eq!(query(&requests[0].1).1["fields"], "resource_id");
-}
-
-#[test]
-fn vaults_are_the_folders_of_the_app_folder() {
-    let listing = r#"{"_embedded":{"total":4,"items":[
-        {"name":"NeuroNet","type":"dir"},{"name":".obsidian","type":"dir"},
-        {"name":"Заметка.md","type":"file"},{"name":"aquilum","type":"dir"}]}}"#;
-    let (disk, server, _directory) = disk(vec![Reply::Json(listing)], "");
-
-    assert_eq!(folders(&disk).unwrap(), ["NeuroNet", ".obsidian", "aquilum"]);
-    assert_eq!(calls(&server.join().unwrap().0)[0].2, "app:/");
-}
-
-#[test]
-fn the_checksum_is_the_sha256_the_disk_reports() {
-    let (disk, server, _directory) = disk(Vec::new(), "База");
-    let text: &[u8] = b"abc";
-
-    assert_eq!(disk.checksum(&text).unwrap(), ABC);
-    assert_eq!(untouched(server), 0);
 }

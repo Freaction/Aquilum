@@ -19,6 +19,6 @@ pub use commands::Command;
 pub use markdown::parse;
 pub use markdown::parse_with;
 pub use syntax::{is_meta, is_row, is_separator};
-pub use model::Table;
+pub use model::{Range2, Table};
 pub use session::{Drag, Outcome, Session};
 pub use view::{Hit, Laid, Overlay, TableView, Typeset};

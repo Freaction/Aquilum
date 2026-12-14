@@ -59,10 +59,6 @@ impl Metrics {
     fn chip(&self) -> text::Style {
         medium(self.chip_font, size::DICTATION_CHIP_LINE_HEIGHT)
     }
-
-    fn key(&self) -> text::Style {
-        medium(size::DICTATION_KEY_FONT_SIZE as f32, size::DICTATION_KEY_LINE_HEIGHT)
-    }
 }
 
 fn medium(size: f32, line_height: f64) -> text::Style {

@@ -1,5 +1,5 @@
 use crate::http::{Connection, Response};
-use crate::sync::{Account, Client, Tokens};
+use crate::sync::{Account, Client, RemoteError, Tokens};
 use crate::web_agent::web_agent;
 use std::io::{ErrorKind, Write};
 use std::net::{TcpListener, TcpStream};
@@ -18,6 +18,15 @@ pub enum Reply {
 }
 
 pub type Request = (String, String, Vec<u8>);
+
+pub fn refused(status: &str, body: &str) -> Reply {
+    let raw = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    Reply::Raw(Box::leak(raw.into_boxed_str()))
+}
+
+pub fn same(error: &RemoteError, meant: &RemoteError) -> bool {
+    std::mem::discriminant(error) == std::mem::discriminant(meant)
+}
 type Served = (Vec<Request>, TcpListener);
 
 pub fn account(client: Client, directory: &Path) -> Account {

@@ -5,6 +5,10 @@ use super::view::TableView;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Copy,
+    RowAbove,
+    RowBelow,
+    ColumnLeft,
+    ColumnRight,
     Merge,
     Unmerge,
     AlignLeft,
@@ -20,20 +24,27 @@ impl Command {
         use crate::ui::icons;
         match self {
             Command::Copy => icons::COPY,
+            Command::RowAbove | Command::RowBelow | Command::ColumnLeft | Command::ColumnRight => icons::PLUS,
             Command::Merge => icons::TABLE_MERGE,
             Command::Unmerge => icons::TABLE_SPLIT,
             Command::AlignLeft => icons::ALIGN_LEFT,
             Command::AlignCenter => icons::ALIGN_CENTER,
             Command::AlignRight => icons::ALIGN_RIGHT,
-            Command::DeleteRow => icons::ROWS,
-            Command::DeleteColumn => icons::COLUMNS,
-            Command::DeleteTable => icons::TRASH,
+            Command::DeleteRow | Command::DeleteColumn | Command::DeleteTable => icons::TRASH,
         }
+    }
+
+    pub fn divided(self) -> bool {
+        matches!(self, Command::RowAbove | Command::DeleteRow | Command::Merge)
     }
 
     pub fn label_key(self) -> &'static str {
         match self {
             Command::Copy => "editor.table.copy",
+            Command::RowAbove => "editor.table.rowAbove",
+            Command::RowBelow => "editor.table.rowBelow",
+            Command::ColumnLeft => "editor.table.columnLeft",
+            Command::ColumnRight => "editor.table.columnRight",
             Command::Merge => "editor.table.merge",
             Command::Unmerge => "editor.table.unmerge",
             Command::AlignLeft => "editor.table.alignLeft",
@@ -47,11 +58,12 @@ impl Command {
 }
 
 impl Session {
-    pub fn context(&mut self, view: &TableView, r: usize, c: usize) -> Vec<(Command, bool)> {
-        if !self.range.is_some_and(|g| g.contains(r, c)) {
+    pub fn context(&mut self, view: &TableView, r: usize, c: usize, strip: Option<Range2>) -> Vec<(Command, bool)> {
+        let wanted = strip.unwrap_or(Range2::cell(r, c));
+        if !self.range.is_some_and(|g| g.contains(wanted.top, wanted.left) && g.contains(wanted.bottom, wanted.right)) {
             let (r, c) = view.model.anchor(r, c);
             self.active = None;
-            self.range = Some(view.model.region(r, c));
+            self.range = Some(strip.unwrap_or_else(|| view.model.region(r, c)));
         }
         self.menu_cell = Some((r, c));
         let model = &view.model;
@@ -59,14 +71,18 @@ impl Session {
         let align = model.aligns.get(c).copied().flatten();
         vec![
             (Command::Copy, true),
+            (Command::RowAbove, true),
+            (Command::RowBelow, true),
+            (Command::ColumnLeft, true),
+            (Command::ColumnRight, true),
+            (Command::DeleteRow, model.rows() > 2),
+            (Command::DeleteColumn, model.cols() > 1),
+            (Command::DeleteTable, true),
             (Command::Merge, !range.single() && model.can_merge(range) && model.merge_at(range.top, range.left) != Some(range)),
             (Command::Unmerge, model.merge_at(r, c).is_some()),
             (Command::AlignLeft, align != Some(Align::Left)),
             (Command::AlignCenter, align != Some(Align::Center)),
             (Command::AlignRight, align != Some(Align::Right)),
-            (Command::DeleteRow, model.rows() > 2),
-            (Command::DeleteColumn, model.cols() > 1),
-            (Command::DeleteTable, true),
         ]
     }
 
@@ -76,6 +92,23 @@ impl Session {
         let (ar, ac) = model.anchor(r, c);
         let resume = match command {
             Command::Copy => return Outcome::Copy(view.model.serialize()),
+            Command::RowAbove | Command::RowBelow | Command::ColumnLeft | Command::ColumnRight => {
+                let range = self.range.unwrap_or(Range2::cell(r, c));
+                let (top, bottom) = if range.top == 0 && range.bottom + 1 == model.rows() { (r, r) } else { (range.top, range.bottom) };
+                let (left, right) = if range.left == 0 && range.right + 1 == model.cols() { (c, c) } else { (range.left, range.right) };
+                match command {
+                    Command::RowAbove => model.insert_row(top, top),
+                    Command::RowBelow => model.insert_row(bottom + 1, bottom),
+                    Command::ColumnLeft => model.insert_col(left, left),
+                    _ => model.insert_col(right + 1, right),
+                }
+                match command {
+                    Command::RowAbove => (top, c),
+                    Command::RowBelow => (bottom + 1, c),
+                    Command::ColumnLeft => (r, left),
+                    _ => (r, right + 1),
+                }
+            }
             Command::Merge => {
                 let Some(range) = self.range else { return Outcome::None };
                 if !model.merge(range) {

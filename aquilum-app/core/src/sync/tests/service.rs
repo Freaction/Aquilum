@@ -1,3 +1,4 @@
+use super::lab::{Fault, Lab, Op};
 use super::device::{Device, NOTES_ONLY};
 use super::fake::FakeRemote;
 use crate::search::paths::canonical_path;
@@ -156,7 +157,7 @@ fn only_real_edits_count_as_touched() {
 #[test]
 fn large_files_and_the_size_are_known_without_the_cloud() {
     let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
-    remote.go_offline();
+    remote.fail(Op::Any, "", Fault::Offline);
     device.write("Видео.mp4", &"в".repeat(LARGE as usize / 2 + 1));
     device.write("Заметка.md", "текст");
 
@@ -172,7 +173,7 @@ fn large_files_and_the_size_are_known_without_the_cloud() {
 fn a_pass_without_network_is_offline_and_waits_for_its_turn() {
     let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
     device.write("Заметка.md", "текст");
-    remote.go_offline();
+    remote.fail(Op::Any, "", Fault::Offline);
 
     let service = started(&device, &remote, folder.path());
     until("проход упал без сети", || !matches!(service.status(), SyncStatus::Ready | SyncStatus::Running(_)));
@@ -318,14 +319,14 @@ fn signing_in_to_another_or_an_unknown_account_starts_over_but_keeps_the_login()
 fn a_pass_that_starts_failing_is_written_to_the_log_once_and_so_is_the_recovery() {
     let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
     device.write("Заметка.md", "текст");
-    remote.refuse_uploads(true);
+    remote.fail(Op::Upload, "", Fault::Refused);
     let service = started(&device, &remote, folder.path());
     until("проход с ошибкой", || matches!(service.status(), SyncStatus::Unsynced { .. }));
     let passes = service.passes();
     service.request(Duration::ZERO);
     failed_after(&service, passes);
 
-    remote.refuse_uploads(false);
+    remote.heal();
     service.request(Duration::ZERO);
     until("проход завершился", || synced(&service));
 
@@ -404,7 +405,7 @@ fn a_failure_that_stays_is_retried_ever_more_rarely_but_edits_still_go_at_once()
     let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
     let service = started(&device, &remote, folder.path());
     until("первый проход", || synced(&service));
-    remote.refuse_uploads(true);
+    remote.fail(Op::Upload, "", Fault::Refused);
     device.write("Заметка.md", "текст");
 
     let mut waits = Vec::new();
@@ -422,11 +423,11 @@ fn a_failure_that_stays_is_retried_ever_more_rarely_but_edits_still_go_at_once()
     service.request(Duration::from_secs(3));
     assert!(retry_in(&service) <= Duration::from_secs(3), "правка не ждёт паузы");
 
-    remote.refuse_uploads(false);
+    remote.heal();
     service.request(Duration::ZERO);
     until("ошибка ушла", || synced(&service) && remote.text("Заметка.md").is_some());
     let passes = settled(&service);
-    remote.refuse_uploads(true);
+    remote.fail(Op::Upload, "", Fault::Refused);
     device.write("Вторая.md", "текст");
     service.request(Duration::ZERO);
     failed_after(&service, passes);
@@ -440,12 +441,12 @@ fn when_the_network_returns_the_waiting_edits_go_without_waiting_for_the_retry()
     let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
     let service = started(&device, &remote, folder.path());
     until("первый проход", || synced(&service));
-    remote.uploads_offline(true);
+    remote.fail(Op::Upload, "", Fault::Offline);
     device.write("Заметка.md", "текст");
     service.request(Duration::ZERO);
     until("проход без сети", || service.status() == SyncStatus::Offline);
 
-    remote.uploads_offline(false);
+    remote.heal();
 
     until("правка ушла, как только вернулась сеть", || remote.text("Заметка.md").is_some() && synced(&service));
     finish(service);

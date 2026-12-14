@@ -44,6 +44,7 @@ use super::embed::View;
 use super::markdown::{self, Fonts};
 use super::resolve::{Resolver, Unresolved};
 pub use paragraph::Paragraph;
+pub use text::font_size;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Fold {
@@ -95,6 +96,7 @@ pub struct Document {
     pub keep: (f64, f64),
     pub pins: Vec<usize>,
     pub print: bool,
+    pub masked: bool,
     edits: Option<Vec<super::Edit>>,
     pub outside: Vec<(Range<usize>, String)>,
     anchor: Option<(usize, f64)>,
@@ -155,6 +157,7 @@ impl Document {
             keep: (0.0, 0.0),
             pins: Vec::new(),
             print: false,
+            masked: false,
             edits: None,
             outside: Vec::new(),
             anchor: None,

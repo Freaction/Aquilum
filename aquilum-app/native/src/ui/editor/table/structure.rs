@@ -12,26 +12,60 @@ fn shrink(start: usize, end: usize, index: usize) -> Option<(usize, usize)> {
     }
 }
 
+fn grow(start: usize, end: usize, at: usize, from: usize) -> (usize, usize) {
+    if at <= start {
+        (start + 1, end + 1)
+    } else if (start..=end).contains(&from) {
+        (start, end + 1)
+    } else {
+        (start, end)
+    }
+}
+
 impl Table {
     pub fn add_row(&mut self) {
-        let cols = self.cols();
-        self.cells.push(vec![String::new(); cols]);
-        self.heights.push(DEFAULT_ROW);
+        self.insert_row(self.rows(), self.rows());
     }
 
     pub fn add_col(&mut self) {
-        for row in &mut self.cells {
-            row.push(String::new());
-        }
-        self.aligns.push(None);
-        self.widths.push(DEFAULT_COL);
+        self.insert_col(self.cols(), self.cols());
+    }
+
+    pub fn insert_row(&mut self, at: usize, from: usize) {
+        let cols = self.cols();
+        self.reshape(
+            |table| {
+                table.cells.insert(at, vec![String::new(); cols]);
+                table.heights.insert(at, DEFAULT_ROW);
+            },
+            |m| {
+                let (top, bottom) = grow(m.top, m.bottom, at, from);
+                Some(Range2 { top, bottom, ..m })
+            },
+        );
+    }
+
+    pub fn insert_col(&mut self, at: usize, from: usize) {
+        self.reshape(
+            |table| {
+                for row in &mut table.cells {
+                    row.insert(at, String::new());
+                }
+                table.aligns.insert(at, None);
+                table.widths.insert(at, DEFAULT_COL);
+            },
+            |m| {
+                let (left, right) = grow(m.left, m.right, at, from);
+                Some(Range2 { left, right, ..m })
+            },
+        );
     }
 
     pub fn delete_row(&mut self, index: usize) -> bool {
         if index >= self.rows() || self.rows() <= 2 {
             return false;
         }
-        self.delete_line(
+        self.reshape(
             |table| {
                 table.cells.remove(index);
                 table.heights.remove(index);
@@ -45,7 +79,7 @@ impl Table {
         if index >= self.cols() || self.cols() <= 1 {
             return false;
         }
-        self.delete_line(
+        self.reshape(
             |table| {
                 for row in &mut table.cells {
                     row.remove(index);
@@ -58,9 +92,9 @@ impl Table {
         true
     }
 
-    fn delete_line(&mut self, remove: impl FnOnce(&mut Self), moved: impl Fn(Range2) -> Option<Range2>) {
+    fn reshape(&mut self, change: impl FnOnce(&mut Self), moved: impl Fn(Range2) -> Option<Range2>) {
         let values: Vec<(Range2, String)> = self.merges.iter().map(|m| (*m, self.cells[m.top][m.left].clone())).collect();
-        remove(self);
+        change(self);
         let mut merges = Vec::new();
         for (m, v) in values {
             let Some(r) = moved(m).filter(|r| !r.single()) else { continue };

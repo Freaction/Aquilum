@@ -42,6 +42,17 @@ pub struct Notice {
 }
 
 #[derive(Deserialize)]
+pub struct Usage {
+    pub used: u64,
+    pub allocation: Allocation,
+}
+
+#[derive(Deserialize)]
+pub struct Allocation {
+    pub allocated: u64,
+}
+
+#[derive(Deserialize)]
 pub struct Session {
     pub session_id: String,
 }

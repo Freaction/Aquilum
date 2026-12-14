@@ -151,7 +151,6 @@
   --q-search-width: 41rem;
   --q-search-height: 70vh;
   --q-search-box-height: var(--q-size-48);
-  --q-search-key-hint-color: var(--q-text-tertiary);
   --q-search-result-height: 6.75rem;
   --q-search-result-radius: var(--q-rounded-xl);
   --q-search-result-bg: var(--q-bg-surface-subtle);
@@ -173,6 +172,10 @@
   --q-input-l-padding-y: var(--q-space-8);
   --q-input-l-content-height: var(--q-size-24);
   --q-input-l-icon-size: var(--q-size-24);
+  --q-input-raised-shadow: 0 var(--q-unit-1) var(--q-unit-2) var(--q-shadow-sm);
+  --q-input-raised-bg: var(--q-bg-canvas);
+  --q-keycap-font-size: 0.6875rem;
+  --q-keycap-line-height: var(--q-size-16);
 
   --q-dialog-padding: var(--q-space-12);
   --q-dialog-gap: var(--q-space-8);
@@ -237,8 +240,6 @@
   --q-dictation-chip-font-size: var(--q-font-size-ui-base);
   --q-dictation-chip-l-font-size: var(--q-dictation-l-font-size);
   --q-dictation-chip-line-height: var(--q-size-20);
-  --q-dictation-key-font-size: 0.6875rem;
-  --q-dictation-key-line-height: var(--q-size-16);
 
   --q-confirm-dialog-width: 20.5rem;
   --q-workspace-dialog-width: var(--q-size-448);
@@ -337,6 +338,8 @@
 }
 
 [data-theme="dark"] {
+  --q-input-raised-bg: var(--q-bg-surface-raised);
+  --q-input-raised-shadow: 0 var(--q-unit-1) var(--q-unit-3) var(--q-black-alpha-50);
   --q-diagram-muted: var(--q-white-alpha-40);
   --q-diagram-glow: var(--q-black-alpha-08);
   --q-diagram-bg: var(--q-black-alpha-30);

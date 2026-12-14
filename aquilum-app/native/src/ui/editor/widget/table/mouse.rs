@@ -3,7 +3,7 @@ use masonry::core::{PointerButtonEvent, PointerEvent, PointerUpdate};
 use super::*;
 use crate::ui::editor::markdown::Link;
 use crate::ui::editor::resolve::Request;
-use crate::ui::editor::table::{Drag, Hit};
+use crate::ui::editor::table::{Drag, Hit, Range2};
 use crate::ui::keymap::gesture::GRIP;
 
 impl TextEditor {
@@ -11,8 +11,14 @@ impl TextEditor {
         let Some((start, local)) = self.table_under(point) else { return false };
         self.open_session(start);
         let Some((session, view)) = self.table_parts() else { return false };
-        let Hit::Cell(r, c, _) = view.hit(local, session.scroll_x, GRIP) else { return true };
-        let commands = session.context(view, r, c);
+        let last = (view.model.rows() - 1, view.model.cols() - 1);
+        let (r, c, strip) = match view.hit(local, session.scroll_x, GRIP) {
+            Hit::Cell(r, c, _) => (r, c, None),
+            Hit::Row(r) => (r, 0, Some(Range2 { top: r, bottom: r, left: 0, right: last.1 })),
+            Hit::Column(c) => (0, c, Some(Range2 { top: 0, bottom: last.0, left: c, right: c })),
+            _ => return true,
+        };
+        let commands = session.context(view, r, c, strip);
         if let Some(resolver) = &self.doc.resolver {
             let at = ctx.window_transform() * point;
             resolver.request(Request::TableMenu { at, commands });

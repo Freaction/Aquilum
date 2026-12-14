@@ -20,7 +20,7 @@ use masonry::core::{
 use masonry::layout::{LenReq, Length};
 use crate::ui::editor::TextAction;
 
-use super::document::Document;
+use super::document::{Document, font_size};
 use super::markdown::Fonts;
 use super::history::History;
 

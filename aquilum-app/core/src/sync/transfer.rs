@@ -51,7 +51,7 @@ pub fn execute(vault: &Vault<'_>, steps: &[(Facts<'_>, Action)], outcome: &mut O
 
 pub fn fail(vault: &Vault<'_>, outcome: &mut Outcome, path: &str, error: SyncError) -> Result<(), SyncError> {
     match error {
-        SyncError::Remote(RemoteError::Auth) => return Err(error),
+        SyncError::Remote(RemoteError::Auth | RemoteError::Full) => return Err(error),
         SyncError::Changed | SyncError::File(FileCommandError::Conflict { .. }) => vault.records.forget_stat(path)?,
         _ => {}
     }

@@ -7,7 +7,7 @@ impl TextEditor {
 
     pub fn selected_text(&self) -> Option<String> {
         let range = self.selection();
-        (!range.is_empty()).then(|| self.doc.copy(range))
+        (!range.is_empty() && !self.doc.masked).then(|| self.doc.copy(range))
     }
 
     pub(super) fn include_caret(&mut self) {

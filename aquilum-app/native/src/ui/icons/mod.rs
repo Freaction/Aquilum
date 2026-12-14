@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use masonry::imaging::{PaintSink, Painter};
-use masonry::kurbo::{Affine, BezPath, Cap, Circle, Join, Point, RoundedRect, Shape as _, Stroke};
+use masonry::kurbo::{Affine, BezPath, Cap, Circle, Join, Line, PathEl, Point, RoundedRect, Shape as _, Stroke};
 use masonry::peniko::Color;
 
 pub use app::*;
@@ -115,7 +115,7 @@ impl Icon {
                 let mut outline = Outline::default();
                 let mut add = |filled: bool, shape: &Shape| {
                     let path = match *shape {
-                        Shape::Path(d) => BezPath::from_svg(d).unwrap_or_default(),
+                        Shape::Path(d) => bold_dot(BezPath::from_svg(d).unwrap_or_default()),
                         Shape::Rect { x, y, w, h, rx } => RoundedRect::new(x, y, x + w, y + h, rx).to_path(0.1),
                         Shape::Circle { cx, cy, r } => Circle::new((cx, cy), r).to_path(0.1),
                     };
@@ -131,6 +131,18 @@ impl Icon {
                 Rc::new(outline)
             }))
         })
+    }
+}
+
+const DOT: f64 = 1.0;
+
+fn bold_dot(path: BezPath) -> BezPath {
+    match *path.elements() {
+        [PathEl::MoveTo(from), PathEl::LineTo(to)] if from.distance(to) < 0.1 => {
+            let reach = (to - from).normalize() * DOT / 2.0;
+            Line::new(from - reach, from + reach).to_path(0.1)
+        }
+        _ => path,
     }
 }
 
@@ -160,6 +172,17 @@ mod tests {
         assert_eq!(search("дом").first().copied(), house, "по русскому слову первым находится дом");
         assert_eq!(search("home").first().copied(), house, "по второму имени первым находится дом");
         assert_eq!(search("").len(), names().len(), "без запроса видны все иконки");
+    }
+
+    #[test]
+    fn point_strokes_are_stretched_to_stay_as_noticeable_as_lines() {
+        use masonry::kurbo::ParamCurveArclen;
+        for name in ["table-of-contents", "list", "info", "circle-help", "wifi"] {
+            let shortest = Icon::named(name).outline().stroke.segments().map(|segment| segment.arclen(0.01)).fold(f64::MAX, f64::min);
+            assert!(shortest >= DOT - 1e-6, "в значке {name} осталась точка короче толщины линии: {shortest}");
+        }
+        let dots = TABLE_OF_CONTENTS.outline().stroke.segments().filter(|segment| segment.arclen(0.01) < 2.0).map(|segment| segment.bounding_box().center()).collect::<Vec<_>>();
+        assert_eq!(dots, [Point::new(21.0, 5.0), Point::new(21.0, 12.0), Point::new(21.0, 19.0)], "точки оглавления остались на своих местах");
     }
 
     #[test]

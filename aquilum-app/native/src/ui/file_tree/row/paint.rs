@@ -68,7 +68,7 @@ pub fn paint(ctx: &mut PaintCtx<'_>, painter: &mut Painter<'_>, bounds: Rect, ro
 
     for &guide in &row.guides {
         let x = bounds.x0 + size::SIDEBAR_ITEM_PADDING + guide as f64 * size::SIDEBAR_TREE_INDENT + size::SIDEBAR_ICON_SIZE / 2.0;
-        painter.fill(Rect::new(x, bounds.y0, x + 1.0, bounds.y1), t.sidebar_tree_guide).draw();
+        painter.fill(Rect::new(x, bounds.y0 - size::SPACE_2, x + 1.0, bounds.y1), t.sidebar_tree_guide).draw();
     }
 
     let tint = row.color.and_then(|name| palette::color(name, &t));

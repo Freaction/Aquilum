@@ -152,8 +152,7 @@ impl App {
         }
         let Some(chrome) = &self.chrome else { return false };
         if id == chrome.toggle_sidebar {
-            self.interface.set_sidebar_open(!self.visible_panels().0);
-            self.apply_panels(root, true);
+            self.set_sidebar(root, !self.visible_panels().0);
         } else if (id == chrome.settings || id == chrome.rail_settings) && action.downcast_ref::<Pressed>().is_some() {
             self.open_settings(root);
         } else if id == chrome.search_button && action.downcast_ref::<Pressed>().is_some() {

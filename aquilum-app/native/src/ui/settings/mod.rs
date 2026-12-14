@@ -42,6 +42,7 @@ pub enum Binding {
     Color(Setter),
     Commit(Handle<TextEditor>),
     Button(Action),
+    Group,
 }
 
 pub struct SettingsDialog {

@@ -11,7 +11,8 @@ use masonry::kurbo::{Axis, Point, Rect};
 use layer::TipLayer;
 
 use crate::ui::keymap::gesture::{TIP_DELAY, TIP_RESHOW};
-use crate::ui::keymap::{self, Command, Scope, pointer};
+use crate::ui::keymap::{Command, Scope, pointer};
+use crate::ui::widgets::Keycaps;
 
 thread_local! {
     static HIDDEN: Cell<Option<Instant>> = const { Cell::new(None) };
@@ -27,7 +28,7 @@ enum State {
 
 pub struct Tip {
     pub(crate) label: bool,
-    keys: Option<String>,
+    keys: Option<Command>,
     axis: Axis,
     state: State,
     spot: Option<Rect>,
@@ -48,7 +49,7 @@ impl Tip {
     }
 
     pub fn keys(&mut self, command: Command) {
-        self.keys = Some(keymap::label(Scope::Global, command)).filter(|keys| !keys.is_empty());
+        self.keys = Some(command).filter(|command| !Keycaps::of(Scope::Global, *command).is_empty());
     }
 
     pub fn beside(&mut self) {
@@ -89,7 +90,8 @@ impl Tip {
             if self.state == State::Shown {
                 let area = self.spot.unwrap_or_else(|| Rect::from_origin_size(Point::ORIGIN, ctx.border_box().size()));
                 let trigger = ctx.window_transform().transform_rect_bbox(area);
-                let layer = TipLayer::new(text, self.keys.as_deref(), trigger, self.axis);
+                let keys = self.keys.map_or_else(Keycaps::default, |command| Keycaps::of(Scope::Global, command));
+                let layer = TipLayer::new(text, keys, trigger, self.axis);
                 ctx.create_attached_layer(LayerType::Tooltip(text.to_owned()), layer, Point::ORIGIN);
             }
         }

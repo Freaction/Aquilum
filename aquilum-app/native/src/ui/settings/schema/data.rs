@@ -4,8 +4,8 @@ pub(super) fn files(config: &AppConfig) -> Vec<Block> {
     vec![Block {
         title: t("settings.files.section"),
         rows: vec![
-            row(t("settings.files.notes"), Some(t("settings.files.notesHint")), Control::Text { value: config.files.notes.clone(), commit: false }, |c, v| c.files.notes = text(v)),
-            row(t("settings.files.folder"), Some(t("settings.files.folderHint")), Control::Text { value: config.files.folder.clone(), commit: false }, |c, v| c.files.folder = text(v)),
+            row(t("settings.files.notes"), Some(t("settings.files.notesHint")), Control::Text { value: config.files.notes.clone(), commit: false, secret: false }, |c, v| c.files.notes = text(v)),
+            row(t("settings.files.folder"), Some(t("settings.files.folderHint")), Control::Text { value: config.files.folder.clone(), commit: false, secret: false }, |c, v| c.files.folder = text(v)),
         ],
     }]
 }
@@ -118,7 +118,7 @@ pub(super) fn templates(config: &AppConfig, ctx: &Context) -> Vec<Block> {
     let mut rows = vec![row(
         t("settings.templates.folder"),
         Some(t("settings.templates.folderHint")),
-        Control::Text { value: config.templates.folder.clone(), commit: false },
+        Control::Text { value: config.templates.folder.clone(), commit: false, secret: false },
         |c, v| c.templates.folder = text(v),
     )];
     if let Some(workspace) = &ctx.workspace

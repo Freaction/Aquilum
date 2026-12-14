@@ -23,6 +23,17 @@ impl App {
                 self.open_search(root);
                 done
             }
+            Command::FilterFiles => {
+                let field = self.tree.filter_field()?;
+                if !self.visible_panels().0 {
+                    self.set_sidebar(root, true);
+                }
+                if !self.visible_panels().0 {
+                    return None;
+                }
+                root.focus_on(Some(field));
+                done
+            }
             Command::Templates => {
                 self.open_templates(root);
                 done

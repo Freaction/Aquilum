@@ -1,3 +1,4 @@
+use super::lab::{Fault, Lab, Op};
 use super::device::Device;
 use super::fake::FakeRemote;
 use crate::documents::merge::random_tests::Lcg;
@@ -11,9 +12,8 @@ fn edit(device: &Device, note: &str, line: &str, random: &mut Lcg) {
     device.write(note, &(lines.join("\n") + "\n"));
 }
 
-fn play(seed: u64) {
+fn play(seed: u64, remote: FakeRemote) {
     let mut random = Lcg(seed);
-    let remote = FakeRemote::default();
     let devices = [Device::new(), Device::new(), Device::new()];
     let mut typed = Vec::new();
     for step in 0..40 {
@@ -27,12 +27,14 @@ fn play(seed: u64) {
             }
             5 if device.read(note).is_some() => device.trash(note),
             _ => {
-                remote.refuse_uploads(random.next(5) == 0);
+                if random.next(5) == 0 {
+                    remote.fail(Op::Upload, "", Fault::Refused);
+                }
                 device.sync(&remote);
+                remote.heal();
             }
         }
     }
-    remote.refuse_uploads(false);
     let quiet = (0..10).any(|_| {
         let outcomes: Vec<_> = devices.iter().map(|device| device.sync(&remote)).collect();
         outcomes.iter().all(|outcome| outcome.failed.is_empty() && outcome.progress.total == 0)
@@ -53,7 +55,14 @@ fn play(seed: u64) {
 #[test]
 fn many_devices_converge_and_lose_no_line() {
     for seed in 1..=25 {
-        play(seed);
+        play(seed, FakeRemote::default());
+    }
+}
+
+#[test]
+fn many_devices_converge_through_a_cloud_without_checksums() {
+    for seed in 1..=10 {
+        play(seed, FakeRemote::blind());
     }
 }
 
@@ -61,6 +70,6 @@ fn many_devices_converge_and_lose_no_line() {
 #[ignore]
 fn many_devices_converge_and_lose_no_line_long() {
     for seed in 26..=525 {
-        play(seed);
+        play(seed, FakeRemote::default());
     }
 }

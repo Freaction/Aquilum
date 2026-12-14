@@ -1,10 +1,11 @@
 use super::dropbox::{self, Dropbox};
+use super::polled::{self, Polled};
+use super::webdav::{self, Credentials};
 use super::yandex::{self, Yandex};
-use super::{Account, Client, Remote, RemoteError, SyncError, Tokens};
+use super::{Account, Client, Remote, RemoteError, SyncError};
 use crate::web_agent::{agent, web_agent, TRANSFER_TIMEOUT};
 use crate::search::paths::is_hidden_name;
 use std::ffi::OsStr;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -12,15 +13,30 @@ use std::sync::Arc;
 pub enum Cloud {
     Dropbox,
     Yandex,
+    Mail,
+    Nextcloud,
+    Webdav,
 }
 
 impl Cloud {
-    pub const ALL: [Cloud; 2] = [Cloud::Dropbox, Cloud::Yandex];
+    pub const ALL: [Cloud; 5] = [Cloud::Dropbox, Cloud::Yandex, Cloud::Mail, Cloud::Nextcloud, Cloud::Webdav];
 
     pub fn key(self) -> &'static str {
         match self {
             Self::Dropbox => "dropbox",
             Self::Yandex => "yandex",
+            Self::Mail => "mail",
+            Self::Nextcloud => "nextcloud",
+            Self::Webdav => "webdav",
+        }
+    }
+
+    pub fn address(self) -> Option<&'static str> {
+        match self {
+            Self::Dropbox | Self::Yandex => None,
+            Self::Mail => Some(webdav::MAIL),
+            Self::Nextcloud => Some(webdav::NEXTCLOUD),
+            Self::Webdav => Some(webdav::ANY),
         }
     }
 
@@ -32,42 +48,46 @@ impl Cloud {
         format!("{}.json", self.key())
     }
 
-    pub(super) fn client(self) -> Client {
+    pub(super) fn client(self) -> Option<Client> {
         match self {
-            Self::Dropbox => dropbox::CLIENT,
-            Self::Yandex => yandex::CLIENT,
+            Self::Dropbox => Some(dropbox::CLIENT),
+            Self::Yandex => Some(yandex::CLIENT),
+            _ => None,
         }
     }
 
-    pub(super) fn account(self, folder: &Path) -> Result<Account, SyncError> {
-        Ok(Account::open(self.client(), web_agent("sync"), folder.join(self.account_file()))?.ok_or(RemoteError::Auth)?)
+    fn account(self, folder: &Path) -> Result<Account, SyncError> {
+        let client = self.client().ok_or(RemoteError::Auth)?;
+        Ok(Account::open(client, web_agent("sync"), folder.join(self.account_file()))?.ok_or(RemoteError::Auth)?)
     }
 
-    pub(super) fn save(self, folder: &Path, tokens: Tokens) -> io::Result<()> {
-        Account::new(self.client(), web_agent("sync"), folder.join(self.account_file()), tokens).map(drop)
+    fn login(self, folder: &Path) -> Result<Credentials, SyncError> {
+        Ok(Credentials::open(&folder.join(self.account_file()))?)
     }
 
     pub(super) fn open(self, folder: &Path, name: &str) -> Result<Arc<dyn Remote>, SyncError> {
-        let (account, agent) = (self.account(folder)?, agent("sync", TRANSFER_TIMEOUT));
+        let agent = agent("sync", TRANSFER_TIMEOUT);
         Ok(match self {
-            Self::Dropbox => Arc::new(Dropbox::new(account, agent, name)),
-            Self::Yandex => Arc::new(Yandex::new(account, agent, name)),
+            Self::Dropbox => Arc::new(Dropbox::new(self.account(folder)?, agent, name)),
+            Self::Yandex => Arc::new(Polled::new(Yandex::new(self.account(folder)?, agent, name), polled::CHECK)),
+            _ => Arc::new(Polled::new(self.login(folder)?.store(agent, name)?, polled::CHECK)),
         })
     }
 
     pub(super) fn owner(self, folder: &Path) -> Result<String, SyncError> {
-        let account = self.account(folder)?;
         Ok(match self {
-            Self::Dropbox => dropbox::owner(account, web_agent("sync"))?,
-            Self::Yandex => yandex::owner(account, web_agent("sync"))?,
+            Self::Dropbox => dropbox::owner(self.account(folder)?, web_agent("sync"))?,
+            Self::Yandex => yandex::owner(self.account(folder)?, web_agent("sync"))?,
+            _ => self.login(folder)?.owner(),
         })
     }
 
     pub(super) fn vaults(self, folder: &Path) -> Result<Vec<String>, SyncError> {
-        let account = self.account(folder)?;
+        let agent = web_agent("sync");
         let names = match self {
-            Self::Dropbox => dropbox::vaults(account, web_agent("sync"))?,
-            Self::Yandex => yandex::vaults(account, web_agent("sync"))?,
+            Self::Dropbox => dropbox::vaults(self.account(folder)?, agent)?,
+            Self::Yandex => polled::folders(&Yandex::new(self.account(folder)?, agent, ""))?,
+            _ => polled::folders(&self.login(folder)?.store(agent, "")?)?,
         };
         Ok(visible(names))
     }
@@ -89,13 +109,12 @@ mod tests {
     #[test]
     fn the_phone_returns_to_the_app_after_login_to_any_cloud() {
         let manifest = include_str!("../../../android/app/src/main/AndroidManifest.xml");
-        for cloud in Cloud::ALL {
-            let client = cloud.client();
+        for client in Cloud::ALL.into_iter().filter_map(Cloud::client) {
             let scheme = match client.phone {
                 Phone::Connect(_) => format!("db-{}", client.id),
                 Phone::Redirect(redirect) => Url::parse(redirect).unwrap().scheme().to_owned(),
             };
-            assert!(manifest.contains(&format!("android:scheme=\"{scheme}\"")), "{}: в манифесте нет схемы {scheme}", cloud.key());
+            assert!(manifest.contains(&format!("android:scheme=\"{scheme}\"")), "в манифесте нет схемы {scheme}");
         }
     }
 

@@ -79,7 +79,7 @@ pub(super) fn mcp(config: &AppConfig, ctx: &Context) -> Vec<Block> {
             row(
                 t("settings.mcp.token"),
                 Some(t("settings.mcp.tokenHint")),
-                Control::Text { value: m.token.clone(), commit: true },
+                Control::Text { value: m.token.clone(), commit: true, secret: false },
                 |c, v| c.mcp.token = text(v),
             ),
             info(

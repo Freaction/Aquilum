@@ -68,6 +68,8 @@ fn conflict(response: Response) -> RemoteError {
         RemoteError::Missing
     } else if summary.contains("conflict") {
         RemoteError::Stale
+    } else if summary.contains("insufficient_space") {
+        RemoteError::Full
     } else {
         RemoteError::Failed(format!("Dropbox: {summary}"))
     }

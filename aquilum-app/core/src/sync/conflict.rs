@@ -1,4 +1,4 @@
-use super::apply::{create, present, remember, stage, upload, whole};
+use super::apply::{create, present, remember, stage, upload};
 use super::cycle::{Facts, Vault};
 use super::remote::RemoteFile;
 use super::scan::{absolute, relative, service, stat, LocalFile, UNKNOWN};
@@ -6,13 +6,13 @@ use super::SyncError;
 use crate::documents::conflict::{copy_stem, ConflictCause, ConflictReport, LocalMinute};
 use crate::documents::io::{free_copy, write_copy};
 use crate::documents::merge::{apply_edits, merge_external_change};
-use crate::files::document::{hash_bytes, text_from_bytes};
+use crate::files::document::{hash_bytes, hash_file, text_from_bytes};
 use crate::files::gate;
 use crate::history::service::common;
 use crate::history::store::history_dir;
 use crate::history::Source;
 use crate::search::paths::{is_markdown, title};
-use crate::text::content::{read_bytes, Content};
+use crate::text::content::{self, read_bytes, Content};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -38,11 +38,18 @@ pub fn base_text(path: &str, content: &dyn Content) -> Option<String> {
 }
 
 pub fn resolve(vault: &Vault<'_>, facts: &Facts<'_>) -> Result<(), SyncError> {
-    let remote = present(facts.remote)?;
+    let (remote, local) = (present(facts.remote)?, present(facts.local)?);
     let path = absolute(vault.root, facts.path);
-    let Some((ours, theirs)) = sides(vault, facts, &path, remote)? else {
-        return keep_both(vault, facts, &path, &stage(&vault.net(), remote)?.open()?);
-    };
+    let staged = stage(&vault.net(), remote)?;
+    let theirs = staged.open()?;
+    let hash = content::hash(&theirs)?;
+    if hash == hash_file(&path)? {
+        return remember(vault, facts.path, hash, local, remote.clone(), base_text(facts.path, &theirs));
+    }
+    if !mergeable(facts.path, local.size.max(remote.size)) {
+        return keep_both(vault, facts, &path, &theirs);
+    }
+    let (ours, theirs) = (fs::read(&path)?, read_bytes(&theirs, 0..theirs.byte_len())?);
     let history = history_dir(vault.root, &PathBuf::from_iter(facts.path.split('/')));
     let base = vault.records.base(facts.path)?.or_else(|| common(&history, &ours, &theirs));
     let read = hash_bytes(&ours);
@@ -51,16 +58,6 @@ pub fn resolve(vault: &Vault<'_>, facts: &Facts<'_>) -> Result<(), SyncError> {
         (Ok(_), Ok(theirs), None) => keep_text(vault, facts, &path, &theirs),
         _ => keep_both(vault, facts, &path, &theirs.as_slice()),
     }
-}
-
-fn sides(vault: &Vault<'_>, facts: &Facts<'_>, path: &Path, remote: &RemoteFile) -> Result<Option<(Vec<u8>, Vec<u8>)>, SyncError> {
-    if !facts.local.is_some_and(|local| mergeable(facts.path, local.size)) || !mergeable(facts.path, remote.size) {
-        return Ok(None);
-    }
-    let mut theirs = Vec::new();
-    vault.remote.download(remote, &mut theirs)?;
-    whole(remote, theirs.len())?;
-    Ok(Some((fs::read(path)?, theirs)))
 }
 
 fn merge(vault: &Vault<'_>, facts: &Facts<'_>, path: &Path, remote: &RemoteFile, texts: &Texts) -> Result<(), SyncError> {

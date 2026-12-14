@@ -15,6 +15,10 @@ impl FileTree {
         self.set_filter(root, query);
     }
 
+    pub fn filter_field(&self) -> Option<masonry::core::WidgetId> {
+        self.toolbar.map(|toolbar| toolbar.filter.id())
+    }
+
     pub fn press_outside(&mut self, root: &mut RenderRoot, at: Point) {
         self.drop(root, false);
         let Some(toolbar) = self.toolbar.filter(|toolbar| root.focused_widget() == Some(toolbar.filter.id())) else { return };

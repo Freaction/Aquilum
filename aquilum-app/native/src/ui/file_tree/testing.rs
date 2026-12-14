@@ -21,10 +21,6 @@ impl FileTree {
         self.toolbar.as_ref().map(|t| [t.new_note, t.new_folder, t.sort, t.collapse])
     }
 
-    pub fn filter_field(&self) -> Option<WidgetId> {
-        self.toolbar.as_ref().map(|t| t.filter.id())
-    }
-
     pub fn clear_button(&self) -> Option<WidgetId> {
         self.toolbar.as_ref().map(|t| t.clear.id())
     }

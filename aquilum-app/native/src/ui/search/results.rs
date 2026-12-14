@@ -10,7 +10,7 @@ use super::card::{CardKind, ResultCard};
 use crate::i18n::t;
 use crate::ui::icons::Icon;
 use crate::ui::tokens::{number, size};
-use crate::ui::widgets::{IconView, Label, Leading, MaxWidth, Paint, Scale, kbd, spaced};
+use crate::ui::widgets::{IconView, Keycaps, Keys, Label, Leading, MaxWidth, PLAIN, Paint, Scale, spaced};
 
 pub fn empty_state(icon: Icon, title: &str, description: &str) -> NewWidget<Flex> {
     empty_state_with(icon, title, Some(description), None)
@@ -43,7 +43,7 @@ fn centered(text: &str, paint: Paint) -> NewWidget<Label> {
 
 fn hint(keys: &str, text: &str) -> NewWidget<Flex> {
     let label = Label::new(text, |t| t.text_tertiary).scale(Scale::Small).nowrap();
-    let row = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(kbd(keys, size::SPACE_2, |t| t.search_key_hint_color)).with_fixed(NewWidget::new(label));
+    let row = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(Keys::new(Keycaps::new(keys), PLAIN)).with_fixed(NewWidget::new(label));
     NewWidget::new(row).with_props(PropertySet::new().with(Gap::new(Length::px(size::SPACE_4))))
 }
 

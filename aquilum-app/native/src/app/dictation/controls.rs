@@ -2,13 +2,12 @@ use super::away::Away;
 use super::{App, Phase, Source};
 use crate::dictation::Level;
 use crate::i18n::{t, t_with};
-use crate::system::DESKTOP;
 use crate::ui::Page;
 use crate::ui::dictation::{Capsule, Chip, Clock, Dock, Glyph, Lanes, METRICS, Mode, RoundButton, Segment, Signal};
 use crate::ui::handle::Handle;
 use crate::ui::icons;
-use crate::ui::keymap::{self, Command, Scope};
-use crate::ui::widgets::{Label, Leading, Paint, Pressed, Scale, Slot, TextButton, Variant};
+use crate::ui::keymap::{Command, Scope};
+use crate::ui::widgets::{Keycaps, Label, Leading, Paint, Pressed, Scale, Slot, TextButton, Variant};
 use masonry::app::RenderRoot;
 use masonry::core::{ErasedAction, NewWidget, Widget, WidgetId};
 use masonry::widgets::SizedBox;
@@ -47,7 +46,7 @@ impl App {
     fn idle_capsule(&mut self, source: &str) -> Capsule {
         let label = t(if self.dictation.ready() { "dictation.start" } else { "dictation.setup" });
         let hint = format!("{}: {}", t("settings.dictation.source.label"), Source::mode_label(Source::key(source)));
-        let keys = if DESKTOP { keys(&keymap::label(Scope::Global, Command::Dictate)) } else { Vec::new() };
+        let keys = Keycaps::of(Scope::Global, Command::Dictate);
         let choices = Source::CHOICES.len() > 1;
         let start = self.control(Segment::start(label, keys, hint, choices), Control::Toggle);
         let capsule = Capsule::idle().with(start);
@@ -151,11 +150,6 @@ fn shorten(name: &str) -> String {
         Some((at, _)) => format!("{}…", name[..at].trim_end()),
         None => name.to_owned(),
     }
-}
-
-fn keys(label: &str) -> Vec<String> {
-    let chord = label.split(" / ").next().unwrap_or_default();
-    chord.split(" + ").filter(|key| !key.is_empty()).map(|key| if key == "Shift" { "⇧".to_owned() } else { key.to_owned() }).collect()
 }
 
 fn heard(levels: &[Level]) -> String {

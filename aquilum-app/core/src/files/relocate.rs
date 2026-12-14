@@ -1,3 +1,4 @@
+use super::document::hash_file;
 use super::entries::rename_file_impl;
 use super::error::FileCommandError;
 use crate::search::paths::same_path;
@@ -102,9 +103,14 @@ fn relocate_into(
         return Ok(target.to_path_buf());
     }
     let target = match placement {
-        Placement::Trash => free_trash_path(target),
+        Placement::Trash => free_trash_path(source, target),
         Placement::Workspace => free_workspace_path(target),
     };
+    if target.exists() {
+        fs::remove_file(source)?;
+        files.push((source.to_path_buf(), target.clone()));
+        return Ok(target);
+    }
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -114,14 +120,19 @@ fn relocate_into(
     Ok(target)
 }
 
-fn free_trash_path(wanted: &Path) -> PathBuf {
+fn free_trash_path(source: &Path, wanted: &Path) -> PathBuf {
     let (Some(parent), Some(name)) = (wanted.parent(), wanted.file_name()) else {
         return wanted.to_path_buf();
     };
     std::iter::once(wanted.to_path_buf())
         .chain((1..).map(|copy| parent.join(format!(".{copy}")).join(name)))
-        .find(|candidate| !candidate.exists())
+        .find(|candidate| !candidate.exists() || same_file(source, candidate))
         .unwrap_or_else(|| wanted.to_path_buf())
+}
+
+fn same_file(left: &Path, right: &Path) -> bool {
+    let size = |path: &Path| fs::metadata(path).ok().filter(fs::Metadata::is_file).map(|metadata| metadata.len());
+    size(left).is_some() && size(left) == size(right) && hash_file(left).ok() == hash_file(right).ok()
 }
 
 fn free_workspace_path(wanted: &Path) -> PathBuf {

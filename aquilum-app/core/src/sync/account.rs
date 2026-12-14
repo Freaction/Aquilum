@@ -2,6 +2,8 @@ use super::oauth::{Client, Tokens};
 use super::remote::RemoteError;
 use crate::files::document::write_content_atomic;
 use crate::history::store::millis;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -12,7 +14,7 @@ use ureq::Agent;
 const MARGIN_MS: u64 = 60_000;
 
 pub struct Account {
-    client: Client,
+    client: Option<Client>,
     agent: Agent,
     path: PathBuf,
     tokens: Mutex<Tokens>,
@@ -21,11 +23,16 @@ pub struct Account {
 impl Account {
     pub fn new(client: Client, agent: Agent, path: PathBuf, tokens: Tokens) -> io::Result<Self> {
         save(&path, &tokens)?;
-        Ok(Self { client, agent, path, tokens: Mutex::new(tokens) })
+        Ok(Self { client: Some(client), agent, path, tokens: Mutex::new(tokens) })
+    }
+
+    pub fn fixed(agent: Agent, access: String) -> Self {
+        let tokens = Tokens { access, refresh: String::new(), expires: u64::MAX };
+        Self { client: None, agent, path: PathBuf::new(), tokens: Mutex::new(tokens) }
     }
 
     pub fn open(client: Client, agent: Agent, path: PathBuf) -> io::Result<Option<Self>> {
-        Ok(load(&path)?.map(|tokens| Self { client, agent, path, tokens: Mutex::new(tokens) }))
+        Ok(load(&path)?.map(|tokens| Self { client: Some(client), agent, path, tokens: Mutex::new(tokens) }))
     }
 
     pub fn token(&self) -> Result<String, RemoteError> {
@@ -41,9 +48,10 @@ impl Account {
     }
 
     fn refresh(&self, tokens: &mut Tokens) -> Result<String, RemoteError> {
-        let saved = load(&self.path)?.ok_or(RemoteError::Auth)?;
+        let client = self.client.ok_or(RemoteError::Auth)?;
+        let saved: Tokens = load(&self.path)?.ok_or(RemoteError::Auth)?;
         *tokens = if saved.refresh == tokens.refresh {
-            let fresh = self.client.refresh(&self.agent, &tokens.refresh)?;
+            let fresh = client.refresh(&self.agent, &tokens.refresh)?;
             save(&self.path, &fresh)?;
             fresh
         } else {
@@ -53,7 +61,7 @@ impl Account {
     }
 }
 
-fn load(path: &Path) -> io::Result<Option<Tokens>> {
+pub fn load<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
     match fs::read(path) {
         Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
@@ -61,7 +69,7 @@ fn load(path: &Path) -> io::Result<Option<Tokens>> {
     }
 }
 
-fn save(path: &Path, tokens: &Tokens) -> io::Result<()> {
-    let json = serde_json::to_string(tokens)?;
+pub fn save(path: &Path, secret: &impl Serialize) -> io::Result<()> {
+    let json = serde_json::to_string(secret)?;
     write_content_atomic(path, &json, None).map(|_| ()).map_err(|error| io::Error::other(error.to_string()))
 }

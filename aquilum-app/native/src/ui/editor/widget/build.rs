@@ -96,7 +96,7 @@ impl TextEditor {
     }
 
     pub fn markdown(mut self) -> Self {
-        let size = self.styles.inner().values().find_map(|p| if let StyleProperty::FontSize(s) = p { Some(*s) } else { None }).unwrap_or(16.0);
+        let size = font_size(&self.styles);
         self.doc.set_markdown(Some(Fonts::new(size, self.smart)));
         if self.relay.is_none() {
             self.cell = Some(TextEditor::cell_pod());
@@ -122,6 +122,21 @@ impl TextEditor {
     pub fn with_resolver(mut self, resolver: Option<std::sync::Arc<dyn crate::ui::editor::resolve::Resolver>>) -> Self {
         self.doc.resolver = resolver;
         self
+    }
+
+    pub fn mask(&mut self, masked: bool) {
+        self.doc.masked = masked;
+    }
+
+    pub fn masked(&self) -> bool {
+        self.doc.masked
+    }
+
+    pub fn set_masked(this: &mut WidgetMut<'_, Self>, masked: bool) {
+        this.widget.mask(masked);
+        this.widget.doc.fonts_changed();
+        this.widget.follow_caret = true;
+        this.ctx.request_layout();
     }
 
     pub fn styled(mut self, style: fn() -> Vec<StyleProperty>) -> Self {

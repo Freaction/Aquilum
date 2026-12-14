@@ -146,3 +146,40 @@ fn vaults_are_the_visible_top_folders_on_every_page() {
     assert_eq!(requests[0], ("/2/files/list_folder".to_owned(), json!({ "path": "", "recursive": false })));
     assert_eq!(requests[1], ("/2/files/list_folder/continue".to_owned(), json!({ "cursor": "страница-1" })));
 }
+
+#[test]
+fn free_space_is_the_allocation_minus_what_is_used() {
+    use crate::sync::Remote;
+    let directory = tempfile::tempdir().unwrap();
+    let usage = r#"{"used":900,"allocation":{".tag":"individual","allocated":1000}}"#;
+    let team = r#"{"used":2000,"allocation":{".tag":"team","used":5000,"allocated":1000}}"#;
+    let (url, server) = cloud(vec![Reply::Json(usage), Reply::Json(team)]);
+    let dropbox = Dropbox { api: api(url, directory.path()), root: "/База".into() };
+
+    assert_eq!(dropbox.free().unwrap(), Some(100));
+    assert_eq!(dropbox.free().unwrap(), Some(0));
+    assert_eq!(server.join().unwrap().0[0].1, "/2/users/get_space_usage");
+}
+
+#[test]
+fn every_refusal_of_dropbox_means_the_same_as_in_every_other_cloud() {
+    use crate::sync::mock::{refused, same};
+    let summary = |text: &str| refused("409 Conflict", &format!(r#"{{"error_summary":"{text}"}}"#));
+    let failed = || RemoteError::Failed(String::new());
+    let meanings = [
+        (summary("path/not_found/.."), RemoteError::Missing),
+        (summary("reset/.."), RemoteError::Missing),
+        (summary("path/conflict/file/.."), RemoteError::Stale),
+        (summary("path/insufficient_space/.."), RemoteError::Full),
+        (summary("path/malformed_path/.."), failed()),
+        (refused("400 Bad Request", "Error in call to API function"), failed()),
+        (refused("403 Forbidden", r#"{"error_summary":"no_access/"}"#), failed()),
+    ];
+    for (reply, meant) in meanings {
+        let directory = tempfile::tempdir().unwrap();
+        let (url, server) = cloud(vec![reply]);
+        let error = api(url, directory.path()).rpc::<Value>("files/get_metadata", &json!({ "path": "/База/Заметка.md" })).unwrap_err();
+        assert!(same(&error, &meant), "ждали {meant:?}, пришло {error:?}");
+        assert_eq!(untouched(server), 1, "окончательный отказ не повторяется");
+    }
+}

@@ -12,7 +12,7 @@ pub fn push(builder: &mut RangedBuilder<'_, BrushIndex>, property: StyleProperty
     }
 }
 
-pub(super) fn hide(builder: &mut RangedBuilder<'_, BrushIndex>, range: Range<usize>, spacing: f32) {
+pub fn hide(builder: &mut RangedBuilder<'_, BrushIndex>, range: Range<usize>, spacing: f32) {
     push(builder, StyleProperty::FontSize(COLLAPSED), range.clone());
     push(builder, StyleProperty::LetterSpacing(spacing), range.clone());
     push(builder, StyleProperty::Brush(HIDDEN), range);

@@ -158,7 +158,7 @@ fn one_list_shows_every_cloud_with_its_role_and_hides_rare_actions_in_a_menu() {
         let mut blocks = blocks(Section::Sync, &config, ctx);
         let rows = blocks.remove(0).rows.into_iter().map(|row| {
             let actions = match row.control {
-                Control::Buttons(buttons) | Control::Indicated(buttons, _) => buttons.into_iter().map(|button| button.action).collect(),
+                Control::Buttons(buttons) | Control::Syncing(buttons) => buttons.into_iter().map(|button| button.action).collect(),
                 _ => Vec::new(),
             };
             (row.label, row.tag.map(|(tag, _)| tag), actions)
@@ -175,7 +175,7 @@ fn one_list_shows_every_cloud_with_its_role_and_hides_rare_actions_in_a_menu() {
 
     let (rest, clouds) = view(&ctx);
     assert!(rest.is_empty(), "без входа настроек базы нет");
-    assert_eq!(clouds, [(dropbox.clone(), None, vec![Action::SyncConnect(Dropbox, false)]), (yandex.clone(), None, vec![Action::SyncConnect(Yandex, false)])]);
+    assert_eq!(clouds, aquilum_core::sync::Cloud::ALL.map(|cloud| (t(&format!("settings.sync.{}", cloud.key())), None, vec![Action::SyncConnect(cloud, false)])));
 
     ctx.clouds[1].status = SyncStatus::Ready;
     let (rest, clouds) = view(&ctx);

@@ -45,7 +45,7 @@ fn typing_markdown_never_breaks_layout() {
             let text = &line[..end];
             let (frame, block) = markdown::classify(std::iter::once(text)).remove(0);
             for caret in [None, Some(end..end)] {
-                let _ = text::build(&mut fcx, &mut lcx, &styles, text, Some(end..end), Some(400.0), Some((&context, &frame, &block, caret)));
+                let _ = text::build(&mut fcx, &mut lcx, &styles, text, Some(end..end), Some(400.0), Some((&context, &frame, &block, caret)), false);
             }
         }
     }
@@ -110,4 +110,16 @@ fn frontmatter_lines_are_metadata_and_follow_the_block_boundary() {
     let closing = doc.whole().rfind("\n---").unwrap();
     doc.replace(closing + 1..closing + 4, "--");
     assert!(leaves(&doc).iter().all(|b| *b != Block::Meta), "без закрывающей черты блока метаданных нет");
+}
+
+#[test]
+fn links_paths_and_long_runs_wrap_inside_any_text_instead_of_sticking_out() {
+    let (mut fcx, mut lcx) = (crate::ui::theme::font_context(), LayoutContext::new());
+    let styles = StyleSet::new(16.0);
+    for line in ["https://webdav.cloud.mail.ru/Aquilum/База/Заметка.md?очень=длинный&адрес=1", "D:\\My programs\\Aquilum\\knowledge base\\cloud-sync.md", "абракадабраабракадабраабракадабраабракадабра"] {
+        for width in [80.0_f32, 200.0] {
+            let (layout, _) = text::build(&mut fcx, &mut lcx, &styles, line, None, Some(width), None, false);
+            assert!(layout.width() <= width + 0.5, "«{line}» шириной {} вылезает из {width}", layout.width());
+        }
+    }
 }

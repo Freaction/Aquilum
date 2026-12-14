@@ -144,7 +144,7 @@ impl Widget for IconButton {
             (None, idle)
         };
         let (glyph, stroke) = self.size.glyph(self.pressed.is_some());
-        paint_glyph(painter, bounds, self.icon, background, color, glyph, stroke);
+        paint_glyph(painter, bounds, self.icon, background.filter(|_| !self.inline), color, glyph, stroke);
     }
 
     fn get_cursor(&self, _ctx: &QueryCtx<'_>, _pos: Point) -> CursorIcon {

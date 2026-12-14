@@ -4,9 +4,8 @@ use std::time::Instant;
 use aquilum_core::mcp::McpStatus;
 use aquilum_core::settings::models::{AppConfig, SyncSettings};
 use aquilum_core::sync::{Cloud, Large, Size, SyncStatus};
+use super::Number;
 use crate::ui::icons::logos::Logo;
-
-pub const FONT_SIZES: std::ops::RangeInclusive<u32> = 12..=32;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -25,6 +24,14 @@ pub enum Setter {
     Autostart,
     Microphone,
     Playback,
+    SignIn(usize),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SignIn {
+    pub cloud: Cloud,
+    pub backup: bool,
+    pub fields: [String; 3],
 }
 
 #[derive(Clone)]
@@ -46,6 +53,7 @@ pub struct Context {
     pub autostart: Option<bool>,
     pub update: Option<crate::updater::Status>,
     pub clouds: Vec<CloudState>,
+    pub sign_in: Option<SignIn>,
     pub vault_sync: Option<SyncSettings>,
     pub sync_large: Vec<Large>,
     pub sync_size: Size,
@@ -55,7 +63,7 @@ pub struct Context {
 impl Context {
     #[cfg(test)]
     pub fn new(scale: f64) -> Self {
-        Context { workspace: None, scale, home_page: String::new(), mcp: None, copied: None, trash_page: 0, autostart: None, update: None, clouds: Cloud::ALL.iter().map(|&cloud| CloudState { cloud, status: SyncStatus::Off(None), due: None, last: None, backup: false }).collect(), vault_sync: None, sync_large: Vec::new(), sync_size: Size::default(), dictation: None }
+        Context { workspace: None, scale, home_page: String::new(), mcp: None, copied: None, trash_page: 0, autostart: None, update: None, clouds: Cloud::ALL.iter().map(|&cloud| CloudState { cloud, status: SyncStatus::Off(None), due: None, last: None, backup: false }).collect(), sign_in: None, vault_sync: None, sync_large: Vec::new(), sync_size: Size::default(), dictation: None }
     }
 }
 
@@ -64,6 +72,7 @@ pub enum Action {
     OpenTrash,
     Wipe(Wipe),
     SyncConnect(Cloud, bool),
+    SyncSignIn,
     SyncDisconnect(Cloud),
     SyncAllowDeletions(Cloud),
     SyncMakeMain(Cloud),
@@ -104,6 +113,7 @@ pub struct Button {
     pub action: Action,
     pub enabled: bool,
     pub icon: Option<ButtonIcon>,
+    pub primary: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -116,15 +126,14 @@ pub enum ButtonIcon {
     More,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Indicator {
-    Syncing,
-    Failed,
-}
-
 impl Button {
     pub(super) fn new(label: String, action: Action) -> Self {
-        Button { label, action, enabled: true, icon: None }
+        Button { label, action, enabled: true, icon: None, primary: false }
+    }
+
+    pub(super) fn primary(mut self) -> Self {
+        self.primary = true;
+        self
     }
 
     pub(super) fn icon(mut self, icon: ButtonIcon) -> Self {
@@ -147,59 +156,17 @@ pub enum Tone {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Number {
-    pub value: f64,
-    pub min: f64,
-    pub max: f64,
-    pub step: f64,
-    pub stepper: bool,
-    pub commit: bool,
-    pub blank: bool,
-}
-
-impl Number {
-    pub(super) fn new(value: f64, min: f64, max: f64, step: f64) -> Self {
-        Number { value, min, max, step, stepper: false, commit: false, blank: false }
-    }
-
-    pub(super) fn font_size(value: u32) -> Self {
-        Number { blank: true, ..Number::new(f64::from(value), f64::from(*FONT_SIZES.start()), f64::from(*FONT_SIZES.end()), 1.0) }
-    }
-
-    pub fn parse(&self, text: &str) -> Option<f64> {
-        let text = text.trim();
-        if text.is_empty() {
-            return self.blank.then_some(0.0);
-        }
-        text.replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| v.clamp(self.min, self.max))
-    }
-
-    pub fn step_from(&self, value: f64, direction: f64) -> f64 {
-        round2(value + direction * self.step).clamp(self.min, self.max)
-    }
-}
-
-pub fn format_number(value: f64) -> String {
-    let text = format!("{:.2}", round2(value));
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
-}
-
-pub(super) fn round2(value: f64) -> f64 {
-    (value * 100.0).round() / 100.0
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub enum Control {
     Switch(bool),
     Locked(bool),
     Segmented { options: Vec<String>, selected: usize },
     Dropdown { options: Vec<String>, selected: usize },
     Number(Number),
-    Text { value: String, commit: bool },
+    Text { value: String, commit: bool, secret: bool },
     Color(String),
     Kbd(String),
     Buttons(Vec<Button>),
-    Indicated(Vec<Button>, Indicator),
+    Syncing(Vec<Button>),
     Status { text: String, tone: Tone },
 }
 
@@ -212,6 +179,8 @@ pub struct Row {
     pub countdown: Option<(Instant, fn(u64) -> String)>,
     pub logo: Option<&'static Logo>,
     pub tag: Option<(String, Tone)>,
+    pub nested: Vec<Row>,
+    pub alert: bool,
 }
 
 pub struct Block {

@@ -9,12 +9,12 @@ use masonry::widgets::Flex;
 use super::Binding;
 use super::control::{LEADING, control_widget, status};
 use super::row::SettingRow;
-use super::schema::{Block, Control, Row};
+use super::schema::{Block, Control, Row, Tone};
 use crate::ui::scroll::ScrollArea;
 use crate::ui::text::selectable;
 use crate::ui::tokens::{number, size};
-use crate::ui::widgets::{Countdown, Font, Label, Leading, LogoView, Rule, Scale};
-use crate::ui::style;
+use crate::ui::widgets::{Countdown, Font, IconView, Label, Leading, LogoView, Rule, Scale};
+use crate::ui::{icons, style};
 
 pub(super) fn rows_column(rows: Vec<Row>, bindings: &mut HashMap<WidgetId, Binding>) -> Flex {
     let mut column = Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch);
@@ -44,8 +44,13 @@ pub(super) fn block_widget(block: Block, bindings: &mut HashMap<WidgetId, Bindin
     NewWidget::new(Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch).with_fixed(title).with_fixed(card))
 }
 
-fn row_widget(row: Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<dyn Widget> {
-    let code = row.code.clone();
+fn row_widget(mut row: Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<dyn Widget> {
+    let nested = std::mem::take(&mut row.nested);
+    let below = match &row.code {
+        Some(code) => Some(code_block(code)),
+        None if !nested.is_empty() => Some(framed(rows_column(nested, bindings), size::GAP_XL)),
+        None => None,
+    };
     let mut text = Flex::column().main_axis_alignment(MainAxisAlignment::Center).cross_axis_alignment(CrossAxisAlignment::Stretch);
     let name = selectable(&row.label, |t| t.text_secondary, None, LEADING);
     text = match &row.tag {
@@ -53,7 +58,7 @@ fn row_widget(row: Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<
         None => text.with_fixed(name),
     };
     if let Some(description) = &row.description {
-        text = text.with_fixed(selectable(description, crate::ui::theme::hint, None, LEADING));
+        text = text.with_fixed(if row.alert { alert(description) } else { selectable(description, crate::ui::theme::hint, None, LEADING).erased() });
     }
     if let Some((at, format)) = row.countdown {
         text = text.with_fixed(Countdown::new(at, format, crate::ui::theme::hint, LEADING));
@@ -67,7 +72,7 @@ fn row_widget(row: Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<
         None => text,
     };
     let line = SettingRow::new(text, control_widget(&row, bindings));
-    let Some(code) = code else {
+    let Some(below) = below else {
         return line.with_props(PropertySet::new().with(Padding::from_vh(Length::px(size::GAP_XL), Length::ZERO))).erased();
     };
     let line = line.with_props(PropertySet::new().with(Padding {
@@ -76,15 +81,29 @@ fn row_widget(row: Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<
         left: Length::ZERO,
         right: Length::ZERO,
     }));
-    let column = Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch).with_fixed(line).with_fixed(code_block(&code));
-    NewWidget::new(column)
-        .with_props(PropertySet::new().with(Padding {
-            top: Length::ZERO,
-            bottom: Length::px(size::GAP_XL),
-            left: Length::ZERO,
-            right: Length::ZERO,
-        }))
-        .erased()
+    let column = Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch).with_fixed(line).with_fixed(below);
+    let column = NewWidget::new(column).with_props(PropertySet::new().with(Padding {
+        top: Length::ZERO,
+        bottom: Length::px(size::GAP_XL),
+        left: Length::ZERO,
+        right: Length::ZERO,
+    }));
+    if row.code.is_none() {
+        bindings.insert(column.id(), Binding::Group);
+    }
+    column.erased()
+}
+
+fn alert(description: &str) -> NewWidget<dyn Widget> {
+    let line = (crate::ui::theme::ui_font_settings().size * 1.21).round() as f64;
+    let icon = IconView::new(icons::TRIANGLE_ALERT, line, size::ICON_BUTTON_ICON_SIZE, number::ICON_BUTTON_ICON_STROKE, |t| t.icon_danger);
+    let row = Flex::row().cross_axis_alignment(CrossAxisAlignment::Start).with_fixed(icon).with(status(description, Tone::Danger), 1.0);
+    NewWidget::new(row).with_props(PropertySet::new().with(Gap::new(Length::px(size::GAP_SM)))).erased()
+}
+
+fn framed(content: Flex, side: f64) -> NewWidget<Flex> {
+    let edge = PropertySet::new().with(BorderWidth { width: Length::px(size::BORDER_1) }).with(CornerRadius { radius: Length::px(size::BLOCK_RADIUS) });
+    NewWidget::new(content).with_props(edge.with(Padding::from_vh(Length::ZERO, Length::px(side)))).with_class(style::BLOCK)
 }
 
 fn code_block(code: &str) -> NewWidget<Flex> {
@@ -95,7 +114,5 @@ fn code_block(code: &str) -> NewWidget<Flex> {
         .leading(Leading::Times(number::FONT_LINE_HEIGHT_NORMAL as f32))
         .nowrap();
     let text = NewWidget::new(text).with_props(PropertySet::new().with(Padding::all(Length::px(size::GAP_LG))));
-    NewWidget::new(Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch).with_fixed(NewWidget::new(ScrollArea::horizontal(text))))
-        .with_props(PropertySet::new().with(BorderWidth { width: Length::px(size::BORDER_1) }).with(CornerRadius { radius: Length::px(size::BLOCK_RADIUS) }))
-        .with_class(style::BLOCK)
+    framed(Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch).with_fixed(NewWidget::new(ScrollArea::horizontal(text))), 0.0)
 }

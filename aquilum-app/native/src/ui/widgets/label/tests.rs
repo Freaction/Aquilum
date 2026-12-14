@@ -102,3 +102,16 @@ fn the_selection_is_painted_and_goes_away_when_focus_is_lost() {
     let after = pixels(&mut root);
     assert_eq!(after, before, "после потери фокуса выделение осталось");
 }
+
+#[test]
+fn a_word_longer_than_its_place_wraps_inside_instead_of_sticking_out() {
+    let (mut fcx, mut lcx) = (crate::ui::theme::font_context(), masonry::parley::LayoutContext::new());
+    for (text, width) in [("Base/5_добродетелей_команды_и_ещё_длиннее.md", 120.0), ("https://webdav.cloud.mail.ru/Aquilum/База", 90.0), ("WebDAV 507: Insufficient Storage", 40.0), (TEXT, 30.0)] {
+        let mut label = Label::new(text, |t| t.text_primary);
+        let laid = label.layout(&mut fcx, &mut lcx, Some(width)).width();
+        assert!(laid <= width + 0.5, "«{text}» шириной {laid} вылезает из {width}");
+    }
+    let mut word = Label::new("слово", |t| t.text_primary);
+    let whole = word.layout(&mut fcx, &mut lcx, None).width();
+    assert_eq!(word.layout(&mut fcx, &mut lcx, Some(whole + 1.0)).lines().count(), 1, "слово, которое помещается, не рвётся");
+}

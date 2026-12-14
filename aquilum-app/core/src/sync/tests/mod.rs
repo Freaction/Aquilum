@@ -1,20 +1,29 @@
+mod blind;
 mod case;
 mod clouds;
 mod conflicts;
-mod device;
+pub mod device;
+mod errors;
 mod fake;
+mod files;
+mod history;
+pub mod lab;
 mod large;
 mod live;
 mod order;
 mod random;
 mod recovery;
 mod safety;
+pub mod scenes;
 mod scope;
 mod service;
+mod space;
 mod status;
+mod trash;
 
 use device::Device;
 use fake::FakeRemote;
+use lab::{Fault, Lab, Op};
 
 #[test]
 fn first_sync_sends_local_notes_and_brings_cloud_notes() {
@@ -172,29 +181,11 @@ fn a_failed_upload_keeps_the_cursor_and_the_next_sync_finishes() {
     let cursor = device.records.state("cursor").unwrap();
 
     device.write("Новая.md", "ещё нет");
-    remote.refuse_uploads(true);
+    remote.fail(Op::Upload, "", Fault::Refused);
     assert_eq!(device.sync(&remote).failed.len(), 1);
     assert_eq!(device.records.state("cursor").unwrap(), cursor);
 
-    remote.refuse_uploads(false);
+    remote.heal();
     assert!(device.sync(&remote).failed.is_empty());
     assert_eq!(remote.text("Новая.md").as_deref(), Some("ещё нет"));
-}
-
-#[test]
-fn service_folders_stay_on_their_device_and_dot_folders_sync() {
-    let remote = FakeRemote::default();
-    remote.put(".obsidian/app.json", "{}");
-    remote.put(".архив/Старое.md", "из облака");
-    let device = Device::new();
-    device.write(".aquilum/заметка.md", "служебное");
-    device.write(".DS_Store", "finder");
-    device.write(".заметки/Идея.md", "с точкой");
-    device.write("Видимая.md", "текст");
-
-    device.sync(&remote);
-
-    assert_eq!(remote.paths(), [".obsidian/app.json", ".архив/Старое.md", ".заметки/Идея.md", "Видимая.md"]);
-    assert!(device.read(".obsidian/app.json").is_none());
-    assert_eq!(device.read(".архив/Старое.md").as_deref(), Some("из облака"));
 }

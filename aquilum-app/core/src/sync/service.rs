@@ -2,20 +2,18 @@ use super::decide::edited;
 use super::records::{Large, Size};
 use super::scan::relative;
 use super::shared::{mark, Shared, FRESH};
-use super::state::{State, SyncStatus};
+use super::state::SyncStatus;
 use super::worker::{listen, work, Open};
-use super::{Cloud, SyncError, Tokens};
-use crate::app_core::{Core, CoreEvent};
-use crate::files::{missing_ok, remove_matching};
+use super::{account, Cloud, SyncError};
+use crate::app_core::Core;
+use crate::files::remove_matching;
 use crate::search::paths::canonical_path;
 use crate::settings::models::SyncSettings;
-use crate::web_agent::web_agent;
+use serde::Serialize;
 use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
@@ -121,55 +119,6 @@ impl SyncService {
         });
     }
 
-    pub fn connect(&self, core: &Arc<Core>, links: Option<Receiver<String>>, backup: bool) -> io::Result<String> {
-        self.stop_login();
-        mark(&self.shared.folder, backup.then_some(FRESH))?;
-        let login = self.shared.cloud.client().login(links)?;
-        let url = login.url.clone();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let (shared, core, stop) = (Arc::clone(&self.shared), Arc::downgrade(core), Arc::clone(&cancel));
-        let mut state = self.shared.lock();
-        let waiting = crate::threads::background("вход в облако", move || {
-            let tokens = login.finish(&web_agent("sync"), &stop).map_err(|error| error.to_string());
-            let connected = tokens.and_then(|tokens| start_over(shared.cloud, &shared.folder, tokens, backup, |folder| shared.cloud.owner(folder).ok()).map_err(|error| error.to_string()));
-            match &connected {
-                Ok(true) => shared.report("вход в тот же аккаунт, записи сверки сохранены"),
-                Ok(false) => shared.report("вход в новый или другой аккаунт, сверка начнётся заново"),
-                Err(error) if !stop.load(Ordering::Relaxed) => shared.report(&format!("вход не удался: {error}")),
-                Err(_) => {}
-            }
-            shared.change(|state| {
-                state.login = None;
-                match connected {
-                    Ok(_) => state.restart(),
-                    Err(_) if stop.load(Ordering::Relaxed) => {}
-                    Err(error) => state.problem = Some(SyncStatus::Failed(error)),
-                }
-            });
-            if let Some(core) = core.upgrade() {
-                core.emit(CoreEvent::SyncChanged);
-            }
-        })?;
-        state.problem = None;
-        state.login = Some((cancel, waiting));
-        Ok(url)
-    }
-
-    pub fn disconnect(&self) -> io::Result<()> {
-        self.stop_login();
-        let removed = missing_ok(fs::remove_file(self.shared.folder.join(self.shared.cloud.account_file()))).and(mark(&self.shared.folder, None));
-        self.shared.change(State::restart);
-        removed
-    }
-
-    fn stop_login(&self) {
-        let login = self.shared.lock().login.take();
-        if let Some((cancel, waiting)) = login {
-            cancel.store(true, Ordering::Relaxed);
-            let _ = waiting.join();
-        }
-    }
-
     pub fn close(&self) {
         self.stop_login();
         self.shared.lock().closed = true;
@@ -191,10 +140,10 @@ impl Drop for SyncService {
     }
 }
 
-pub(super) fn start_over(cloud: Cloud, folder: &Path, tokens: Tokens, backup: bool, owner: impl FnOnce(&Path) -> Option<String>) -> io::Result<bool> {
+pub(super) fn start_over(cloud: Cloud, folder: &Path, secret: impl Serialize, backup: bool, owner: impl FnOnce(&Path) -> Option<String>) -> io::Result<bool> {
     fs::create_dir_all(folder)?;
     let known = fs::read_to_string(folder.join(ACCOUNT_ID)).ok();
-    cloud.save(folder, tokens)?;
+    account::save(&folder.join(cloud.account_file()), &secret)?;
     let account = owner(folder);
     let kept = account.is_some() && account == known;
     if !kept {

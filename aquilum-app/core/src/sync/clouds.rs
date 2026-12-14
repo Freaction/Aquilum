@@ -1,5 +1,5 @@
 use super::shared::Shared;
-use super::state::SyncStatus;
+use super::state::{Problem, SyncStatus};
 use super::{Cloud, Large, Size, SyncError, SyncService};
 use crate::app_core::{Core, CoreEvent};
 use crate::settings::models::SyncSettings;
@@ -54,7 +54,7 @@ impl Clouds {
         roles.iter().for_each(|(shared, backup)| shared.hold(*backup));
         let core = Arc::downgrade(core);
         let assign = move || {
-            let failed = roles.iter().try_for_each(|(shared, backup)| shared.assign(*backup)).err().map(|error| error.to_string());
+            let failed = roles.iter().try_for_each(|(shared, backup)| shared.assign(*backup)).err().map(|error| Problem::of(&error));
             for (shared, _) in &roles {
                 shared.change(|state| state.problem = failed.clone().map(SyncStatus::Failed));
                 shared.request(Duration::ZERO);

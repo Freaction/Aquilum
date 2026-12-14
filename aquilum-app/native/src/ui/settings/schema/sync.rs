@@ -1,7 +1,23 @@
 use super::*;
 use aquilum_core::settings::models::SyncSettings;
 use aquilum_core::sync::{Cloud, Large, Progress, Stage};
+use super::trouble::trouble;
 use crate::ui::icons::logos;
+
+#[cfg(test)]
+#[path = "sync_tests.rs"]
+mod tests;
+
+const FIELDS: [&str; 3] = ["address", "user", "password"];
+const MAIL_PASSWORDS: &str = "https://account.mail.ru/user/2-step-auth/passwords";
+
+pub fn first_field(cloud: Cloud) -> Option<usize> {
+    cloud.address().map(|preset| usize::from(!preset.contains("{address}")))
+}
+
+fn form(cloud: Cloud, key: &str) -> String {
+    t(&format!("settings.sync.forms.{}.{key}", cloud.key()))
+}
 
 fn button(key: &str, action: Action) -> Button {
     Button::new(t(&format!("settings.sync.{key}")), action)
@@ -35,17 +51,16 @@ fn role(state: &CloudState, part: &str) -> String {
 fn status(state: &CloudState) -> String {
     match &state.status {
         SyncStatus::Off(None) => t("settings.sync.off"),
-        SyncStatus::Off(Some(error)) | SyncStatus::Failed(error) => error.clone(),
-        SyncStatus::Login => t("settings.sync.login"),
+        SyncStatus::Login => t(if state.cloud.address().is_some() { "settings.sync.verifying" } else { "settings.sync.login" }),
         SyncStatus::Deletions { planned, synced } => t_with("settings.sync.deletions", &[("planned", &planned.to_string()), ("synced", &synced.to_string())]),
         SyncStatus::Offline => t("settings.sync.offline"),
-        SyncStatus::Unsynced { files, first } => t_with("settings.sync.unsynced", &[("files", &plural("settings.trash.files", *files as u64)), ("error", first)]),
         SyncStatus::Running(progress) if progress.total == 0 => t("settings.sync.checking"),
         SyncStatus::Running(_) => t(&role(state, "Running")),
         SyncStatus::Ready => match state.last {
             Some(at) => t_with(&role(state, "Done"), &[("time", &crate::dates::date_time(at))]),
             None => t("settings.sync.connected"),
         },
+        troubled => trouble(troubled).unwrap_or_default(),
     }
 }
 
@@ -65,40 +80,61 @@ fn running(progress: &Progress) -> String {
     }
 }
 
-fn provider(state: &CloudState, backup: bool) -> Control {
+fn provider(state: &CloudState, backup: bool, signing: bool) -> Control {
     let cloud = state.cloud;
     let promote = state.backup.then(|| button("makeMain", Action::SyncMakeMain(cloud)));
     let more = button("more", Action::Menu(promote.into_iter().chain([button("disconnect", Action::SyncDisconnect(cloud))]).collect())).icon(ButtonIcon::More);
     match state.status {
+        SyncStatus::Off(_) if signing => Control::Buttons(Vec::new()),
         SyncStatus::Off(_) => Control::Buttons(vec![button("connect", Action::SyncConnect(cloud, backup))]),
         SyncStatus::Login => Control::Buttons(vec![button("cancel", Action::SyncDisconnect(cloud))]),
         SyncStatus::Deletions { .. } => Control::Buttons(vec![button("allowDeletions", Action::SyncAllowDeletions(cloud)), more]),
-        SyncStatus::Running(_) => Control::Indicated(vec![more], Indicator::Syncing),
-        SyncStatus::Unsynced { .. } | SyncStatus::Failed(_) => Control::Indicated(vec![more], Indicator::Failed),
-        SyncStatus::Ready | SyncStatus::Offline => Control::Buttons(vec![more]),
+        SyncStatus::Running(_) => Control::Syncing(vec![more]),
+        SyncStatus::Ready | SyncStatus::Offline | SyncStatus::Unsynced { .. } | SyncStatus::Full(_) | SyncStatus::Failed(_) => Control::Buttons(vec![more]),
     }
 }
 
-fn cloud_row(state: &CloudState, main: Option<Cloud>) -> Row {
+fn cloud_row(state: &CloudState, main: Option<Cloud>, draft: Option<&SignIn>) -> Row {
     let backup = main.is_some_and(|main| main != state.cloud);
-    let hint = if backup && state.status == SyncStatus::Off(None) {
+    let draft = draft.filter(|draft| draft.cloud == state.cloud && matches!(state.status, SyncStatus::Off(_)));
+    let hint = if backup && draft.is_none() && state.status == SyncStatus::Off(None) {
         t("settings.sync.backupHint")
+    } else if state.status == SyncStatus::Off(None) && state.cloud.address().is_some() {
+        form(state.cloud, "about")
     } else if main.is_none() && state.backup && matches!(state.status, SyncStatus::Running(_) | SyncStatus::Ready) {
         t("settings.sync.copyAlone")
     } else {
         status(state)
     };
-    let mut row = info(t(&format!("settings.sync.{}", state.cloud.key())), Some(hint), provider(state, backup));
+    let mut row = info(t(&format!("settings.sync.{}", state.cloud.key())), Some(hint), provider(state, backup, draft.is_some()));
+    row.nested = draft.map(form_rows).unwrap_or_default();
+    row.alert = trouble(&state.status).is_some();
     row.tag = state.status.connected().then(|| (t(&role(state, "")), if state.backup { Tone::Muted } else { Tone::Success }));
     row.logo = Some(match state.cloud {
         Cloud::Dropbox => &logos::DROPBOX,
         Cloud::Yandex => &logos::YANDEX_DISK,
+        Cloud::Mail => &logos::MAIL,
+        Cloud::Nextcloud => &logos::NEXTCLOUD,
+        Cloud::Webdav => &logos::WEBDAV,
     });
     if state.status == SyncStatus::Offline && let Some(due) = state.due {
         row.description = None;
         row.countdown = Some((due, offline_retry as fn(u64) -> String));
     }
     row
+}
+
+fn form_rows(draft: &SignIn) -> Vec<Row> {
+    let cloud = draft.cloud;
+    let field = |at: usize| {
+        let control = Control::Text { value: draft.fields[at].clone(), commit: false, secret: FIELDS[at] == "password" };
+        bound(form(cloud, FIELDS[at]), Some(form(cloud, &format!("{}Hint", FIELDS[at]))), control, Setter::SignIn(at))
+    };
+    let open = || Control::Buttons(vec![button("openAccount", Action::OpenUrl(MAIL_PASSWORDS.into()))]);
+    let guide = (cloud == Cloud::Mail).then(|| info(form(cloud, "guide"), Some(form(cloud, "guideHint")), open()));
+    let enter = Control::Buttons(vec![button("cancel", Action::SyncDisconnect(cloud)), button("enter", Action::SyncSignIn).primary()]);
+    let fields = first_field(cloud).into_iter().flat_map(|first| first..FIELDS.len()).map(field);
+    guide.into_iter().chain(fields).chain([info(t("settings.sync.entering"), Some(form(cloud, "place")), enter)]).collect()
 }
 
 fn files(ctx: &Context) -> Option<Block> {
@@ -120,7 +156,7 @@ pub(super) fn sync(_config: &AppConfig, ctx: &Context) -> Vec<Block> {
     let main = ctx.clouds.iter().find(|state| !state.backup && !matches!(state.status, SyncStatus::Off(_))).map(|state| state.cloud);
     let mut clouds: Vec<&CloudState> = ctx.clouds.iter().collect();
     clouds.sort_by_key(|state| (main != Some(state.cloud), !state.status.connected()));
-    let mut blocks = vec![Block { title: t("settings.sync.providers"), rows: clouds.into_iter().map(|state| cloud_row(state, main)).collect() }];
+    let mut blocks = vec![Block { title: t("settings.sync.providers"), rows: clouds.into_iter().map(|state| cloud_row(state, main, ctx.sign_in.as_ref())).collect() }];
     let connected: Vec<&CloudState> = ctx.clouds.iter().filter(|state| state.status.connected()).collect();
     let Some(vault) = ctx.vault_sync.filter(|_| !connected.is_empty()) else { return blocks };
     let mut schedule = vault_row("enabled", Control::Switch(vault.enabled), |sync, value| sync.enabled = flag(value));

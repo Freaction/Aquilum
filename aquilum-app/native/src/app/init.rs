@@ -24,6 +24,7 @@ impl App {
             interface,
             popup: None,
             typing: None,
+            sign_in: None,
             graph: graph_page::GraphState::default(),
             reader: None,
             viewer: None,

@@ -69,7 +69,8 @@ fn sync_now(core: &Core, arguments: &Value) -> Result<Value, String> {
     match sync.status() {
         SyncStatus::Failed(error) => Err(format!("Синхронизация завершилась ошибкой: {error}")),
         SyncStatus::Offline => Err("Синхронизация не завершилась: нет сети или облако недоступно".into()),
-        SyncStatus::Unsynced { files, first } => Err(format!("Синхронизация завершилась частично: не удалось обработать файлов — {files}. Пример: {first}")),
+        SyncStatus::Unsynced { files, first, problem } => Err(format!("Синхронизация завершилась частично: не удалось обработать файлов — {files}. Пример: {first}: {problem}")),
+        SyncStatus::Full(space) => Err(format!("В облаке нет места: не отправлено файлов — {}, нужно {} байт", space.files, space.needed)),
         SyncStatus::Deletions { planned, synced } => Err(format!(
             "Синхронизация остановилась: запланировано удалений {planned} при {synced} уже синхронизированных файлах. Подтвердить удаления может только пользователь в Aquilum"
         )),
@@ -100,7 +101,7 @@ fn snapshot(core: &Core) -> Value {
 
 fn status_value(status: &SyncStatus) -> Value {
     match status {
-        SyncStatus::Off(error) => json!({ "state": "off", "error": error }),
+        SyncStatus::Off(problem) => json!({ "state": "off", "error": problem.as_ref().map(ToString::to_string) }),
         SyncStatus::Login => json!({ "state": "login" }),
         SyncStatus::Ready => json!({ "state": "ready" }),
         SyncStatus::Running(_) => json!({ "state": "running" }),
@@ -110,12 +111,14 @@ fn status_value(status: &SyncStatus) -> Value {
             "synced": synced,
         }),
         SyncStatus::Offline => json!({ "state": "offline" }),
-        SyncStatus::Unsynced { files, first } => json!({
+        SyncStatus::Unsynced { files, first, problem } => json!({
             "state": "unsynced",
             "files": files,
             "first": first,
+            "error": problem.to_string(),
         }),
-        SyncStatus::Failed(error) => json!({ "state": "failed", "error": error }),
+        SyncStatus::Full(space) => json!({ "state": "full", "files": space.files, "neededBytes": space.needed, "freeBytes": space.free }),
+        SyncStatus::Failed(problem) => json!({ "state": "failed", "error": problem.to_string() }),
     }
 }
 

@@ -54,7 +54,7 @@ pub(super) fn ui(config: &AppConfig, ctx: &Context) -> Vec<Block> {
     }
     display.push(language);
     if ctx.workspace.is_some() {
-        let page = Control::Text { value: ctx.home_page.clone(), commit: false };
+        let page = Control::Text { value: ctx.home_page.clone(), commit: false, secret: false };
         display.push(bound(t("settings.ui.homePage"), Some(t("settings.ui.homePageHint")), page, Setter::HomePage));
     }
     display.push(row(t("settings.ui.primaryColor"), None, Control::Color(config.ui.primary_color.clone()), |c, v| {

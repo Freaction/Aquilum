@@ -8,13 +8,13 @@ use masonry::widgets::{Flex, FlexBasis, FlexParams, SizedBox};
 
 use super::Binding;
 use super::controls::{DropdownButton, InputBox, Segmented, Swatch, Switch};
-use super::schema::{self, Action, ButtonIcon, Control, Indicator, Row, Tone};
+use super::schema::{self, Action, ButtonIcon, Control, Row, Tone};
 use crate::i18n::t;
 use crate::ui::editor::TextEditor;
 use crate::ui::handle::Handle;
 use crate::ui::text::selectable;
 use crate::ui::tokens::size;
-use crate::ui::widgets::{ControlSize, IconButton, IconView, Label, Leading, Paint, TextButton, Variant, kbd};
+use crate::ui::widgets::{ControlSize, IconButton, IconView, Keycaps, Keys, Label, Leading, PLAIN, Paint, TextButton, Variant};
 use crate::ui::{icons, style};
 
 pub(super) const LEADING: Leading = Leading::Times(1.21);
@@ -42,17 +42,18 @@ fn plain_input(
     field: NewWidget<TextEditor>,
     binding: Option<Binding>,
     commit: bool,
+    secret: bool,
 ) -> NewWidget<dyn Widget> {
     let handle = Handle::of(&field);
     let bound = binding.is_some();
     if let Some(binding) = binding {
         bindings.insert(field.id(), binding);
     }
-    let input = InputBox::new(field, size::INPUT_WIDTH);
+    let input = if secret { InputBox::secret(field, size::INPUT_WIDTH).erased() } else { InputBox::new(field, size::INPUT_WIDTH).erased() };
     if commit && bound {
         bindings.insert(input.id(), Binding::Commit(handle));
     }
-    input.erased()
+    input
 }
 
 fn stepper_input(bindings: &mut HashMap<WidgetId, Binding>, setter: Option<schema::Setter>, number: &schema::Number) -> NewWidget<dyn Widget> {
@@ -86,15 +87,10 @@ fn color_input(bindings: &mut HashMap<WidgetId, Binding>, setter: Option<schema:
     InputBox::new(inner, size::INPUT_WIDTH).erased()
 }
 
-fn buttons_row(buttons: &[schema::Button], indicator: Option<Indicator>, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<dyn Widget> {
+fn buttons_row(buttons: &[schema::Button], syncing: bool, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<dyn Widget> {
     let mut flex = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center);
-    if let Some(indicator) = indicator {
-        let (icon, color): (_, crate::ui::widgets::Paint) = match indicator {
-            Indicator::Syncing => (icons::REFRESH_CW, |t| t.icon_warning),
-            Indicator::Failed => (icons::TRIANGLE_ALERT, |t| t.icon_muted),
-        };
-        let view = IconView::new(icon, size::SIZE_32, size::SIZE_20, 1.2, color);
-        flex = flex.with_fixed(if indicator == Indicator::Syncing { IconView::spinning(view) } else { view });
+    if syncing {
+        flex = flex.with_fixed(IconView::spinning(IconView::new(icons::REFRESH_CW, size::SIZE_32, size::SIZE_20, 1.2, |t| t.icon_warning)));
     }
     for button in buttons {
         let (widget, grow) = match button.icon {
@@ -110,7 +106,7 @@ fn buttons_row(buttons: &[schema::Button], indicator: Option<Indicator>, binding
                 (NewWidget::new(IconButton::new(icon, &button.label)).disabled(!button.enabled).erased(), 0.0)
             }
             None => {
-                let text = TextButton::new(&button.label, Variant::Secondary);
+                let text = TextButton::new(&button.label, if button.primary { Variant::Primary } else { Variant::Secondary });
                 let text = if matches!(button.action, Action::OpenUrl(_)) { text.icon_after(icons::ARROW_UP_RIGHT) } else { text };
                 (NewWidget::new(text).disabled(!button.enabled).erased(), 1.0)
             }
@@ -132,8 +128,8 @@ pub(super) fn control_widget(row: &Row, bindings: &mut HashMap<WidgetId, Binding
             widget.erased()
         }
         Control::Locked(on) => Switch::locked(*on, &row.label).erased(),
-        Control::Buttons(buttons) => buttons_row(buttons, None, bindings),
-        Control::Indicated(buttons, indicator) => buttons_row(buttons, Some(*indicator), bindings),
+        Control::Buttons(buttons) => buttons_row(buttons, false, bindings),
+        Control::Syncing(buttons) => buttons_row(buttons, true, bindings),
         Control::Status { .. } => NewWidget::new(SizedBox::empty()).erased(),
         Control::Segmented { options, selected } => {
             let widget = Segmented::new(options.clone(), *selected);
@@ -153,13 +149,13 @@ pub(super) fn control_widget(row: &Row, bindings: &mut HashMap<WidgetId, Binding
         Control::Number(number) => {
             let field = text_field(&schema::format_number(number.value), false);
             let binding = setter.map(|setter| Binding::Number { setter, number: number.clone(), minus: None, plus: None });
-            plain_input(bindings, field, binding, number.commit)
+            plain_input(bindings, field, binding, number.commit, false)
         }
-        Control::Text { value, commit } => {
+        Control::Text { value, commit, secret } => {
             let binding = setter.map(|setter| Binding::Text { setter, commit: *commit, value: value.clone() });
-            plain_input(bindings, text_field(value, false), binding, *commit)
+            plain_input(bindings, text_field(value, false), binding, *commit, *secret)
         }
         Control::Color(hex) => color_input(bindings, setter, hex),
-        Control::Kbd(keys) => kbd(keys, size::SPACE_4, |t| t.search_key_hint_color).erased(),
+        Control::Kbd(keys) => Keys::new(Keycaps::new(keys), PLAIN).erased(),
     }
 }

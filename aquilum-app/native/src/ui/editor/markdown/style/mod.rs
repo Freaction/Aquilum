@@ -17,14 +17,13 @@ use super::brushes::{HIDDEN, MUTED, SYNTAX};
 use super::metrics::{Fonts, LIST_LEVEL, TAB_SIZE};
 use super::reveal::Part;
 use super::Decor;
-use builder::hide;
 use callout::style_callout;
 use code::style_code;
 use heading::style_heading;
 use item::style_item;
 use spans::style_spans;
 
-pub use builder::push;
+pub use builder::{hide, push};
 
 pub struct Context<'a> {
     pub fonts: &'a Fonts,

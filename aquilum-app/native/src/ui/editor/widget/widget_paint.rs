@@ -1,13 +1,15 @@
 use std::ops::{Range, RangeInclusive};
 use masonry::core::{PaintCtx, PropertiesRef};
 use masonry::imaging::Painter;
-use masonry::kurbo::RoundedRect;
+use masonry::kurbo::{Circle, RoundedRect};
 use masonry::properties::{ContentColor, SelectionColor};
 use crate::ui::editor::markdown;
 use crate::ui::editor::sheet::{Chrome, Sheet};
 use super::TextEditor;
 use crate::ui::theme;
 use crate::ui::tokens::size;
+
+const DOT: f64 = 0.3;
 
 impl TextEditor {
     pub(super) fn do_paint(&mut self, ctx: &mut PaintCtx<'_>, props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
@@ -56,6 +58,26 @@ impl TextEditor {
             self.paint_link_hover(painter, i);
         }
         sheet.over(painter, &self.clips, shown, &palette);
+        for dot in self.dots() {
+            painter.fill(dot, color).draw();
+        }
+    }
+
+    pub fn dots(&self) -> Vec<Circle> {
+        let mut dots = Vec::new();
+        let lines = if self.doc.masked { self.doc.line_count() } else { 0 };
+        let laid = (0..lines).filter_map(|i| Some((self.doc.origin(i) + self.shift(), self.doc.paragraph(i).laid()?)));
+        for (origin, line) in laid.flat_map(|(origin, layout)| layout.lines().map(move |line| (origin, line))) {
+            let metrics = line.metrics();
+            let mut at = origin + masonry::kurbo::Vec2::new(f64::from(metrics.offset), f64::from(metrics.block_min_coord + metrics.block_max_coord) / 2.0);
+            for step in line.runs().flat_map(|run| run.visual_clusters()).map(|cluster| f64::from(cluster.advance())) {
+                if step > 0.0 {
+                    dots.push(Circle::new((at.x + step / 2.0, at.y), step * DOT));
+                }
+                at.x += step;
+            }
+        }
+        dots
     }
 
     pub(super) fn sheet(&self) -> Sheet<'_> {

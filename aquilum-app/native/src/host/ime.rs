@@ -23,6 +23,8 @@ fn ime_state(editor: &TextEditor, base: Option<usize>) -> (usize, crate::ime_syn
 fn hint(editor: Option<&TextEditor>) -> ImeHint {
     if editor.is_some_and(TextEditor::multiline) {
         ImeHint::MULTILINE | ImeHint::AUTO_CAPITALIZATION | ImeHint::SPELLCHECK | ImeHint::COMPLETION
+    } else if editor.is_some_and(TextEditor::masked) {
+        ImeHint::empty()
     } else {
         ImeHint::COMPLETION
     }
@@ -38,7 +40,7 @@ impl Host {
         let text = surrounding(editor);
         let data = ImeRequestData::default()
             .with_cursor_area(Position::Logical((0.0, 0.0).into()), Size::Logical((1.0, 1.0).into()))
-            .with_hint_and_purpose(hint(editor), ImePurpose::Normal)
+            .with_hint_and_purpose(hint(editor), if editor.is_some_and(TextEditor::masked) { ImePurpose::Password } else { ImePurpose::Normal })
             .with_surrounding_text(text.clone());
         let capabilities = ImeCapabilities::new().with_cursor_area().with_hint_and_purpose().with_surrounding_text();
         let request = ImeEnableRequest::new(capabilities, data).expect("запрос IME: возможности и данные согласованы");

@@ -57,11 +57,19 @@ pub struct Facts<'a> {
 pub const LARGE: u64 = 10 * 1024 * 1024;
 const GUARDED_FROM: usize = 10;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Space {
+    pub files: usize,
+    pub needed: u64,
+    pub free: Option<u64>,
+}
+
 #[derive(Default)]
 pub struct Outcome {
     pub progress: Progress,
     pub failed: Vec<(String, SyncError)>,
     pub stopped: bool,
+    pub full: Option<Space>,
 }
 
 pub fn run(vault: &Vault<'_>) -> Result<Outcome, SyncError> {
@@ -74,11 +82,11 @@ pub fn run(vault: &Vault<'_>) -> Result<Outcome, SyncError> {
     if stopped(vault, &mut outcome) {
         return Ok(outcome);
     }
-    let (view, cursor) = observe(vault)?;
+    let (view, cursor, gone) = observe(vault)?;
     let restore = vault.backup && vault.alone && records.is_empty() && local.files.is_empty();
     let vault = &Vault { backup: vault.backup && !restore, ..*vault };
-    let records = if view.emptied() && !records.is_empty() && !vault.backup {
-        vault.report("папка в облаке пуста или пропала, хотя файлы уже синхронизировались; записи сверки сброшены, файлы отправятся заново");
+    let records = if gone && !records.is_empty() && !vault.backup {
+        vault.report("папка в облаке пропала, хотя файлы уже синхронизировались; записи сверки сброшены, файлы отправятся заново");
         vault.records.clear()?;
         HashMap::new()
     } else {
@@ -100,16 +108,24 @@ pub fn run(vault: &Vault<'_>) -> Result<Outcome, SyncError> {
             Err(error) => fail(vault, &mut outcome, disk, error)?,
         }
     }
-    let deletions = plan.iter().filter(|(_, action)| matches!(action, Action::DeleteLocal | Action::DeleteRemote)).count();
-    if !vault.allow_deletions && records.len() >= GUARDED_FROM && deletions * 2 > records.len() {
-        return Err(SyncError::Deletions { planned: deletions, synced: records.len() });
+    let deletions = plan.iter().filter(|(facts, action)| !service(facts.path) && matches!(action, Action::DeleteLocal | Action::DeleteRemote)).count();
+    let synced = records.keys().filter(|path| !service(path)).count();
+    if !vault.allow_deletions && synced >= GUARDED_FROM && deletions * 2 > synced {
+        return Err(SyncError::Deletions { planned: deletions, synced });
     }
+    let space = fit(vault, &mut plan, &mut outcome)?;
     plan.sort_by_key(phase);
     outcome.progress = Progress::plan(plan.iter().map(|(_, action)| *action));
     vault.watch.progress(outcome.progress);
     make_folders(vault, &plan);
     for steps in plan.chunk_by(|left, right| phase(left) == phase(right)) {
-        execute(vault, steps, &mut outcome)?;
+        match execute(vault, steps, &mut outcome) {
+            Err(SyncError::Remote(RemoteError::Full)) => {
+                outcome.full = Some(Space { free: None, ..space });
+                return Ok(outcome);
+            }
+            executed => executed?,
+        }
         if outcome.stopped {
             return Ok(outcome);
         }
@@ -120,6 +136,24 @@ pub fn run(vault: &Vault<'_>) -> Result<Outcome, SyncError> {
         vault.records.forget_cursor()?;
     }
     Ok(outcome)
+}
+
+fn fit(vault: &Vault<'_>, plan: &mut Vec<(Facts<'_>, Action)>, outcome: &mut Outcome) -> Result<Space, SyncError> {
+    let growth = |facts: &Facts<'_>| facts.local.map_or(0, |file| file.size).saturating_sub(facts.remote.map_or(0, |file| file.size));
+    let pushes: Vec<u64> = plan.iter().filter(|(_, action)| matches!(action, Action::Push)).map(|(facts, _)| growth(facts)).collect();
+    let mut space = Space { files: pushes.len(), needed: pushes.iter().sum(), free: None };
+    if space.needed > 0 {
+        space.free = vault.remote.free()?;
+    }
+    if let Some(mut left) = space.free.filter(|free| *free < space.needed) {
+        let before = plan.len();
+        plan.retain(|(facts, action)| !matches!(action, Action::Push) || growth(facts) <= left && {
+            left -= growth(facts);
+            true
+        });
+        outcome.full = Some(Space { files: before - plan.len(), ..space });
+    }
+    Ok(space)
 }
 
 fn phase((facts, action): &(Facts<'_>, Action)) -> u8 {

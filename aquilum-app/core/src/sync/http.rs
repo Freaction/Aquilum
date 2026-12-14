@@ -15,6 +15,7 @@ const COPY_BLOCK: usize = 64 * 1024;
 pub enum Body<'a> {
     Empty,
     Json(&'a serde_json::Value),
+    Xml(&'static str),
     Bytes(&'a dyn Content, Range<usize>),
 }
 
@@ -81,6 +82,7 @@ impl Http {
         match body {
             Body::Empty => request.call(),
             Body::Json(value) => request.set("Content-Type", "application/json").send_string(&value.to_string()),
+            Body::Xml(text) => request.set("Content-Type", "application/xml; charset=utf-8").send_string(text),
             Body::Bytes(content, range) => request
                 .set("Content-Type", "application/octet-stream")
                 .set("Content-Length", &range.len().to_string())
@@ -91,7 +93,7 @@ impl Http {
     fn fault(&self, error: ureq::Error, resendable: bool) -> Fault {
         match error {
             ureq::Error::Status(401, _) => Fault::Final(RemoteError::Auth),
-            ureq::Error::Status(status @ (429 | 500..=599), response) => Fault::Passing(retry_after(&response), (self.dialect.refused)(status, response)),
+            ureq::Error::Status(status @ (423 | 425 | 429 | 500..=506 | 508..=599), response) => Fault::Passing(retry_after(&response), (self.dialect.refused)(status, response)),
             ureq::Error::Status(status, response) => Fault::Final((self.dialect.refused)(status, response)),
             ureq::Error::Transport(transport) => {
                 let passing = matches!(transport.kind(), ErrorKind::Dns | ErrorKind::ConnectionFailed) || resendable && transport.kind() == ErrorKind::Io;
@@ -124,3 +126,7 @@ pub fn copy(from: &mut dyn Read, to: &mut dyn Write) -> RemoteResult<()> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "http_tests.rs"]
+mod tests;

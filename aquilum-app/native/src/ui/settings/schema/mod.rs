@@ -14,6 +14,8 @@ mod appearance;
 mod data;
 mod dictation;
 mod mcp;
+mod number;
+mod trouble;
 mod section;
 mod support;
 pub mod sync;
@@ -26,6 +28,7 @@ mod types;
 pub use data::templates_path;
 pub use dictation::DictationState;
 pub use mcp::new_token;
+pub use number::*;
 pub use section::Section;
 #[cfg(test)]
 pub use system::update_row;

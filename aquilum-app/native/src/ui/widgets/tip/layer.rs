@@ -6,15 +6,14 @@ use masonry::core::{
 use masonry::imaging::Painter;
 use masonry::kurbo::{Axis, Point, Rect, RoundedRect, Size, Vec2};
 use masonry::layout::{LenDef, LenReq, Length, SizeDef};
-use masonry::widgets::Flex;
 
 use crate::ui::theme;
 use crate::ui::tokens::size;
-use crate::ui::widgets::{FAST, Intro, Label, Scale, beside, kbd};
+use crate::ui::widgets::{FAST, INVERSE, Intro, Keycaps, Keys, Label, Scale, beside};
 
 pub struct TipLayer {
     label: WidgetPod<Label>,
-    keys: Option<WidgetPod<Flex>>,
+    keys: Option<WidgetPod<Keys>>,
     trigger: Rect,
     axis: Axis,
     pub(super) bubble: Rect,
@@ -22,9 +21,9 @@ pub struct TipLayer {
 }
 
 impl TipLayer {
-    pub fn new(text: &str, keys: Option<&str>, trigger: Rect, axis: Axis) -> NewWidget<Self> {
+    pub fn new(text: &str, keys: Keycaps, trigger: Rect, axis: Axis) -> NewWidget<Self> {
         let label = NewWidget::new(Label::new(text, |t| t.tooltip_text).scale(Scale::Small)).to_pod();
-        let keys = keys.map(|keys| kbd(keys, size::SPACE_2, |t| t.tooltip_hint).to_pod());
+        let keys = (!keys.is_empty()).then(|| Keys::new(keys, INVERSE).to_pod());
         NewWidget::new(TipLayer { label, keys, trigger, axis, bubble: Rect::ZERO, intro: Intro::new(FAST) })
     }
 }

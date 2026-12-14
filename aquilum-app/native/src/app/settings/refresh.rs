@@ -50,6 +50,20 @@ impl App {
         }
     }
 
+    pub(super) fn reveal_group(&mut self, root: &mut RenderRoot) {
+        let Some(Popup::Settings { dialog, .. }) = &self.popup else { return };
+        let frame = |id| root.get_widget(id).map(|widget| widget.ctx().bounding_box());
+        let (Some(field), Some(area)) = (root.focused_widget().and_then(frame), dialog.content.get(root)) else { return };
+        let groups = dialog.bindings.iter().filter(|(_, binding)| matches!(binding, Binding::Group)).filter_map(|(id, _)| frame(*id));
+        let Some(group) = groups.into_iter().find(|group| group.contains(field.center())) else { return };
+        let shift = area.inner().offset() - area.ctx().bounding_box().y0;
+        dialog.content.edit(root, |mut area| {
+            for edge in [group.y1, group.y0] {
+                ScrollArea::reveal(&mut area, edge + shift, edge + shift);
+            }
+        });
+    }
+
     pub(super) fn select_section(&mut self, root: &mut RenderRoot, dialog: &mut SettingsDialog, section: Section) {
         if dialog.section == section {
             return;

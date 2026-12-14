@@ -97,7 +97,16 @@ pub fn upload(net: &Net<'_>, facts: &Facts<'_>) -> Result<Sent, SyncError> {
     let local = present(facts.local)?;
     let content = FileContent::open(&absolute(net.root, facts.path))?;
     let (hash, base) = (content::hash(&content)?, base_text(facts.path, &content));
-    Ok(Sent { hash, remote: net.remote.upload(facts.path, &content, local.modified, facts.remote)?, base })
+    let remote = match net.remote.upload(facts.path, &content, local.modified, facts.remote) {
+        Err(RemoteError::Stale) => already_there(net, facts.path, &content)?,
+        sent => sent?,
+    };
+    Ok(Sent { hash, remote, base })
+}
+
+fn already_there(net: &Net<'_>, path: &str, content: &FileContent) -> Result<RemoteFile, SyncError> {
+    let checksum = net.remote.checksum(content)?;
+    Ok(net.remote.find(path)?.filter(|file| file.matches(&checksum)).ok_or(RemoteError::Stale)?)
 }
 
 pub fn stage(net: &Net<'_>, remote: &RemoteFile) -> Result<Staged, SyncError> {

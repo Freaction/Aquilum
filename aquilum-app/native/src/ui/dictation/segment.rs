@@ -1,25 +1,20 @@
 use masonry::accesskit::{Action, Node, Role};
 use masonry::core::{
-    render_text, AccessCtx, AccessEvent, ChildrenIds, CursorIcon, EventCtx, LayoutCtx, MeasureCtx, NewWidget, PaintCtx, PointerEvent, PropertiesMut, PropertiesRef, QueryCtx, RegisterCtx, Update,
+    AccessCtx, AccessEvent, ChildrenIds, CursorIcon, EventCtx, LayoutCtx, MeasureCtx, NewWidget, PaintCtx, PointerEvent, PropertiesMut, PropertiesRef, QueryCtx, RegisterCtx, Update,
     UpdateCtx, Widget,
 };
 use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, Axis, Point, RoundedRect, Size, Stroke, Vec2};
+use masonry::kurbo::{Axis, Point, Size};
 use masonry::layout::{LenReq, Length};
 
 use super::METRICS;
 use crate::ui::icons::{self, Icon};
 use crate::ui::tokens::size;
-use crate::ui::widgets::{KEY_ICON_STROKE, Press, Pressed, Tip, key_icon};
-use crate::ui::{text, theme};
+use crate::ui::theme;
+use crate::ui::widgets::{Keycaps, PLAIN, Press, Pressed, Tip};
 
 const ICON_STROKE: f64 = 2.0;
 const GAP: f64 = size::SPACE_8;
-const KEY_GAP: f64 = size::SPACE_3;
-const KEY_PADDING: f64 = 5.0;
-const KEY_ICON: f64 = size::FONT_SIZE_12;
-const KEY_ICON_PADDING: f64 = size::SPACE_3;
-const KEY_RADIUS: f64 = size::RADIUS_MD;
 const MENU: f64 = size::SIZE_16;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -33,21 +28,20 @@ pub struct Segment {
     icon: Icon,
     label: String,
     hint: String,
-    keys: Vec<(String, Option<Icon>, text::Line)>,
+    keys: Keycaps,
     side: Side,
     press: Press,
     tip: Tip,
 }
 
 impl Segment {
-    pub fn start(label: String, keys: Vec<String>, hint: String, joined: bool) -> NewWidget<Self> {
-        let keys = keys.into_iter().map(|key| { let icon = key_icon(&key); (key, icon, text::Line::default()) }).collect();
+    pub fn start(label: String, keys: Keycaps, hint: String, joined: bool) -> NewWidget<Self> {
         let side = if joined { Side::Left } else { Side::Whole };
         NewWidget::new(Segment { icon: icons::MIC, label, hint, keys, side, press: Press::default(), tip: Tip::new(true) })
     }
 
     pub fn menu(label: String) -> NewWidget<Self> {
-        NewWidget::new(Segment { icon: icons::CHEVRON_DOWN, label, hint: String::new(), keys: Vec::new(), side: Side::Right, press: Press::default(), tip: Tip::new(true) })
+        NewWidget::new(Segment { icon: icons::CHEVRON_DOWN, label, hint: String::new(), keys: Keycaps::default(), side: Side::Right, press: Press::default(), tip: Tip::new(true) })
     }
 
     fn padding(&self) -> (f64, f64) {
@@ -77,11 +71,13 @@ impl Widget for Segment {
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
         self.tip.update(ctx, event);
-        if matches!(event, Update::HoveredChanged(_)) {
-            ctx.request_paint_only();
-        }
-        for (_, _, line) in &mut self.keys {
-            line.refresh(ctx, event);
+        match event {
+            Update::HoveredChanged(_) => ctx.request_paint_only(),
+            Update::FontsChanged => {
+                self.keys.clear();
+                ctx.request_layout();
+            }
+            _ => {}
         }
     }
 
@@ -97,18 +93,9 @@ impl Widget for Segment {
             return Length::px(METRICS.idle);
         }
         let (left, right) = self.padding();
-        let mut width = left + self.icon_size() + right;
         let (fcx, lcx) = ctx.text_contexts();
-        if !self.keys.is_empty() {
-            width += GAP - KEY_GAP;
-            for (key, icon, line) in &mut self.keys {
-                width += KEY_GAP + match icon {
-                    Some(_) => KEY_ICON + KEY_ICON_PADDING * 2.0,
-                    None => line.width(fcx, lcx, key, METRICS.key()).ceil() + KEY_PADDING * 2.0,
-                };
-            }
-        }
-        Length::px(width)
+        let keys = self.keys.width(fcx, lcx);
+        Length::px(left + self.icon_size() + right + if keys > 0.0 { GAP + keys } else { 0.0 })
     }
 
     fn layout(&mut self, _ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, _size: Size) {}
@@ -118,29 +105,10 @@ impl Widget for Segment {
         let bounds = ctx.content_box();
         let middle = bounds.center().y;
         let icon = self.icon_size();
-        let mut x = bounds.x0 + self.padding().0;
+        let x = bounds.x0 + self.padding().0;
         let ink = if ctx.is_hovered() || self.press.down { t.icon_primary } else if self.side == Side::Right { t.icon_muted } else { t.icon_secondary };
         self.icon.draw(painter, Point::new(x, middle - icon / 2.0), icon, ICON_STROKE, ink);
-        let style = METRICS.key();
-        x += icon + GAP - KEY_GAP;
-        for (key, icon, line) in &mut self.keys {
-            let top = middle - style.line_height / 2.0 - size::BORDER_1;
-            let left = x + KEY_GAP;
-            let width = match icon {
-                Some(icon) => {
-                    icon.draw(painter, Point::new(left + KEY_ICON_PADDING, middle - KEY_ICON / 2.0), KEY_ICON, KEY_ICON_STROKE, t.text_tertiary);
-                    KEY_ICON + KEY_ICON_PADDING * 2.0
-                }
-                None => {
-                    let layout = line.layout(ctx, key, f64::INFINITY, style);
-                    render_text(painter, Affine::translate(Vec2::new(left + KEY_PADDING, top + size::BORDER_1)), layout, &[t.text_tertiary.into()], true);
-                    f64::from(layout.width()).ceil() + KEY_PADDING * 2.0
-                }
-            };
-            let cap = RoundedRect::new(left, top, left + width, top + style.line_height + size::BORDER_1 * 2.0, KEY_RADIUS);
-            painter.stroke(&RoundedRect::from_rect(cap.rect().inset(-size::BORDER_1 / 2.0), KEY_RADIUS - size::BORDER_1 / 2.0), &Stroke::new(size::BORDER_1), t.border_default).draw();
-            x += KEY_GAP + width;
-        }
+        self.keys.paint(ctx, painter, x + icon + GAP, middle, PLAIN);
     }
 
     fn get_cursor(&self, _ctx: &QueryCtx<'_>, _pos: Point) -> CursorIcon {

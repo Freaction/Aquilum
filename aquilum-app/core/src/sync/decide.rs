@@ -100,7 +100,7 @@ fn remote_side(facts: &Facts<'_>) -> Side {
 }
 
 fn same_version(file: &RemoteFile, recorded: &RemoteFile) -> bool {
-    file.rev == recorded.rev || !file.checksum.is_empty() && file.checksum == recorded.checksum
+    file.rev == recorded.rev || file.matches(&recorded.checksum)
 }
 
 fn equal(vault: &Vault<'_>, facts: &mut Facts<'_>) -> Result<bool, SyncError> {
@@ -111,7 +111,7 @@ fn equal(vault: &Vault<'_>, facts: &mut Facts<'_>) -> Result<bool, SyncError> {
         return Ok(false);
     }
     let compared = FileContent::open(&absolute(vault.root, facts.path))?;
-    if vault.remote.checksum(&compared)? != remote.checksum {
+    if !remote.matches(&vault.remote.checksum(&compared)?) {
         return Ok(false);
     }
     if facts.hash.is_none() {

@@ -24,6 +24,25 @@ fn capturing(editor: TextEditor) -> (RenderRoot, Rc<RefCell<Vec<String>>>) {
 }
 
 #[test]
+fn a_masked_field_gives_nothing_to_the_clipboard_until_it_is_revealed() {
+    let mut editor = TextEditor::single_line("секрет");
+    editor.mask(true);
+    let (mut root, clipboard) = capturing(editor);
+    command_key(&mut root, "a");
+    for key in ["c", "x"] {
+        command_key(&mut root, key);
+        assert!(clipboard.borrow().is_empty(), "скрытый пароль попал в буфер по {key}");
+        assert_eq!(text(&root), "секрет", "вырезание скрытого пароля ничего не убирает");
+    }
+    let id = editor_id(&root);
+    root.edit_widget(id, |mut field| TextEditor::set_masked(&mut field.downcast(), false));
+    command_key(&mut root, "c");
+    assert_eq!(clipboard.borrow().last().map(String::as_str), Some("секрет"), "открытый пароль копируется как обычный текст");
+    paste(&mut root, "новый");
+    assert_eq!(text(&root), "новый");
+}
+
+#[test]
 fn layout_copy_cut_paste_and_undo_work_in_fields_code_quotes_and_nested_lists() {
     for source in ["abc", "текст abc", "```rust\nabc\n```", "> > abc", "- пункт\n  - abc", "- [ ] abc", "> - пункт\n>   - abc", "- пункт\n  ```rust\n  abc\n  ```", "> ```rust\n> abc\n> ```"] {
         let editor = if source == "abc" { TextEditor::single_line(source) } else { TextEditor::new(source).markdown() };

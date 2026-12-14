@@ -141,3 +141,21 @@ fn a_device_synced_before_positions_travelled_lists_the_cloud_again() {
 
     assert_eq!(phone.read(".aquilum/progress/aaaa1111.json").as_deref(), Some("{}"));
 }
+
+#[test]
+fn service_folders_stay_on_their_device_and_dot_folders_sync() {
+    let remote = FakeRemote::default();
+    remote.put(".obsidian/app.json", "{}");
+    remote.put(".архив/Старое.md", "из облака");
+    let device = Device::new();
+    device.write(".aquilum/заметка.md", "служебное");
+    device.write(".DS_Store", "finder");
+    device.write(".заметки/Идея.md", "с точкой");
+    device.write("Видимая.md", "текст");
+
+    device.sync(&remote);
+
+    assert_eq!(remote.paths(), [".obsidian/app.json", ".архив/Старое.md", ".заметки/Идея.md", "Видимая.md"]);
+    assert!(device.read(".obsidian/app.json").is_none());
+    assert_eq!(device.read(".архив/Старое.md").as_deref(), Some("из облака"));
+}

@@ -25,4 +25,4 @@ pub use paint::{line_at, line_middle, paint_backgrounds, paint_boxes, paint_bull
 pub use reveal::{Part, Reveal, touches};
 #[cfg(test)]
 pub use paint::tag_chips;
-pub use style::{Context, push, style};
+pub use style::{Context, hide, push, style};

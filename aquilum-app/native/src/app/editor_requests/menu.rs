@@ -51,7 +51,7 @@ impl EditorCommand {
 impl App {
     pub(in crate::app) fn open_table_menu(&mut self, root: &mut RenderRoot, at: Point, commands: Vec<(TableCommand, bool)>) {
         let labels: Vec<String> = commands.iter().map(|(c, _)| t(c.label_key())).collect();
-        let entries: Vec<Entry<'_>> = commands.iter().zip(&labels).map(|((c, enabled), label)| Entry { label, icon: Some(c.icon()), disabled: !enabled, divided: false }).collect();
+        let entries: Vec<Entry<'_>> = commands.iter().zip(&labels).map(|((c, enabled), label)| Entry { label, icon: Some(c.icon()), disabled: !enabled, divided: c.divided() }).collect();
         let menu = Menu::entries(&t("editor.table.menuAria"), &entries);
         let commands = commands.into_iter().map(|(c, _)| MenuCommand::Table(c)).collect();
         self.show_menu(root, menu, Rect::from_points(at, at), |layer| Popup::Menu { layer, commands });

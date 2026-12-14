@@ -1,4 +1,4 @@
-use super::device::Device;
+use super::device::{Device, EVERYTHING};
 use super::fake::FakeRemote;
 use crate::sync::transfer::TRANSFERS;
 use std::time::Duration;
@@ -74,7 +74,7 @@ fn a_vanished_cloud_folder_is_filled_again_and_nothing_here_is_deleted() {
     assert_eq!(remote.paths().len(), 3);
     assert_eq!(device.files().len(), 3);
     assert!(!device.trashed());
-    assert!(std::fs::read_to_string(device.log()).unwrap().contains("папка в облаке пуста или пропала"));
+    assert!(std::fs::read_to_string(device.log()).unwrap().contains("папка в облаке пропала"));
 }
 
 #[test]
@@ -107,4 +107,48 @@ fn the_last_pass_is_remembered_across_reopening() {
     let recalled = crate::sync::Records::open(&path).unwrap().recall();
 
     assert_eq!((recalled.done, recalled.large, recalled.size), (memory.done, memory.large, memory.size));
+}
+
+fn with_notes_and_trash(notes: usize, trashed: usize) -> (FakeRemote, Device) {
+    let (remote, device) = (FakeRemote::default(), Device::with(EVERYTHING));
+    (0..notes).for_each(|index| device.write(&format!("Заметка {index}.md"), "текст"));
+    (0..trashed).for_each(|index| device.write(&format!(".trash/Удалённая {index}.md"), "текст"));
+    device.sync(&remote);
+    (remote, device)
+}
+
+#[test]
+fn emptying_a_large_trash_needs_no_confirmation() {
+    let (remote, device) = with_notes_and_trash(3, 12);
+
+    device.empty_trash();
+    device.sync(&remote);
+
+    assert_eq!(remote.paths().len(), 3);
+}
+
+#[test]
+fn a_large_trash_does_not_hide_the_deletion_of_most_notes() {
+    let (remote, device) = with_notes_and_trash(10, 30);
+    (0..6).for_each(|index| device.delete(&format!("Заметка {index}.md")));
+
+    assert!(matches!(device.try_sync(&remote), Err(crate::sync::SyncError::Deletions { planned: 6, synced: 10 })));
+    assert_eq!(remote.paths().len(), 40);
+}
+
+#[test]
+fn the_last_note_deleted_on_one_device_does_not_come_back_from_another() {
+    let remote = FakeRemote::listed();
+    let (laptop, phone) = (Device::new(), Device::new());
+    laptop.write("Заметка.md", "текст");
+    laptop.sync(&remote);
+    phone.sync(&remote);
+
+    laptop.delete("Заметка.md");
+    laptop.sync(&remote);
+    phone.sync(&remote);
+    laptop.sync(&remote);
+
+    assert_eq!((remote.paths(), phone.files(), laptop.files()), (Vec::<String>::new(), Vec::new(), Vec::new()));
+    assert!(phone.trashed());
 }

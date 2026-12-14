@@ -49,6 +49,7 @@ fn a_finger_never_starts_a_tooltip() {
 
 fn laid_out(text: &str, keys: Option<&str>) -> (Rect, Vec<Rect>) {
     const TIP: WidgetTag<TipLayer> = WidgetTag::named("подсказка");
+    let keys = keys.map_or_else(crate::ui::widgets::Keycaps::default, crate::ui::widgets::Keycaps::new);
     let tip = TipLayer::new(text, keys, Rect::new(600.0, 500.0, 700.0, 540.0), masonry::kurbo::Axis::Vertical).with_tag(TIP);
     let mut root = RenderRoot::new(tip.erased(), |_| {}, crate::test_dir::options(800, 600, 1.0));
     crate::ui::theme::register_fonts(&mut root);
