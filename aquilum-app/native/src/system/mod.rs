@@ -46,7 +46,6 @@ pub fn vaults_home() -> Option<std::path::PathBuf> {
     None
 }
 
-/// Whether the app may read this folder: on a computer it always may.
 #[cfg(not(target_os = "android"))]
 pub fn readable(_: &Path) -> bool {
     true

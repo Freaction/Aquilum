@@ -3,7 +3,6 @@ use super::super::markdown::{Block, Callout, Part, Reveal};
 use super::Document;
 
 impl Document {
-    /// Последняя строка вставки (таблица, рисунок, картинка, группа книг), которая начинается на строке `i`, и когда показывать её исходник.
     pub(super) fn run_end(&self, i: usize) -> Option<(usize, Reveal)> {
         let count = self.lines.count();
         let block = |j: usize| &self.blocks.get(j).1;
@@ -36,8 +35,6 @@ impl Document {
         }
     }
 
-    /// Первая строка вставки, в которую входит строка `i`, или сама `i`. Раскладка начинается с неё:
-    /// начатая с середины, она приняла бы хвост группы книг или блока за отдельную вставку.
     pub(super) fn run_start(&self, i: usize) -> usize {
         let covers = |head: usize| self.run_end(head).is_some_and(|(end, _)| end >= i);
         let code = match self.blocks.get(i).1 {

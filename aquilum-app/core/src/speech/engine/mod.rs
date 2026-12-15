@@ -3,8 +3,7 @@ mod fine;
 mod offline;
 mod resample;
 
-use super::catalog::{ECHO, ENGINE, ENGINE_FOLDER, FINAL};
-use super::dtln::Models;
+use super::catalog::{ENGINE, ENGINE_FOLDER, FINAL};
 use api::Api;
 use offline::{Str, Transducer};
 use serde::Deserialize;
@@ -20,14 +19,14 @@ pub(super) struct Engine(Arc<Api>);
 
 impl Engine {
     pub(super) fn load(root: &Path) -> Result<Engine, String> {
-        let (engine, dir) = libraries(root).ok_or("unsupported platform")?;
+        let engine = ENGINE.as_ref().ok_or("unsupported platform")?;
+        let dir = if engine.archive.is_some() { root.join(ENGINE_FOLDER) } else { PathBuf::new() };
         Api::load(&dir, engine.runtime.name, engine.library.name).map(|api| Engine(Arc::new(api))).map_err(|error| error.to_string())
     }
 
-    /// Загрузка точной модели, если она скачана: её запускает поток чистовика, пока здесь грузится черновая.
-    pub(super) fn fine(&self, root: &Path, rate: i32, threads: usize) -> Option<impl FnOnce() -> Option<Fine> + Send + 'static> {
+    pub(super) fn fine(&self, root: &Path, rate: i32) -> Option<impl FnOnce() -> Option<Fine> + Send + 'static> {
         let (api, dir) = (Arc::clone(&self.0), root.join(FINAL.folder));
-        dir.exists().then(|| move || Fine::open(api, &dir, rate, threads))
+        dir.exists().then(|| move || Fine::open(api, &dir, rate))
     }
 
     pub(super) fn resample(&self, from: u32, to: u32) -> Option<Resample> {
@@ -35,15 +34,6 @@ impl Engine {
     }
 }
 
-fn libraries(root: &Path) -> Option<(&'static super::catalog::Engine, PathBuf)> {
-    let engine = ENGINE.as_ref()?;
-    Some((engine, if engine.archive.is_some() { root.join(ENGINE_FOLDER) } else { PathBuf::new() }))
-}
-
-pub(super) fn echo(root: &Path) -> Option<Models> {
-    let (engine, dir) = libraries(root)?;
-    Models::load(&dir.join(engine.runtime.name), &root.join(ECHO.folder))
-}
 
 struct Files(Vec<CString>);
 

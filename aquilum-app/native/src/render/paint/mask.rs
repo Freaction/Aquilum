@@ -1,5 +1,3 @@
-//! Кэширование и отрисовка масок групп.
-
 use aquilum_core::recent::Recent;
 use masonry::imaging::MaskMode;
 use masonry::imaging::record::{Scene, replay_transformed};

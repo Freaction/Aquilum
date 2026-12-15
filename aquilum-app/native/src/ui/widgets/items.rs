@@ -17,8 +17,6 @@ use crate::ui::{text, theme};
 
 use super::{Paint, Press, Pressed};
 
-/// Иконка без действия: квадрат `container`, внутри иконка `size` с обводкой `stroke` в
-/// пикселях (как `vector-effect: non-scaling-stroke`).
 pub struct IconView {
     icon: Icon,
     container: f64,
@@ -77,7 +75,6 @@ impl Widget for IconView {
 
     fn paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
         let origin = ctx.content_box().center() - masonry::kurbo::Vec2::new(self.size / 2.0, self.size / 2.0);
-        // Обводка задана в пикселях, а `draw` ждёт единицы сетки 24×24.
         let stroke = self.stroke * 24.0 / self.size;
         self.icon.turned(self.turn()).draw(painter, origin, self.size, stroke, (self.color)(&theme::current()));
     }

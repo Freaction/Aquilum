@@ -1,4 +1,3 @@
-/* Generated from variables.json — do not edit. Run: npm run tokens:sync */
 :root {
     --q-font-family-editor: 'iA Writer Mono', monospace;
     --q-font-family-heading: var(--q-font-family-editor);

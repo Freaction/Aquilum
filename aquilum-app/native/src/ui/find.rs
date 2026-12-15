@@ -1,5 +1,3 @@
-//! Панель поиска по заметке (`PageSearchBar.tsx`): поле со счётчиком и кнопки переходов.
-
 use masonry::core::{NewWidget, Widget, WidgetId};
 use masonry::layout::Length;
 use masonry::properties::types::CrossAxisAlignment;

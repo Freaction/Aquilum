@@ -26,10 +26,6 @@ pub fn absolute(root: &Path, relative: &str) -> PathBuf {
     root.join(relative.replace('/', std::path::MAIN_SEPARATOR_STR))
 }
 
-/// The folder behind a tree the Android folder picker returns, such as
-/// `content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FObsidian`.
-/// `primary` is the shared storage at `storage`; another volume (an SD card, a USB drive) is mounted
-/// at `/storage/<id>`. Trees from other providers, like cloud drives, have no path.
 #[cfg(any(target_os = "android", test))]
 pub fn tree_folder(tree: &str, storage: &Path) -> Option<PathBuf> {
     let id = tree.strip_prefix("content://com.android.externalstorage.documents/tree/")?;

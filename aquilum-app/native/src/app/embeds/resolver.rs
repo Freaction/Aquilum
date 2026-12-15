@@ -22,23 +22,22 @@ impl Resolver for Embeds {
     }
 
     fn media(&self, source: &str, wiki: bool) -> (Fetch<Media>, u64) {
-        let source_owned = source.to_owned();
         let key = format!("{}{source}", if wiki { "[[" } else { "" });
-        let shared = self.shared(&key);
         {
             let mut entries = self.0.media.entries.lock().unwrap_or_else(|e| e.into_inner());
             if !entries.contains_key(&key)
-                && let Some(media) = media::recent(&shared)
+                && let Some(media) = media::recent(&self.0.shared(&key))
             {
                 let epoch = self.0.media.epoch.load(Ordering::Acquire);
                 let stamp = self.0.stamps.fetch_add(1, Ordering::AcqRel) + 1;
                 entries.insert(key.clone(), Entry { value: Fetch::Ready(media), epoch, running: false, stamp, used: true, next: None });
             }
         }
+        let asked = key.clone();
         self.fetch(&MEDIA, |i| &i.media, &key, move |inner| {
-            let fetched = media::load(inner, &source_owned, wiki);
+            let fetched = media::load(inner, &asked[if wiki { 2 } else { 0 }..], wiki);
             if let Fetch::Ready(media) = &fetched {
-                media::remember(shared, media);
+                media::remember(inner.shared(&asked), media);
             }
             fetched
         })
@@ -83,7 +82,7 @@ impl Resolver for Embeds {
     }
 
     fn sweep(&self) {
-        self.0.media.sweep(|key| media::forget_key(&self.shared(key)));
+        self.0.media.sweep(|key| media::forget_key(&self.0.shared(key)));
         self.0.grids.sweep(|_| {});
         self.0.books.sweep(|_| {});
     }

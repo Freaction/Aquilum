@@ -76,7 +76,6 @@ impl Document {
         self.hold(self.start(i), self.top(i));
     }
 
-    /// Следующая вёрстка оставит строку с `offset` на высоте `y`: разница уйдёт в прокрутку.
     pub fn hold(&mut self, offset: usize, y: f64) {
         self.anchor = self.placed.then_some((offset, y));
     }

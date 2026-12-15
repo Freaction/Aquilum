@@ -72,8 +72,6 @@ impl Drawing {
         (self.max_scroll() > 0.0).then(|| Span { track, viewport: self.view, content: self.width, offset: self.scrolled(offset) })
     }
 
-    /// Ряд под высотой `y` от верха рисунка: строка исходника от начала вставки и верх ряда.
-    /// У рисунка без рядов (таблица, диаграмма) это первая строка и верх рисунка.
     pub fn row_at(&self, y: f64) -> (usize, f64) {
         self.rows.iter().rev().find(|(top, _)| *top <= y).map_or((0, 0.0), |&(top, line)| (line, top))
     }

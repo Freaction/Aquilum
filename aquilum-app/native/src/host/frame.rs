@@ -75,7 +75,6 @@ impl Host {
         }
     }
 
-    /// Кадр живых слоёв: без сцены Masonry, только анимация поверх кэшей.
     pub(super) fn live_tick(&mut self) {
         let (Some(output), Some(layers)) = (self.output.as_mut(), self.layers.as_ref()) else { return };
         match self.renderer.live(layers, output) {
@@ -94,7 +93,6 @@ impl Host {
         self.live_at = next.map(|wait| Instant::now() + wait);
     }
 
-    /// Анимационный тик: проходы обновления Masonry без растеризации.
     pub(super) fn anim_tick(&mut self, event_loop: &dyn ActiveEventLoop, vblank: Instant, previous: Option<Instant>) {
         let _zone = aq_trace::zone("тик анимации");
         let Some(root) = &mut self.root else { return };

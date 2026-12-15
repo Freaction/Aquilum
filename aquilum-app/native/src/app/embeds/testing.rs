@@ -13,7 +13,7 @@ impl Embeds {
 
     #[cfg(test)]
     pub fn cached_media(&self) -> usize {
-        self.0.media.entries.lock().unwrap_or_else(|e| e.into_inner()).len() + media::recent_count(&self.shared(""))
+        self.0.media.entries.lock().unwrap_or_else(|e| e.into_inner()).len() + media::recent_count(&self.0.shared(""))
     }
 
     #[cfg(test)]

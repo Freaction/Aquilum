@@ -1,13 +1,4 @@
-﻿# Пересборка и перезапуск нативного окна при правке кода.
-#
-# Следит за исходниками окна, ядра, токенами стилей и переводами. После сохранения собирает
-# профиль native-watch (оптимизация как в релизе, но без LTO — пересборка за секунды) и перезапускает окно:
-# старое закрывается штатно — дописывает несохранённое, запоминает размер, положение и
-# открытую заметку. Если сборка упала, старое окно остаётся работать.
-#
-# Запуск: npm run dev (из aquilum-app) или native\watch.bat [аргументы окна]; без аргументов — последняя открытая база.
-
-param([Parameter(ValueFromRemainingArguments = $true)][string[]]$AppArgs)
+﻿param([Parameter(ValueFromRemainingArguments = $true)][string[]]$AppArgs)
 
 $ErrorActionPreference = 'Stop'
 $native = Split-Path $PSScriptRoot -Parent
@@ -19,7 +10,6 @@ if (-not $AppArgs) {
 }
 $AppArgs += '--keep-position'
 
-# Профиль задаётся флагами, чтобы не трогать Cargo.toml рабочей версии.
 $cargoArgs = @(
     'build', '-p', 'aquilum-native', '--profile', 'native-watch',
     '--config', "profile.native-watch.inherits='dev'",
@@ -55,7 +45,6 @@ function Quote([string]$arg) {
 
 function Stop-App($process) {
     if (-not $process -or $process.HasExited) { return }
-    # Штатное закрытие (WM_CLOSE): окно сохраняет правку, размер и открытую заметку.
     [void]$process.CloseMainWindow()
     if (-not $process.WaitForExit(5000)) { $process.Kill() }
 }
@@ -85,7 +74,6 @@ try {
         } else {
             Write-Host 'Сборка не удалась — прежнее окно работает, жду исправления.' -ForegroundColor Yellow
         }
-        # Ждём правку, затем ещё полсекунды тишины: редактор может сохранять несколько файлов.
         do {
             Start-Sleep -Milliseconds 500
             $next = Get-Stamp

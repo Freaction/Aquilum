@@ -1,6 +1,3 @@
-//! Строки интерфейса — локали `assets/locales/*.json`: язык из настройки, а пустая настройка — язык системы; ключ без
-//! перевода ищется в английской локали, потом возвращается как есть; `{{имя}}` подставляется.
-
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -21,7 +18,6 @@ pub(crate) fn locale(russian: bool) -> &'static Value {
 
 pub const LANGUAGES: [(&str, &str); 2] = [("ru", "Русский"), ("en", "English")];
 
-/// Тестам: язык общий для всех, а приложение стенда меняет его под блокировкой темы — взять её и выставить язык.
 #[cfg(test)]
 pub fn locked(language: &str) -> std::sync::MutexGuard<'static, ()> {
     let lock = crate::ui::theme::test_lock();
@@ -29,7 +25,6 @@ pub fn locked(language: &str) -> std::sync::MutexGuard<'static, ()> {
     lock
 }
 
-/// Язык по настройке `ui.language`, как `resolveLocale`.
 pub fn set_language(setting: &str) {
     RUSSIAN.store(chosen(setting, sys_locale::get_locales) == Some("ru"), Ordering::Relaxed);
 }
@@ -50,7 +45,6 @@ fn translate(key: &str) -> Option<&'static str> {
     lookup(RUSSIAN.load(Ordering::Relaxed), key).or_else(|| lookup(false, key))
 }
 
-/// Строка по ключу.
 pub fn is_russian() -> bool {
     RUSSIAN.load(Ordering::Relaxed)
 }
@@ -59,7 +53,6 @@ pub fn t(key: &str) -> String {
     translate(key).unwrap_or(key).to_owned()
 }
 
-/// Строка по ключу с подстановкой `{{имя}}`.
 pub fn t_with(key: &str, params: &[(&str, &str)]) -> String {
     let mut text = t(key);
     for (name, value) in params {
@@ -68,10 +61,8 @@ pub fn t_with(key: &str, params: &[(&str, &str)]) -> String {
     text
 }
 
-/// Форма множественного числа (`.one`, `.few`, `.many`, `.other`) с `{{count}}`.
 pub fn plural(key: &str, count: u64) -> String {
     let form = if RUSSIAN.load(Ordering::Relaxed) {
-        // CLDR для целых: 1, 21, 31… — one; 2–4, 22–24… — few; остальное — many.
         match (count % 10, count % 100) {
             (1, n) if n != 11 => "one",
             (2..=4, n) if !(12..=14).contains(&n) => "few",

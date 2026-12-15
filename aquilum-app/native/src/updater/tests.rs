@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::release::{ENDPOINT, PUBLIC_KEY, Release, newer, verify};
+use super::release::{ENDPOINT, PUBLIC_KEY, Release, newer, target, verify};
 use super::{Status, Updater};
 
 #[test]
@@ -17,6 +17,15 @@ fn versions_compare_numerically() {
 }
 
 #[test]
+fn the_build_asked_for_matches_the_processor_and_not_the_running_copy() {
+    let published = ["windows-x86_64", "windows-aarch64", "darwin-x86_64", "darwin-aarch64", "linux-x86_64", "android-aarch64", "android-armv7"];
+    let target = target().unwrap();
+    assert!(published.contains(&target.as_str()), "{target}");
+    let processor = std::env::var("PROCESSOR_ARCHITEW6432").or_else(|_| std::env::var("PROCESSOR_ARCHITECTURE")).unwrap_or_default();
+    if cfg!(windows) { assert_eq!(target.ends_with("aarch64"), processor == "ARM64", "{target} {processor}"); }
+}
+
+#[test]
 fn circuit_breaker_stops_loop_and_requires_manual_download() {
     let dir = tempfile::tempdir().unwrap();
     let data_dir = dir.path().to_path_buf();
@@ -26,21 +35,16 @@ fn circuit_breaker_stops_loop_and_requires_manual_download() {
         Arc::new(move || woke.store(true, Ordering::SeqCst))
     };
 
-    // 1. Первый запуск: статус Idle
     let u1 = Updater::new(data_dir.clone(), Arc::clone(&wake));
     assert_eq!(u1.status(), Status::Idle);
 
-    // 2. Симулируем попытку применения обновления (попытка 1)
     u1.record_attempt("99.0.0", "https://github.com/Freaction/Aquilum/releases/download/v99.0.0/setup.exe");
 
-    // 3. Перезапуск всё ещё на старой версии (попытка 1 < MAX_ATTEMPTS)
     let u2 = Updater::new(data_dir.clone(), Arc::clone(&wake));
     assert_eq!(u2.status(), Status::Idle);
 
-    // 4. Вторая попытка применения обновления (попытка 2)
     u2.record_attempt("99.0.0", "https://github.com/Freaction/Aquilum/releases/download/v99.0.0/setup.exe");
 
-    // 5. Перезапуск снова на старой версии: срабатывает предохранитель цикла (Circuit Breaker)!
     let u3 = Updater::new(data_dir.clone(), Arc::clone(&wake));
     let status = u3.status();
     assert_eq!(
@@ -51,7 +55,6 @@ fn circuit_breaker_stops_loop_and_requires_manual_download() {
         }
     );
 
-    // 6. В статусе ManualRequired метод install() не запускает повторное скачивание и цикл перезапусков
     u3.install();
     assert_eq!(
         u3.status(),
@@ -62,7 +65,6 @@ fn circuit_breaker_stops_loop_and_requires_manual_download() {
     );
     assert_eq!(u3.take_ready(), None);
 
-    // 7. Когда версия совпала (обновление установилось), маркер очищается
     super::Attempt::record(&data_dir, env!("CARGO_PKG_VERSION"), "https://example.com");
     let u4 = Updater::new(data_dir.clone(), Arc::clone(&wake));
     assert_eq!(u4.status(), Status::Idle);

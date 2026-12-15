@@ -32,7 +32,6 @@ fn stale(host: &cpal::Host) -> bool {
     cpal::available_hosts().first() != Some(&host.id()) || host.devices().is_err()
 }
 
-/// Что слушать сейчас: выбранное в настройках устройство, а пока его нет — микрофон по умолчанию или все выходы.
 pub(in crate::dictation) fn devices(source: Source, chosen: &str) -> Vec<Device> {
     with_host(|host| {
         let device = chosen_device(host, chosen);
@@ -43,7 +42,6 @@ pub(in crate::dictation) fn devices(source: Source, chosen: &str) -> Vec<Device>
     })
 }
 
-/// Выбранное в настройках устройство не подключено.
 pub(in crate::dictation) fn missing(chosen: &str) -> bool {
     !chosen.is_empty() && with_host(|host| chosen_device(host, chosen).is_none())
 }
@@ -84,7 +82,6 @@ fn playback(host: &cpal::Host) -> Vec<Device> {
     monitor().into_iter().collect()
 }
 
-/// Все выходы сразу: звонок в браузере может идти в Bluetooth-наушники, а не в выход по умолчанию.
 #[cfg(windows)]
 fn playback(host: &cpal::Host) -> Vec<Device> {
     host.output_devices().map(Iterator::collect).unwrap_or_default()
@@ -123,6 +120,10 @@ fn described(devices: impl Iterator<Item = cpal::Device>) -> Vec<AudioDevice> {
         AudioDevice { id: id.clone(), name: detail.map_or_else(|| name.to_owned(), |detail| format!("{name} — {detail}")) }
     };
     found.iter().map(named).collect()
+}
+
+pub(in crate::dictation) fn playable() -> bool {
+    true
 }
 
 pub(in crate::dictation) fn present() -> AudioDevices {

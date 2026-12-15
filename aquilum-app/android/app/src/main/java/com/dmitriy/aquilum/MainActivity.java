@@ -9,10 +9,13 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.media.MediaMetadataRetriever;
+import android.media.projection.MediaProjectionConfig;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -22,6 +25,9 @@ import android.webkit.MimeTypeMap;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.SystemBarStyle;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.content.IntentCompat;
 import androidx.core.graphics.Insets;
@@ -75,11 +81,39 @@ public class MainActivity extends DocumentActivity {
     }
 
     public int microphoneStart() {
-        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ? Microphone.start() : 0;
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ? Recording.start(null) : 0;
     }
 
     public void microphoneStop() {
-        Microphone.stop();
+        Recording.stop(Recording.MICROPHONE);
+    }
+
+    private final ActivityResultLauncher<Intent> playback = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+        Intent grant = result.getData();
+        if (result.getResultCode() == RESULT_OK && grant != null) {
+            try {
+                ContextCompat.startForegroundService(this, new Intent(this, PlaybackService.class).putExtra(PlaybackService.CODE, result.getResultCode()).putExtra(PlaybackService.GRANT, grant));
+                return;
+            } catch (RuntimeException refused) {
+                Log.w("Aquilum", "служба звука телефона не запущена", refused);
+            }
+        }
+        Recording.onPlayback(0);
+    });
+
+    public void playbackStart() {
+        runOnUiThread(() -> {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                Recording.onPlayback(0);
+                return;
+            }
+            MediaProjectionManager manager = getSystemService(MediaProjectionManager.class);
+            playback.launch(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ? manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()) : manager.createScreenCaptureIntent());
+        });
+    }
+
+    public void playbackStop() {
+        stopService(new Intent(this, PlaybackService.class));
     }
 
     @Override
@@ -153,7 +187,6 @@ public class MainActivity extends DocumentActivity {
         }
     }
 
-    /** «Поделиться» из другого приложения: файлы копируются в кэш в фоне (видео бывает большим), заметку делает Rust. */
     private void share(Intent intent) {
         String title = intent.getStringExtra(Intent.EXTRA_SUBJECT);
         CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
@@ -309,7 +342,6 @@ public class MainActivity extends DocumentActivity {
         runOnUiThread(() -> startActivity(viewFile(path)));
     }
 
-    /** Ссылка — в браузере, файл из базы (видео, PDF) — в приложении, которое умеет его показать. */
     public void openUri(String uri) {
         try {
             startActivity(uri.startsWith("/") ? viewFile(uri) : new Intent(uri.startsWith("package:") ? android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS : Intent.ACTION_VIEW, Uri.parse(uri)));
@@ -332,7 +364,6 @@ public class MainActivity extends DocumentActivity {
         return new Intent(Intent.ACTION_VIEW).setDataAndType(file, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
     }
 
-    /** Первый кадр видео для заметки — JPEG во временном файле кэша, его удаляет Rust. */
     public String videoPoster(String path) {
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         try {

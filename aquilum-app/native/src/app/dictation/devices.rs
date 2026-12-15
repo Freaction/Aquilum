@@ -2,8 +2,7 @@ use super::{App, Popup, Source};
 use crate::app::MenuCommand;
 use crate::dictation::Chosen;
 use crate::i18n::t;
-use crate::ui::icons;
-use crate::ui::menu::{Entry, Menu};
+use crate::ui::menu::Menu;
 use crate::ui::settings::schema::DictationState;
 use masonry::app::RenderRoot;
 use masonry::core::WidgetId;
@@ -26,12 +25,11 @@ impl App {
     pub(super) fn open_dictation_sources(&mut self, root: &mut RenderRoot, id: WidgetId) {
         let Some(trigger) = root.get_widget(id).map(|w| w.ctx().bounding_box()) else { return };
         let selected = self.workspace.core.settings.get_config().dictation.source;
-        let labels: Vec<_> = Source::CHOICES.iter().map(|key| Source::mode_label(key)).collect();
-        let entries: Vec<_> = Source::CHOICES.iter().zip(&labels).map(|(&key, label)| Entry {
-            label, icon: (key == Source::key(&selected)).then_some(icons::CHECK), disabled: false, divided: false,
-        }).collect();
-        let menu = Menu::entries(&t("settings.dictation.source.label"), &entries);
-        let commands = Source::CHOICES.iter().map(|key| MenuCommand::DictationSource(key)).collect();
+        let labels: Vec<_> = Source::choices().iter().map(|key| Source::mode_label(key)).collect();
+        let items: Vec<&str> = labels.iter().map(String::as_str).collect();
+        let checked = Source::choices().iter().position(|&key| key == Source::key(&selected)).unwrap_or(0);
+        let menu = Menu::list(&t("settings.dictation.source.label"), &items, checked, trigger);
+        let commands = Source::choices().iter().map(|key| MenuCommand::DictationSource(key)).collect();
         self.show_menu(root, menu, trigger, |layer| Popup::Menu { layer, commands });
     }
 

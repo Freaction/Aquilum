@@ -14,16 +14,19 @@ pub enum Source {
 }
 
 impl Source {
-    pub const CHOICES: &'static [&'static str] = if crate::system::DESKTOP { &["microphone", "system", "both"] } else { &["microphone"] };
-    /// Выход для «звука компьютера» выбирается только на Windows; на macOS и Linux слушается выход по умолчанию.
+    pub fn choices() -> &'static [&'static str] {
+        if platform::playable() { &["microphone", "system", "both"] } else { &["microphone"] }
+    }
+
     pub const PICKS_OUTPUT: bool = cfg!(windows);
 
     pub fn key(saved: &str) -> &'static str {
-        Self::CHOICES.iter().copied().find(|key| *key == saved).unwrap_or("microphone")
+        Self::choices().iter().copied().find(|key| *key == saved).unwrap_or("microphone")
     }
 
     pub fn mode_label(key: &str) -> String {
-        crate::i18n::t(&format!("settings.dictation.source.{key}"))
+        let phone = !crate::system::DESKTOP && key != "microphone";
+        crate::i18n::t(&format!("settings.dictation.source.{key}{}", if phone { "Phone" } else { "" }))
     }
 
     pub fn chosen(key: &str) -> Vec<Source> {
@@ -35,14 +38,13 @@ impl Source {
     }
 
     pub fn label(self) -> String {
-        crate::i18n::t(match self {
-            Source::Microphone => "settings.dictation.source.microphone",
-            Source::System => "settings.dictation.source.system",
+        Self::mode_label(match self {
+            Source::Microphone => "microphone",
+            Source::System => "system",
         })
     }
 }
 
-/// Устройства, выбранные в настройках; пустая строка — микрофон по умолчанию или все выходы.
 #[derive(Clone, Debug, Default)]
 pub struct Chosen {
     pub microphone: String,
@@ -58,7 +60,6 @@ impl Chosen {
     }
 }
 
-/// Устройство внутри дорожки: у «звука компьютера» их несколько, по одному на каждый выход.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Feed {
     pub(super) lane: usize,

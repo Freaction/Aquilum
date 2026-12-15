@@ -106,8 +106,6 @@ impl Canvas {
         self.bounds = Some(self.bounds.map_or(rect, |b| b.union(rect)));
     }
 
-    /// Диаграмма ужимается до колонки, но не мельче `MIN_SCALE` (мельче подписи не читаются), шире — прокручивается вбок.
-    /// На бумаге прокрутки нет: в печати такая диаграмма уменьшается целиком (`Drawing::zoom`), подписи вместе с рамками.
     pub fn finish(mut self, available: f64, print: bool, make: &mut dyn FnMut(&Spec) -> Layout<BrushIndex>) -> Option<Drawing> {
         self.heading();
         let bounds = self.bounds.filter(|b| b.width() > 0.0 && b.height() > 0.0)?;

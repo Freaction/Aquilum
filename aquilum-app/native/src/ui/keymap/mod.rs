@@ -12,7 +12,6 @@ pub use chord::{action, action_key, extend, typing};
 pub use gesture::Gesture;
 use table::BINDINGS;
 
-/// Respect layout letters; retain physical shortcuts for non-Latin layouts.
 pub fn shortcut_key(key: Key, code: Code, modifiers: Modifiers) -> Key {
     const LETTERS: [Code; 26] = [
         Code::KeyA, Code::KeyB, Code::KeyC, Code::KeyD, Code::KeyE, Code::KeyF, Code::KeyG, Code::KeyH, Code::KeyI,

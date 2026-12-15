@@ -18,15 +18,20 @@ pub extern "system" fn Java_com_dmitriy_aquilum_MainActivity_onMicrophone<'local
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_dmitriy_aquilum_Microphone_onSound<'local>(mut env: EnvUnowned<'local>, _: JClass<'local>, samples: JShortArray<'local>, count: jint) {
+pub extern "system" fn Java_com_dmitriy_aquilum_Recording_onPlayback<'local>(_: EnvUnowned<'local>, _: JClass<'local>, rate: jint) {
+    aquilum_native::android_playback(rate);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dmitriy_aquilum_Recording_onSound<'local>(mut env: EnvUnowned<'local>, _: JClass<'local>, lane: jint, samples: JShortArray<'local>, count: jint) {
     env.with_env(|env| -> jni::errors::Result<()> {
         let Ok(count) = usize::try_from(count) else {
-            aquilum_native::android_sound(None);
+            aquilum_native::android_sound(lane, None);
             return Ok(());
         };
         let mut buffer = vec![0; count];
         samples.get_region(env, 0, &mut buffer)?;
-        aquilum_native::android_sound(Some(&buffer));
+        aquilum_native::android_sound(lane, Some(&buffer));
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()

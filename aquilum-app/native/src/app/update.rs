@@ -28,7 +28,6 @@ pub(super) struct UpdateView {
 impl App {
     pub(super) fn on_update(&mut self, root: &mut RenderRoot) {
         let status = self.updater.status();
-        // Во время диктовки обновление качается молча и ставится после «Стопа»: заставка закрыла бы окно.
         let waiting = self.spoken.active();
         if self.update.shown.as_ref() != Some(&(status.clone(), waiting)) {
             self.update.shown = Some((status.clone(), waiting));
@@ -122,7 +121,6 @@ impl App {
     }
 }
 
-/// Заставка ожидания в своём слое: показать, обновить или убрать (`None`). Её показывают загрузка обновления и «Поделиться».
 pub(super) fn splash(root: &mut RenderRoot, layer: &mut Option<WidgetId>, shown: Option<Task>) {
     match (shown, *layer) {
         (Some(task), Some(id)) => {

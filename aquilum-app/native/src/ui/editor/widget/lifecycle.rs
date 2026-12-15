@@ -11,7 +11,6 @@ impl TextEditor {
             let caret = self.caret();
             ctx.set_ime_area(caret);
             if !ctx.is_active() {
-                // Новое выделение раскрывает или сворачивает блоки: где каретка, известно только после вёрстки, туда и прокручивает do_layout.
                 if relayout {
                     self.follow_caret = true;
                 } else {

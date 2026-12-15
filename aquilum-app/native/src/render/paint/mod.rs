@@ -89,8 +89,6 @@ impl Painter {
 
     pub(super) fn set_transform(&mut self, transform: Affine) {
         let mut coefficients = (self.shift * transform).as_coeffs();
-        // Match damage hashing: floating-point noise must not flip glyph hinting across
-        // a half-pixel boundary when the canvas is shifted by an integer number of pixels.
         for translation in &mut coefficients[4..] {
             *translation = (*translation * crate::render::TRANSFORM_PRECISION + 0.5).floor() / crate::render::TRANSFORM_PRECISION;
         }

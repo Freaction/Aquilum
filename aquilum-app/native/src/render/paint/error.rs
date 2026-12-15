@@ -1,8 +1,5 @@
-//! Ошибки исполнения команд сцены.
-
 #[derive(Debug)]
 pub enum PaintError {
-    /// `pop_clip` / `pop_group` без парного `push`.
     Unbalanced(&'static str),
 }
 

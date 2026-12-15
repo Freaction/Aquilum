@@ -42,8 +42,6 @@ pub fn pick(extensions: &[&str]) -> Option<PathBuf> {
     copied.map(|_| path).map_err(|error| report!("{name} не загружен: {error}")).ok()
 }
 
-/// A folder on the device, opened in place by path. Java asks for access to all files, then the
-/// system picker returns a tree, which has a path only on device storage, not on a cloud drive.
 pub fn pick_folder() -> Option<PathBuf> {
     let tree = ask(|| java::run(jni_str!("pickFolder")))?;
     let storage = java::read_text(jni_str!("storageRoot"))?;
@@ -54,8 +52,6 @@ pub fn pick_folder() -> Option<PathBuf> {
     folder
 }
 
-/// The app's own folder is always readable. Shared storage needs access to all files: without it
-/// Android hides notes made by other apps, and a vault there would open empty.
 pub fn readable(path: &Path) -> bool {
     super::vaults_home().is_some_and(|home| path.starts_with(home)) || java::read_bool(jni_str!("canReadFiles")).unwrap_or(false)
 }

@@ -79,6 +79,51 @@ pub struct Suggestions {
     pub selected: usize,
 }
 
+#[derive(Clone, Debug, PartialEq, Hash)]
+pub enum Need {
+    Media(String, bool),
+    Grid(String),
+    Book(String),
+}
+
+#[derive(Default, Hash)]
+pub struct Needs(Vec<(Need, u64)>);
+
+impl Needs {
+    pub const fn new() -> Needs {
+        Needs(Vec::new())
+    }
+
+    pub fn media(&mut self, resolver: &dyn Resolver, source: &str, wiki: bool) -> Fetch<Media> {
+        let (fetched, stamp) = resolver.media(source, wiki);
+        self.0.push((Need::Media(source.to_owned(), wiki), stamp));
+        fetched
+    }
+
+    pub fn grid(&mut self, resolver: &dyn Resolver, query: &str) -> Fetch<Grid> {
+        let (fetched, stamp) = resolver.dataview(query);
+        self.0.push((Need::Grid(query.to_owned()), stamp));
+        fetched
+    }
+
+    pub fn book(&mut self, resolver: &dyn Resolver, target: &str) -> Fetch<Book> {
+        let (fetched, stamp) = resolver.book(target);
+        self.0.push((Need::Book(target.to_owned()), stamp));
+        fetched
+    }
+
+    pub fn stale(&self, resolver: &dyn Resolver) -> bool {
+        self.0.iter().any(|(need, stamp)| {
+            let now = match need {
+                Need::Media(source, wiki) => resolver.media(source, *wiki).1,
+                Need::Grid(query) => resolver.dataview(query).1,
+                Need::Book(target) => resolver.book(target).1,
+            };
+            now != *stamp
+        })
+    }
+}
+
 pub trait Resolver: Send + Sync {
     fn dataview(&self, query: &str) -> (Fetch<Grid>, u64);
     fn media(&self, source: &str, wiki: bool) -> (Fetch<Media>, u64);

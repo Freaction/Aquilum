@@ -4,6 +4,7 @@ use masonry::core::{BrushIndex, StyleSet};
 use masonry::parley::{FontContext, LayoutContext};
 
 use super::super::Document;
+use crate::ui::editor::resolve::Resolver;
 use crate::ui::editor::markdown::{Block, Callout, Part, Reveal};
 
 impl Document {
@@ -16,6 +17,10 @@ impl Document {
     pub(in super::super) fn invalidate_all(&mut self) {
         self.laid.clear();
         self.mark(0..self.lines.count());
+    }
+
+    pub fn stale(&self, resolver: &dyn Resolver) -> bool {
+        self.laid.iter().any(|(_, laid)| laid.decor.needs.stale(resolver)) || self.embeds.iter().any(|(_, embed)| embed.needs.stale(resolver) || embed.view.stale(resolver))
     }
 
     pub fn around(&self, i: usize, same: impl Fn(usize) -> bool, starts: impl Fn(usize) -> bool) -> (usize, usize) {

@@ -20,7 +20,6 @@ impl Output {
         let RawWindowHandle::AndroidNdk(handle) = raw else {
             return Err("not an Android window".into());
         };
-        // SAFETY: The a_native_window pointer is valid as long as the window handle is alive.
         let native_window = unsafe { NativeWindow::clone_from_ptr(handle.a_native_window.cast()) };
         Ok(Output { native_window, pixels: Pixels::new() })
     }

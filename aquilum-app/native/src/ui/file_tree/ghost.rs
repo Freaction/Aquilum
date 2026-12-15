@@ -1,6 +1,3 @@
-//! Плашка перетаскивания (`.q-drag-ghost`): акцентный фон, текст на акценте, тень, прозрачность
-//! 0.9. Слой над окном, указатель не перехватывает.
-
 use masonry::accesskit::{Node, Role};
 use masonry::core::{
     AccessCtx, ChildrenIds, EventCtx, Layer, LayoutCtx, MeasureCtx, NewWidget, PaintCtx,
@@ -14,9 +11,7 @@ use crate::ui::menu::box_shadow;
 use crate::ui::tokens::size;
 use crate::ui::{text, theme};
 
-/// Смещение плашки от указателя.
 pub const OFFSET: f64 = 12.0;
-/// Длиннее — обрезается многоточием, как `GHOST_LABEL_LIMIT`.
 const LABEL_LIMIT: usize = 25;
 
 pub struct DragGhost {
@@ -56,7 +51,6 @@ impl Widget for DragGhost {
     }
 
     fn measure(&mut self, ctx: &mut MeasureCtx<'_>, _props: &PropertiesRef<'_>, axis: Axis, _len_req: LenReq, _cross: Option<Length>) -> Length {
-        // `padding: 4px 12px`.
         let (fcx, lcx) = ctx.text_contexts();
         match axis {
             Axis::Horizontal => Length::px(self.line.width(fcx, lcx, &self.label, Self::style()).ceil() + size::SPACE_12 * 2.0),

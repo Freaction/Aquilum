@@ -50,6 +50,10 @@ struct BookQueue {
 }
 
 impl Inner {
+    fn shared(&self, key: &str) -> String {
+        format!("{}\0{key}", self.document.parent().unwrap_or(&self.root).display())
+    }
+
     fn touch(&self, changed: bool) {
         if changed {
             self.changed.store(true, Ordering::Release);
@@ -111,10 +115,6 @@ impl Embeds {
             cache.entries.lock().unwrap_or_else(|e| e.into_inner()).values().any(|e| e.running)
         }
         running(&self.0.grids) || running(&self.0.media) || running(&self.0.books)
-    }
-
-    fn shared(&self, key: &str) -> String {
-        format!("{}\0{key}", self.0.document.parent().unwrap_or(&self.0.root).display())
     }
 
     pub fn forget_paths(&self, paths: &[PathBuf]) {

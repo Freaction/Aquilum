@@ -10,7 +10,6 @@ const COPY: i32 = 16_908_321;
 const PASTE: i32 = 16_908_322;
 const PASTE_PLAIN: i32 = 16_908_337;
 
-/// Присланное через «Поделиться»: заголовок, текст, файлы, скопированные в кэш.
 pub type Shared = (Option<String>, String, Vec<std::path::PathBuf>);
 
 #[derive(Default)]
@@ -75,7 +74,6 @@ pub fn images() -> Vec<std::path::PathBuf> {
     with(|bridge| std::mem::take(&mut bridge.images))
 }
 
-/// Java начала копировать присланное: можно показывать заставку, пока файлы не готовы.
 pub fn started() {
     notify(|bridge| bridge.sharing = true);
 }

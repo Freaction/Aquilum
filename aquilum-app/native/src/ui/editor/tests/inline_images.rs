@@ -31,9 +31,9 @@ fn an_image_inside_a_line_is_drawn_in_place_of_its_source() {
         assert_eq!(pictures(laid(text, inside).paragraph(0).decor()), 0, "под кареткой нет исходника: {text}");
     }
     let table = laid("| a | b |\n|---|---|\n| текст ![x](a.png) | ![x](a.png) |", None);
-    let cells = table.paragraphs().find_map(|p| p.embed).map(|e| e.view.decors().map(pictures).sum::<usize>());
-    assert_eq!(cells, Some(1), "картинка в строке ячейки таблицы");
     let Some(crate::ui::editor::embed::View::Table(view)) = table.paragraphs().find_map(|p| p.embed).map(|e| &e.view) else { panic!("таблица не свёрстана") };
+    let cells: usize = view.cells.iter().flat_map(|cell| cell.doc.paragraphs().map(|p| pictures(p.decor()))).sum();
+    assert_eq!(cells, 1, "картинка в строке ячейки таблицы");
     assert!(view.cell(1, 1).unwrap().doc.paragraph(0).embed.is_some(), "картинка на всю строку ячейки не стала блоком, как в заметке");
     assert!(laid("> ![](a.png)", None).paragraph(0).embed.is_some_and(|embed| embed.x > 0.0), "картинка в цитате встаёт правее полосы");
     assert_eq!(pictures(laid("![[Заметка]] и ![[clip.mp4]]", None).paragraph(0).decor()), 0);

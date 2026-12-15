@@ -1,20 +1,11 @@
-# Замер памяти и простоя нативного окна Aquilum.
-#
-#   powershell -File native\scripts\measure.ps1 [-Exe путь] [-Threads 0,2,4] [-Idle 10] [-File заметка.md]
-#
-# Для каждого числа потоков vello_cpu: запускает окно, ждёт первый кадр и прогон прокрутки, затем
-# Idle секунд простоя (по ним считается CPU), снимает память и закрывает окно через WM_CLOSE, чтобы
-# приложение успело записать свои замеры.
 param(
   [string]$Exe = "$PSScriptRoot\..\..\..\.artifacts\cargo-native\release\aquilum-native.exe",
   [int[]]$Threads = @(0, 2, 4),
   [int]$Idle = 10,
   [string]$Size = "2881x1717",
   [string]$File = "",
-  # Переменная окружения для запускаемого процесса, «ИМЯ=значение».
   [string]$Env = "",
   [string]$Label = "aquilum-native",
-  # Дополнительные аргументы запускаемому окну, например @("--focus").
   [string[]]$ExtraArgs = @()
 )
 
@@ -42,7 +33,6 @@ foreach ($t in $Threads) {
     if ($p.MainWindowHandle -ne 0) { $windowMs = $sw.ElapsedMilliseconds; break }
     Start-Sleep -Milliseconds 10
   }
-  # Прогон прокрутки идёт сразу после первого кадра; даём ему закончиться и окну успокоиться.
   Start-Sleep -Seconds 3
 
   $p.Refresh()

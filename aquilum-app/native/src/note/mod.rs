@@ -67,7 +67,6 @@ impl Note {
         self.pending = Some((now + QUIET).min(first + LONGEST));
     }
 
-    /// Заметка, в которую идёт диктовка: удалённый файл (и его папку) следующее сохранение создаёт заново, а не плодит конфликтные копии.
     pub fn keep_file(&mut self, keep: bool) {
         self.keep = keep;
     }

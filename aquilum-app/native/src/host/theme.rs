@@ -57,7 +57,6 @@ fn portal(current: Arc<AtomicU8>, wake: Arc<dyn Fn() + Send + Sync>) {
     let _ = aquilum_core::threads::spawn("desktop appearance", move || {
         let result = block_on(async {
             let settings = Settings::new().await?;
-            // Subscribe before the initial read so startup cannot miss a change.
             let changes = settings.receive_color_scheme_changed().await?;
             let mut changes = std::pin::pin!(changes);
             publish(&current, settings.color_scheme().await.unwrap_or_default() == ColorScheme::PreferDark, &*wake);

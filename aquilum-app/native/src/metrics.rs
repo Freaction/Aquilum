@@ -1,5 +1,3 @@
-//! Замеры кадров. Пишутся в JSON-файл `--metrics`, который читает `scripts/measure.ps1`.
-
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -11,9 +9,7 @@ pub struct Metrics {
     window_created_ms: f64,
     first_frame_ms: f64,
     pub frames: u64,
-    /// Анимационные тики Masonry; кадр из них получается только при видимых изменениях.
     pub anim_ticks: u64,
-    /// Кадры после первого: растеризация и полный кадр (с переносом в буфер и present), мс.
     raster: Vec<f64>,
     total: Vec<f64>,
     #[cfg(not(feature = "installed"))]

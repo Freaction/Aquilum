@@ -32,16 +32,17 @@ pub struct Segment {
     side: Side,
     press: Press,
     tip: Tip,
+    natural: f64,
 }
 
 impl Segment {
     pub fn start(label: String, keys: Keycaps, hint: String, joined: bool) -> NewWidget<Self> {
         let side = if joined { Side::Left } else { Side::Whole };
-        NewWidget::new(Segment { icon: icons::MIC, label, hint, keys, side, press: Press::default(), tip: Tip::new(true) })
+        NewWidget::new(Segment { icon: icons::MIC, label, hint, keys, side, press: Press::default(), tip: Tip::new(true), natural: 0.0 })
     }
 
     pub fn menu(label: String) -> NewWidget<Self> {
-        NewWidget::new(Segment { icon: icons::CHEVRON_DOWN, label, hint: String::new(), keys: Keycaps::default(), side: Side::Right, press: Press::default(), tip: Tip::new(true) })
+        NewWidget::new(Segment { icon: icons::CHEVRON_DOWN, label, hint: String::new(), keys: Keycaps::default(), side: Side::Right, press: Press::default(), tip: Tip::new(true), natural: 0.0 })
     }
 
     fn padding(&self) -> (f64, f64) {
@@ -95,7 +96,8 @@ impl Widget for Segment {
         let (left, right) = self.padding();
         let (fcx, lcx) = ctx.text_contexts();
         let keys = self.keys.width(fcx, lcx);
-        Length::px(left + self.icon_size() + right + if keys > 0.0 { GAP + keys } else { 0.0 })
+        self.natural = left + self.icon_size() + right + if keys > 0.0 { GAP + keys } else { 0.0 };
+        Length::px(self.natural.max(METRICS.tap))
     }
 
     fn layout(&mut self, _ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, _size: Size) {}
@@ -105,7 +107,7 @@ impl Widget for Segment {
         let bounds = ctx.content_box();
         let middle = bounds.center().y;
         let icon = self.icon_size();
-        let x = bounds.x0 + self.padding().0;
+        let x = bounds.x0 + self.padding().0 + (bounds.width() - self.natural).max(0.0) / 2.0;
         let ink = if ctx.is_hovered() || self.press.down { t.icon_primary } else if self.side == Side::Right { t.icon_muted } else { t.icon_secondary };
         self.icon.draw(painter, Point::new(x, middle - icon / 2.0), icon, ICON_STROKE, ink);
         self.keys.paint(ctx, painter, x + icon + GAP, middle, PLAIN);

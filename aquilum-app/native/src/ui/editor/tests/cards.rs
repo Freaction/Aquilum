@@ -24,13 +24,11 @@ impl Resolver for Pending {
     fn request(&self, _request: Request) {}
 }
 
-/// Цвет страницы под заметкой и пиксели столбца `PROBE_X`, которые от него отличаются (блок сверху вниз).
 fn block_column(source: &str, name: &str) -> (u32, Vec<u32>) {
     let editor = TextEditor::new(source).markdown().with_resolver(Some(Arc::new(Pending)));
     let mut root = unfocused(editor, WIDTH, HEIGHT);
     let (layers, _) = root.redraw();
     let mut renderer = crate::render::Renderer::new(2);
-    // Под заметкой фон редактора, а не окна: в тёмной теме блоки (bg-canvas) на тон темнее его (gray-900).
     let page = crate::ui::theme::current().editor_bg;
     renderer.render(&layers, WIDTH as u16, HEIGHT as u16, 1.0, page).unwrap();
     if let Ok(out) = std::env::var("AQ_OUT") {

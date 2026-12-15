@@ -26,11 +26,9 @@ impl Tier {
 
     pub(super) fn models(self) -> Vec<&'static Model> {
         let accurate = (self == Tier::Accurate).then_some(&FINAL);
-        [&DRAFT, &VAD].into_iter().chain(accurate).chain(ECHO_NEEDED.then_some(&ECHO)).collect()
+        [&DRAFT, &VAD].into_iter().chain(accurate).collect()
     }
 }
-
-pub(super) const ECHO_NEEDED: bool = !cfg!(target_os = "android");
 
 pub(super) struct Item {
     pub(super) name: &'static str,
@@ -102,15 +100,6 @@ pub(super) const FINAL: Model = Model {
         Item { name: "decoder.ort", sha256: "3f2321bf73eb3c928c8eff25653c4f7e56f1444b865e7b76e28447af71251dc3", bytes: 4_605_016 },
         Item { name: "joiner.ort", sha256: "65a8832d08e1841a9273aeb0a5308bdd63cf2bd7142eeeed74046dac8f0b2a99", bytes: 2_719_504 },
         Item { name: "tokens.txt", sha256: "4af4f59269ff664ea6a55838b12fa0cb5e07bd5e019202b4d38b3fbc9275e923", bytes: 9_982 },
-    ],
-};
-
-pub(super) const ECHO: Model = Model {
-    folder: "echo",
-    source: "https://huggingface.co/Dmitriy-yiu/dtln-aec-128-onnx/resolve/021164b32ef3a21a1b4c09b1004cdbba9c7ccc7d",
-    files: &[
-        Item { name: "model_128_1.onnx", sha256: "a060e46a6bebed03d6360262d814851dc6c2806cec7c1b6a388e617cae7c082c", bytes: 2_004_506 },
-        Item { name: "model_128_2.onnx", sha256: "6b6e312f701a3fad2aac2981ca1ed978d25dffa0bc8da9f33235a2e91f56705a", bytes: 5_285_219 },
     ],
 };
 

@@ -13,6 +13,7 @@ mod tone;
 use masonry::imaging::Painter;
 use masonry::peniko::Brush;
 
+use super::resolve::Resolver;
 use super::table::{Overlay, TableView};
 use drawing::{Item, link_hits};
 use tone::Tone;
@@ -40,12 +41,11 @@ impl View {
         }
     }
 
-    pub fn decors(&self) -> impl Iterator<Item = &super::markdown::Decor> {
-        let cells = match self {
-            View::Table(t) => t.cells.as_slice(),
-            _ => &[],
-        };
-        cells.iter().flat_map(|cell| (0..cell.doc.line_count()).map(|i| cell.doc.paragraph(i).decor()))
+    pub fn stale(&self, resolver: &dyn Resolver) -> bool {
+        match self {
+            View::Table(t) => t.cells.iter().any(|cell| cell.doc.stale(resolver)),
+            _ => false,
+        }
     }
 
     pub fn paint(&self, painter: &mut Painter<'_>, x: f64, y: f64, palette: &[Brush], overlay: &Overlay, media: &MediaOverlay, hover: Option<usize>) {

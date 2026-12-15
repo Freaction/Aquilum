@@ -1,23 +1,3 @@
-//! Токены дизайн-системы для нативного интерфейса.
-//!
-//! Источник — файлы токенов в синтаксисе CSS-переменных (`assets/styles/tokens/*.tokens`, тёмная тема —
-//! `assets/styles/themes/dark.tokens`). Расширение не `.css`, потому что это не таблицы стилей: их читает
-//! только эта сборка. Здесь объявления `--q-*` вычисляются целиком: `var()`,
-//! `color-mix(in srgb, …)`, `calc`/`min`/`max`/`clamp`, `rem` (база 16 px → логические пиксели).
-//!
-//! Шрифты — `assets/fonts/*.woff2`: распаковываются в TTF, у кириллической
-//! половины Inter семейство переименовывается в «Inter Cyrillic» (обе половины называются «Inter»,
-//! а fontique из одноимённых шрифтов с одинаковым начертанием берёт один — кириллица ушла бы в
-//! системный шрифт; стек «Inter, Inter Cyrillic» подбирает шрифт по кластерам). Список —
-//! `$OUT_DIR/fonts.rs`.
-//!
-//! На выходе `$OUT_DIR/tokens.rs`:
-//! - `Theme` — цвета и тени (зависят от темы), значения `LIGHT` и `DARK`;
-//! - модули `size` (логические пиксели), `number`, `em`, `ms` — константы, одинаковые
-//!   для обеих тем;
-//! - модуль `motion` — длительности в секундах (`FAST`, `MEDIUM`, `NORMAL`, `MORPH`, `SLOWER`) и кривые
-//!   `EASE_*` четвёркой чисел из токенов `--q-duration-*` и `--q-ease-*`.
-
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -32,10 +12,7 @@ const TOKEN_FILES: &[&str] = &[
     "elevations.tokens",
     "components.tokens",
 ];
-/// `--q-base-font-size`: 1rem в логических пикселях.
 const REM: f64 = 16.0;
-/// Значение зависит от окна или родителя (`vh`, `vw`, `ch`, `inherit`): статически не вычисляется,
-/// в код не попадает, считается в коде виджета.
 const DYNAMIC: &str = "динамическое значение";
 
 fn main() {
@@ -111,7 +88,6 @@ fn main() {
     consts.retain(|_, items| !items.is_empty());
     let accent_light = accent_recipes(&light, &theme_fields, &mut problems);
     let accent_dark = accent_recipes(&dark, &theme_fields, &mut problems);
-    // Нерешённые токены не роняют сборку, но видны в выводе cargo.
     for problem in &problems {
         println!("cargo:warning=токен {problem}");
     }
@@ -261,7 +237,6 @@ fn array<const N: usize>(values: &[f64; N]) -> String {
     format!("[{}]", items.join(", "))
 }
 
-/// Шрифты интерфейса и редактора: то же, что подключает `src/fonts/catalog.ts`.
 const FONT_FILES: &[&str] = &[
     "inter-latin-wght-normal.woff2",
     "inter-latin-wght-italic.woff2",
@@ -330,7 +305,6 @@ pub const FONTS: &[&[u8]] = &[
     std::fs::write(out.join("../fonts.rs"), list).unwrap();
 }
 
-/// Объявления `--q-*` с селектором блока, комментарии вырезаны.
 fn declarations(css: &str) -> Vec<(String, String, String)> {
     let mut text = String::new();
     let mut rest = css;
@@ -360,9 +334,7 @@ fn declarations(css: &str) -> Vec<(String, String, String)> {
 
 #[derive(Clone, Debug, PartialEq)]
 enum Value {
-    /// RGBA, 0..1, не premultiplied.
     Color([f64; 4]),
-    /// Логические пиксели.
     Length(f64),
     Number(f64),
     Em(f64),
@@ -401,7 +373,6 @@ impl<'a> Resolver<'a> {
         result
     }
 
-    /// Значение целиком: список теней через запятую или одно выражение.
     fn expression(&mut self, raw: &str) -> Result<Value, String> {
         let raw = raw.trim();
         if raw.starts_with("cubic-bezier(") || raw.starts_with('\'') || raw.contains("', ") {
@@ -428,7 +399,6 @@ impl<'a> Resolver<'a> {
         Ok(value)
     }
 
-    /// Тень: `x y blur [spread] color`; `var()` на месте тени раскрывается в её тени.
     fn shadows(&mut self, raw: &str) -> Result<Vec<Shadow>, String> {
         let words = split_top(raw.trim(), ' ');
         if words.len() == 1 {
@@ -595,7 +565,6 @@ impl<'a> Resolver<'a> {
         let percent = match words.get(1) {
             Some(p) => match p.strip_suffix('%').and_then(|n| n.parse::<f64>().ok()) {
                 Some(n) => Some(n / 100.0),
-                // `calc(var(--x) * 100%)`: проценты уже переведены в доли.
                 None => match self.expression(p)? {
                     Value::Number(n) => Some(n),
                     other => return Err(format!("доля {other:?}")),
@@ -607,7 +576,6 @@ impl<'a> Resolver<'a> {
     }
 }
 
-/// Смешение в sRGB по правилам color-mix: в premultiplied-пространстве.
 fn mix(a: [f64; 4], pa: f64, b: [f64; 4], pb: f64) -> [f64; 4] {
     let alpha = a[3] * pa + b[3] * pb;
     if alpha == 0.0 {
@@ -643,7 +611,6 @@ fn parse_hex(hex: &str) -> Result<[f64; 4], String> {
     }
 }
 
-/// Делит по разделителю вне скобок и кавычек.
 fn split_top(s: &str, sep: char) -> Vec<&str> {
     let (mut parts, mut depth, mut start, mut quote) = (Vec::new(), 0, 0, false);
     for (i, c) in s.char_indices() {
@@ -763,7 +730,6 @@ fn rust_value(v: &Value) -> String {
                 .collect();
             format!("&[{}]", items.join(", "))
         }
-        // Значение темы обязано быть цветом или тенями; несовпадения отсеяны выше.
         other => panic!("значение темы {other:?}"),
     }
 }

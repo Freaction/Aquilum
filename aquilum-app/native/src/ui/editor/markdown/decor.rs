@@ -6,7 +6,7 @@ use masonry::parley::{Cluster, Layout, PositionedLayoutItem};
 use masonry::peniko::ImageBrush;
 
 use super::super::embed::Formula;
-use super::super::resolve::Resolver;
+use super::super::resolve::Needs;
 use super::reveal::{Part, Reveal};
 
 pub enum Boxed {
@@ -36,7 +36,7 @@ pub struct Decor {
     pub selection: Option<Range<usize>>,
     pub reveals: Vec<(Reveal, Range<usize>)>,
     pub boxes: Vec<Boxed>,
-    pub pictures: Vec<(String, bool, u64)>,
+    pub needs: Needs,
 }
 
 impl Decor {
@@ -53,10 +53,6 @@ impl Decor {
 
     pub fn reveal_changes(&self, selection: Option<&Range<usize>>) -> bool {
         self.reveals.iter().any(|(reveal, range)| reveal.opened(self.selection.as_ref(), range) != reveal.opened(selection, range))
-    }
-
-    pub fn stale(&self, resolver: &dyn Resolver) -> bool {
-        self.pictures.iter().any(|(source, wiki, stamp)| resolver.media(source, *wiki).1 != *stamp)
     }
 
     pub fn link_at(&self, layout: &Layout<BrushIndex>, x: f64, y: f64) -> Option<&Link> {

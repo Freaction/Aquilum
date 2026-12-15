@@ -1,11 +1,10 @@
 use super::draft::Draft;
-use super::dtln::Models;
-use super::engine::{self, Engine, Resample};
+use super::echo::Echo;
+use super::engine::{Engine, Resample};
 use super::finals::Finals;
-use super::mix::{Lane, RATE};
+use super::mix::{Lane, RATE, TURN};
 use super::track::Track;
-use super::voice::Voice;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 const STEP: usize = RATE as usize / 10;
@@ -20,24 +19,21 @@ pub struct Session {
     engine: Engine,
     tracks: Vec<Track>,
     fine: Option<Finals>,
-    voice: Option<Voice>,
-    echo: Option<Models>,
-    root: PathBuf,
+    echo: Option<Echo>,
 }
 
 impl Session {
-    pub fn open(root: &Path, threads: usize, english: bool) -> Result<Session, String> {
+    pub fn open(root: &Path, english: bool) -> Result<Session, String> {
         let engine = Engine::load(root)?;
-        let fine = engine.fine(root, RATE as i32, threads).map(Finals::start).transpose()?;
-        let draft = Draft::open(root, english, threads).ok_or("draft model is missing")?;
-        Ok(Session { engine, tracks: vec![Track::new(draft)], fine, voice: None, echo: None, root: root.to_path_buf() })
+        let fine = engine.fine(root, RATE as i32).map(Finals::start).transpose()?;
+        let draft = Draft::open(root, english).ok_or("draft model is missing")?;
+        Ok(Session { engine, tracks: vec![Track::new(draft)], fine, echo: None })
     }
 
     pub fn set_terms(&mut self, terms: &[String]) {
         if let Some(fine) = &self.fine { fine.terms(terms); }
     }
 
-    /// `lanes` — частоты устройств каждой дорожки: у «звука компьютера» их может быть несколько.
     pub fn start(&mut self, lanes: &[Vec<u32>]) -> Result<(), String> {
         let lanes: Option<Vec<Lane>> = lanes.iter().map(|rates| rates.iter().map(|&rate| self.resampler(rate)).collect::<Option<Vec<_>>>().map(Lane::new)).collect();
         let lanes = lanes.ok_or("resampler is unavailable")?;
@@ -47,15 +43,13 @@ impl Session {
         }
         self.tracks.truncate(lanes.len().max(1));
         for (track, lane) in self.tracks.iter_mut().zip(lanes) { track.start(lane); }
-        self.voice = None;
+        self.echo = None;
         Ok(())
     }
 
-    pub fn process_microphone(&mut self, microphone: usize, reference: Option<usize>) {
+    pub fn cancel_echo(&mut self, microphone: usize, speakers: usize) {
         let channels = self.tracks.len();
-        let reference = reference.filter(|&reference| reference < channels && reference != microphone);
-        if reference.is_some() && self.echo.is_none() { self.echo = engine::echo(&self.root); }
-        self.voice = (microphone < channels).then(|| Voice::new(microphone, reference));
+        self.echo = (microphone < channels && speakers < channels && microphone != speakers).then(|| Echo::new(microphone, speakers));
     }
 
     pub fn retune(&mut self, channel: usize, feed: usize, rate: u32) -> Result<(), String> {
@@ -76,37 +70,37 @@ impl Session {
         if let Some(track) = self.tracks.get_mut(channel) { track.lane.push(feed, samples); }
     }
 
-    pub fn pull(&mut self, elapsed: Duration, out: &mut Vec<(usize, Update)>) {
+    pub fn pull(&mut self, elapsed: Duration, out: &mut Vec<(usize, Update)>) -> bool {
         for (channel, text) in self.fine.as_mut().map(Finals::ready).unwrap_or_default() {
             self.tracks[channel].settle(text, channel, out);
         }
         let alone = self.tracks.len() == 1;
-        let pulled: Vec<Vec<f32>> = self.tracks.iter_mut().map(|track| track.lane.pull(elapsed, alone)).collect();
-        // По 100 мс, как с устройства: звук, накопленный за загрузку моделей, проходит эхоподавление и черновик так же, как живой.
-        for from in (0..pulled[0].len()).step_by(STEP) {
-            let mut parts: Vec<Vec<f32>> = pulled.iter().map(|samples| samples[from.min(samples.len())..(from + STEP).min(samples.len())].to_vec()).collect();
-            if let Some(voice) = &mut self.voice {
-                let played = voice.reference().map_or(&[][..], |reference| &parts[reference]);
-                parts[voice.microphone] = voice.process(self.echo.as_mut(), &parts[voice.microphone], played);
-            }
-            for (channel, (track, samples)) in self.tracks.iter_mut().zip(parts).enumerate() {
-                track.feed(&samples, &mut self.fine, channel, out);
+        let mut pulled: Vec<Vec<f32>> = self.tracks.iter_mut().map(|track| track.lane.pull(elapsed, alone)).collect();
+        let length = pulled[0].len();
+        if let Some(echo) = &mut self.echo {
+            pulled[echo.microphone] = echo.cancel(&pulled[echo.microphone], &pulled[echo.speakers]);
+        }
+        for from in (0..length).step_by(STEP) {
+            for (channel, (track, samples)) in self.tracks.iter_mut().zip(&pulled).enumerate() {
+                let part = &samples[from.min(samples.len())..(from + STEP).min(samples.len())];
+                track.feed(part, length == TURN || from + STEP < length, &mut self.fine, channel, out);
             }
         }
+        length == TURN
     }
 
     pub fn discard(&mut self) {
-        self.voice = None;
+        self.echo = None;
         self.tracks.iter_mut().for_each(Track::discard);
         if let Some(fine) = &mut self.fine { fine.discard(); }
     }
 
     pub fn finish(&mut self, out: &mut Vec<(usize, Update)>) {
-        let mut leftover = self.voice.take().map(|mut voice| (voice.microphone, voice.rest()));
+        let mut leftover = self.echo.take().map(|echo| (echo.microphone, echo.rest()));
         for (channel, track) in self.tracks.iter_mut().enumerate() {
             let mut samples = leftover.take_if(|(microphone, _)| *microphone == channel).map(|(_, rest)| rest).unwrap_or_default();
             samples.extend(track.lane.rest());
-            track.feed(&samples, &mut self.fine, channel, out);
+            track.feed(&samples, true, &mut self.fine, channel, out);
             track.finish(&mut self.fine, channel, out);
         }
         for (channel, text) in self.fine.as_mut().map(Finals::rest).unwrap_or_default() {

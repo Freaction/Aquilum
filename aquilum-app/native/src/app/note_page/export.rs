@@ -46,7 +46,6 @@ impl App {
         self.pick(move || crate::native_dialog::save_file("PDF", &["pdf"], &name).map(|dest| Picked::Pdf(note, dest)));
     }
 
-    /// Экспорт идёт в фоне под заставкой ожидания (та же, что у загрузки обновления); итог — `pdf_written`.
     pub(in crate::app) fn write_pdf(&mut self, root: &mut RenderRoot, dest: Destination) {
         let Some(note) = self.note.as_ref().map(|n| n.path.clone()) else { return };
         let (body, smart) = (self.body(), Smart::from_config(&self.workspace.core.settings.get_config()));
@@ -61,7 +60,6 @@ impl App {
         }));
     }
 
-    /// Заставка уходит; если PDF не записан — окно с ошибкой и повтором, а не только строка в журнале (issue #75).
     pub(in crate::app) fn pdf_written(&mut self, root: &mut RenderRoot, written: Result<(), String>) {
         super::super::update::splash(root, &mut self.update.exporting, None);
         if let Err(error) = written {

@@ -10,7 +10,6 @@ use masonry::app::RenderRoot;
 use super::{App, Source, text};
 use crate::note::Note;
 
-/// Заметка с диктовкой, пока на экране другая: остаётся открытой в фоне, фразы встают на место диктовки `place`.
 pub(in crate::app) struct Away {
     note: Note,
     text: crop::Rope,
@@ -46,7 +45,6 @@ impl Away {
 }
 
 impl App {
-    /// Уходим с заметки: она сохраняется, а если в неё идёт диктовка — не закрывается, а уходит в фон.
     pub(in crate::app) fn keep_dictating(&mut self, root: &RenderRoot, note: Option<Note>) {
         let Some(mut note) = note else { return };
         let place = self.dictation_spot(root);
@@ -58,7 +56,6 @@ impl App {
         }
     }
 
-    /// Заметку с диктовкой, её папку или всю базу переименовали или перенесли: запись идёт по новому пути.
     pub(in crate::app) fn dictation_moved(&mut self, root: &mut RenderRoot, from: &Path, to: &Path) {
         if let Some(target) = self.spoken.target.as_deref().and_then(|target| moved(target, from, to)) {
             self.spoken.target = Some(target);
@@ -71,7 +68,6 @@ impl App {
         }
     }
 
-    /// Фразы пришли, а заметки с диктовкой нет ни на экране, ни в фоне: открыть её с диска, а не терять текст.
     pub(super) fn reopen_dictation_note(&mut self) {
         let Some(target) = self.spoken.target.clone() else { return };
         if self.note.as_ref().is_some_and(|note| note.is(&target)) {
@@ -93,7 +89,6 @@ impl App {
         }
     }
 
-    /// Фоновую заметку правили снаружи (агент через MCP, синхронизация): взять текст с диска, как у открытой.
     pub(in crate::app) fn reload_away(&mut self, touched: &[PathBuf], rescan: bool) {
         if let Some(away) = self.spoken.away.as_mut().filter(|away| rescan || touched.iter().any(|path| away.note.is(path)))
             && let Some(text) = away.note.reload()
@@ -102,7 +97,6 @@ impl App {
         }
     }
 
-    /// Возвращаемся к заметке из фона — с тем, что в неё уже надиктовано, без чтения с диска.
     pub(in crate::app) fn come_back(&mut self, path: &Path) -> Option<(Note, crop::Rope)> {
         let mut away = self.spoken.away.take_if(|away| away.note.is(path))?;
         away.note.keep_file(false);
@@ -132,7 +126,6 @@ impl App {
         }
     }
 
-    /// Как после «Диктовать» в открытой заметке, без моделей: фразы подаются через `Dictation::hear`.
     #[cfg(test)]
     pub(in crate::app) fn dictate_here(&mut self, root: &mut masonry::app::RenderRoot) {
         if let Some(editor) = self.note_ids.as_ref().map(|ids| ids.body) {

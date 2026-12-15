@@ -127,33 +127,26 @@ fn mac_navigation_chords() {
     let editor = |key: &Key, modifiers| command(&[Scope::Text, Scope::Editor, Scope::Navigation, Scope::Caret], key, modifiers);
     let meta = Modifiers::META;
     let alt = Modifiers::ALT;
-    // ⌥←/→ — по словам
     assert_eq!(editor(&named(NamedKey::ArrowLeft), alt), Some(Command::WordLeft));
     assert_eq!(editor(&named(NamedKey::ArrowRight), alt), Some(Command::WordRight));
     assert_eq!(editor(&named(NamedKey::ArrowLeft), alt | Modifiers::SHIFT), Some(Command::WordLeft));
     assert_eq!(editor(&named(NamedKey::ArrowRight), alt | Modifiers::SHIFT), Some(Command::WordRight));
-    // ⌘←/→ — начало/конец строки
     assert_eq!(editor(&named(NamedKey::ArrowLeft), meta), Some(Command::LineStart));
     assert_eq!(editor(&named(NamedKey::ArrowRight), meta), Some(Command::LineEnd));
     assert_eq!(editor(&named(NamedKey::ArrowLeft), meta | Modifiers::SHIFT), Some(Command::LineStart));
     assert_eq!(editor(&named(NamedKey::ArrowRight), meta | Modifiers::SHIFT), Some(Command::LineEnd));
-    // ⌘↑/↓ — начало/конец заметки
     assert_eq!(editor(&named(NamedKey::ArrowUp), meta), Some(Command::DocumentStart));
     assert_eq!(editor(&named(NamedKey::ArrowDown), meta), Some(Command::DocumentEnd));
     assert_eq!(editor(&named(NamedKey::ArrowUp), meta | Modifiers::SHIFT), Some(Command::DocumentStart));
     assert_eq!(editor(&named(NamedKey::Home), meta), Some(Command::DocumentStart));
     assert_eq!(editor(&named(NamedKey::End), meta), Some(Command::DocumentEnd));
-    // ⌥⌫ — удалить слово, ⌘⌫ — удалить до начала строки
     assert_eq!(editor(&named(NamedKey::Backspace), alt), Some(Command::DeleteWord));
     assert_eq!(editor(&named(NamedKey::Backspace), Modifiers::CONTROL), Some(Command::DeleteWord));
     assert_eq!(editor(&named(NamedKey::Backspace), meta), Some(Command::LineDeleteBackward));
-    // ⌥⌦ — удалить слово вперёд
     assert_eq!(editor(&named(NamedKey::Delete), alt), Some(Command::DeleteWordForward));
     assert_eq!(editor(&named(NamedKey::Delete), Modifiers::CONTROL), Some(Command::DeleteWordForward));
-    // ⌘ не заменяет Ctrl для переключения вкладок
     assert_eq!(command(&[Scope::Global], &named(NamedKey::Tab), Modifiers::CONTROL), Some(Command::NextTab));
     assert_eq!(command(&[Scope::Global], &named(NamedKey::Tab), meta), None);
-    // Подпись сочетаний на Mac
     assert_eq!(super::label(Scope::Global, Command::FocusMode), "⌘ + Shift + F");
     assert_eq!(super::label(Scope::Navigation, Command::WordLeft), "⌥ + ←");
     assert_eq!(super::label(Scope::Navigation, Command::DocumentStart), "⌘ + ↑");

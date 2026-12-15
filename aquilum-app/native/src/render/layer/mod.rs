@@ -1,5 +1,3 @@
-//! Кадр живого слоя: кэш «под» меткой + узор + кэш «над» меткой, без сцены Masonry.
-
 use masonry::app::VisualLayerPlan;
 use masonry::kurbo::{Affine, Rect, RoundedRect};
 

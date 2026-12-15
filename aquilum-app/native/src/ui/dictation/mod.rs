@@ -19,6 +19,7 @@ use crate::ui::tokens::{number, size};
 pub struct Metrics {
     pub height: f64,
     pub idle: f64,
+    pub tap: f64,
     pub padding: f64,
     pub gap: f64,
     pub icon: f64,
@@ -31,6 +32,7 @@ pub const METRICS: Metrics = if DESKTOP {
     Metrics {
         height: size::DICTATION_HEIGHT,
         idle: size::DICTATION_IDLE_HEIGHT,
+        tap: 0.0,
         padding: size::DICTATION_PADDING_X,
         gap: size::DICTATION_GAP,
         icon: size::DICTATION_ICON_SIZE,
@@ -42,6 +44,7 @@ pub const METRICS: Metrics = if DESKTOP {
     Metrics {
         height: size::DICTATION_L_HEIGHT,
         idle: size::DICTATION_L_IDLE_HEIGHT,
+        tap: size::DICTATION_L_IDLE_HEIGHT,
         padding: size::DICTATION_L_PADDING_X,
         gap: size::DICTATION_L_GAP,
         icon: size::DICTATION_L_ICON_SIZE,

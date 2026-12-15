@@ -1,6 +1,3 @@
-//! Поиск по заметке: Ctrl+F открывает панель, Enter / Shift+Enter — к следующему и предыдущему
-//! совпадению, Escape закрывает.
-
 use masonry::app::RenderRoot;
 use masonry::core::keyboard::{Key, Modifiers};
 use crate::ui::keymap::{self, Command, Scope};

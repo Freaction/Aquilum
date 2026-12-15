@@ -52,7 +52,6 @@ impl TextButton {
         self
     }
 
-    /// Compose two base buttons, retaining their own actions and accessibility labels.
     pub fn split(mut left: NewWidget<Self>, mut right: NewWidget<Self>) -> NewWidget<Flex> {
         left.widget.joined = Some(Joined::Left);
         right.widget.joined = Some(Joined::Right);

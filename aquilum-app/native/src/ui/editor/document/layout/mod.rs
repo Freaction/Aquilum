@@ -24,7 +24,7 @@ impl Document {
         if let Some(resolver) = self.resolver.clone() {
             let (unresolved, stamp) = resolver.unresolved();
             let relink = stamp != self.unresolved.1;
-            let stale: Vec<usize> = self.laid.iter().filter(|(_, laid)| relink && laid.decor.links.iter().any(|l| l.wiki) || laid.decor.stale(&*resolver)).map(|(i, _)| i).collect();
+            let stale: Vec<usize> = self.laid.iter().filter(|(_, laid)| relink && laid.decor.links.iter().any(|l| l.wiki) || laid.decor.needs.stale(&*resolver)).map(|(i, _)| i).collect();
             for &i in &stale {
                 self.laid.remove(i);
             }

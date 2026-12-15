@@ -17,7 +17,6 @@ use std::time::Duration;
 pub(crate) const SYNC_AFTER_EDIT: Duration = Duration::from_secs(3);
 const SEARCH_CACHE_KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
-/// What the core tells its host.
 #[derive(Clone)]
 pub enum CoreEvent {
     NotesRelocated(Relocation),
@@ -31,8 +30,6 @@ pub enum CoreEvent {
     Settle(std::sync::mpsc::SyncSender<()>),
 }
 
-/// Receives core events. Implementations must not block and must not call back into the core
-/// synchronously: events are sent from the core's own threads, sometimes while it holds locks.
 pub trait EventSink: Send + Sync {
     fn emit(&self, event: CoreEvent);
 }
@@ -43,7 +40,6 @@ impl<F: Fn(CoreEvent) + Send + Sync> EventSink for F {
     }
 }
 
-/// A background task of the host died before finishing (panic or shutdown).
 #[derive(Debug)]
 pub struct TaskFailed(pub String);
 
@@ -53,7 +49,6 @@ impl std::fmt::Display for TaskFailed {
     }
 }
 
-/// Every service of the app, wired together, with no knowledge of the UI that hosts it.
 pub struct Core {
     pub settings: SettingsManager,
     pub ui_state: UiStateService,
@@ -61,7 +56,6 @@ pub struct Core {
     pub history: HistoryService,
     pub wikixiv: WikixivService,
     pub watcher: WorkspaceWatcher,
-    /// The note open in the UI, reported by the host; MCP tools use it for «эта заметка».
     pub active_note: ActiveNote,
     pub mcp: McpServer,
     pub sync: Clouds,
@@ -69,7 +63,6 @@ pub struct Core {
 }
 
 impl Core {
-    /// Opens all stores under `app_data_dir`, which the host picks.
     pub fn open(app_data_dir: &Path, events: Arc<dyn EventSink>) -> Arc<Self> {
         let core = Arc::new_cyclic(|this: &Weak<Core>| {
             let indexed = Arc::clone(&events);
@@ -114,7 +107,6 @@ impl Core {
         self.search.catch_up();
     }
 
-    /// Starts, restarts or stops the MCP server to match the saved settings.
     pub fn apply_mcp_settings(self: &Arc<Self>) -> McpStatus {
         self.mcp.apply(self, &self.settings.get_config().mcp)
     }

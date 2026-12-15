@@ -69,7 +69,6 @@ impl Book {
     }
 
     fn keep_section(&mut self, index: usize) {
-        // EPUB chapters can be decoded again from the archive. FB2/MOBI DOMs are the source.
         if self.epub.is_some() {
             for (at, section) in self.sections.iter_mut().enumerate() {
                 if at != index { section.dom.take(); }

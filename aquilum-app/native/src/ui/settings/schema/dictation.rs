@@ -24,18 +24,18 @@ pub(super) fn dictation(config: &AppConfig, ctx: &Context) -> Vec<Block> {
     );
     let source = row(
         t("settings.dictation.source.label"),
-        Some(t("settings.dictation.sourceHint")),
+        Some(t(if crate::system::DESKTOP { "settings.dictation.sourceHint" } else { "settings.dictation.sourceHintPhone" })),
         Control::Dropdown {
-            options: Source::CHOICES.iter().map(|key| Source::mode_label(key)).collect(),
-            selected: position(Source::CHOICES, &Source::key(&config.dictation.source)),
+            options: Source::choices().iter().map(|key| Source::mode_label(key)).collect(),
+            selected: position(Source::choices(), &Source::key(&config.dictation.source)),
         },
-        |c, v| c.dictation.source = pick(Source::CHOICES, v).to_owned(),
+        |c, v| c.dictation.source = pick(Source::choices(), v).to_owned(),
     );
     let microphone = device("microphone", "systemDefault", &state.devices.inputs, &config.dictation.microphone, Setter::Microphone);
     let playback = device("playback", "allOutputs", &state.devices.outputs, &config.dictation.playback, Setter::Playback);
     let button = row(t("settings.dictation.showButton"), None, Control::Switch(config.dictation.show_button), |c, value| c.dictation.show_button = flag(value));
     let mut rows = vec![model, files(state, tier)];
-    if Source::CHOICES.len() > 1 { rows.push(source); }
+    if Source::choices().len() > 1 { rows.push(source); }
     rows.push(microphone);
     if Source::PICKS_OUTPUT { rows.push(playback); }
     rows.push(button);
@@ -46,7 +46,6 @@ pub(super) fn dictation(config: &AppConfig, ctx: &Context) -> Vec<Block> {
 #[path = "dictation_tests.rs"]
 mod tests;
 
-/// Список устройств: первым — «по умолчанию» (пустая строка в настройках), дальше подключённые.
 fn device(key: &str, default: &str, devices: &[AudioDevice], saved: &str, setter: Setter) -> Row {
     let selected = devices.iter().position(|device| device.id == saved).map_or(0, |at| at + 1);
     let options = std::iter::once(t(&format!("settings.dictation.{default}"))).chain(devices.iter().map(|device| device.name.clone())).collect();

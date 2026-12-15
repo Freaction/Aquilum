@@ -1,6 +1,5 @@
 use super::draft::Draft;
 use super::finals::Finals;
-use super::gain::Gain;
 use super::mix::{Lane, RATE};
 use super::session::Update;
 use std::collections::VecDeque;
@@ -18,14 +17,13 @@ pub(super) struct Track {
     audio: Vec<f32>,
     from: usize,
     pub(super) lane: Lane,
-    gain: Gain,
     pub(super) heard: bool,
     pending: VecDeque<String>,
 }
 
 impl Track {
     pub(super) fn new(draft: Draft) -> Track {
-        Track { draft, audio: Vec::new(), from: 0, lane: Lane::new(Vec::new()), gain: Gain::new(), heard: false, pending: VecDeque::new() }
+        Track { draft, audio: Vec::new(), from: 0, lane: Lane::new(Vec::new()), heard: false, pending: VecDeque::new() }
     }
 
     pub(super) fn fork(&self) -> Track {
@@ -33,17 +31,15 @@ impl Track {
     }
 
     pub(super) fn start(&mut self, lane: Lane) {
-        (self.lane, self.gain, self.heard) = (lane, Gain::new(), false);
+        (self.lane, self.heard) = (lane, false);
     }
 
-    pub(super) fn feed(&mut self, samples: &[f32], fine: &mut Option<Finals>, channel: usize, out: &mut Vec<(usize, Update)>) {
-        let mut loud = samples.to_vec();
-        self.gain.level(&mut loud);
-        let quiet = loud.iter().all(|sample| sample.abs() < SILENCE);
+    pub(super) fn feed(&mut self, samples: &[f32], behind: bool, fine: &mut Option<Finals>, channel: usize, out: &mut Vec<(usize, Update)>) {
+        let quiet = samples.iter().all(|sample| sample.abs() < SILENCE);
         self.heard |= !quiet;
         if samples.is_empty() || quiet && self.draft.idle() { return; }
         self.audio.extend_from_slice(samples);
-        let (changed, phrases) = self.draft.accept(&loud);
+        let (changed, phrases) = self.draft.accept(samples, behind);
         for (text, cut) in phrases { self.close(fine, text, cut, channel, out); }
         if changed { out.push((channel, Update::Draft(self.shown()))); }
         if self.draft.idle() { self.close(fine, String::new(), (self.from + self.audio.len()).saturating_sub(IDLE), channel, out); }
@@ -92,7 +88,6 @@ impl Track {
     }
 }
 
-/// Мощность кадров по 20 мс и порог речи: вдесятеро выше пятого по тишине кадра.
 fn loudness(audio: &[f32]) -> (Vec<f32>, f32) {
     let power: Vec<f32> = audio.chunks(FRAME).map(|frame| frame.iter().map(|sample| sample * sample).sum::<f32>() / frame.len() as f32).collect();
     let mut sorted = power.clone();
@@ -101,8 +96,6 @@ fn loudness(audio: &[f32]) -> (Vec<f32>, f32) {
     (power, (floor * NOISE_FACTOR).max(SILENCE * SILENCE))
 }
 
-/// С какого места кусок нужен точной модели: за полсекунды до первой речи. Конец не обрезается —
-/// разрез и так стоит в середине паузы, а последние слабые слоги бывают тише порога.
 fn onset(audio: &[f32]) -> usize {
     let (power, threshold) = loudness(audio);
     power.iter().position(|&power| power > threshold).map_or(0, |first| (first * FRAME).saturating_sub(LEAD))

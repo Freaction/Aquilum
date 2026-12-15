@@ -19,8 +19,6 @@ use crate::ui::handle::Handle;
 use crate::ui::settings::schema::Section;
 use crate::ui::dictation::Signal;
 
-/// Диктовка идёт в заметку `target` и останавливается только кнопкой «Стоп»:
-/// с другой заметки на экране фразы дописываются в неё в фоне (`away`).
 #[derive(Default)]
 pub(super) struct Spoken {
     target: Option<PathBuf>,

@@ -15,8 +15,8 @@ pub(super) struct Draft {
 }
 
 impl Draft {
-    pub(super) fn open(root: &Path, english: bool, threads: usize) -> Option<Draft> {
-        Some(Draft::new(Arc::new(load(root, threads)?), if english { "en" } else { "ru" }))
+    pub(super) fn open(root: &Path, english: bool) -> Option<Draft> {
+        Some(Draft::new(Arc::new(load(root)?), if english { "en" } else { "ru" }))
     }
 
     fn new(models: Arc<Models>, language: &'static str) -> Draft {
@@ -28,8 +28,9 @@ impl Draft {
         Draft::new(Arc::clone(&self.models), self.language)
     }
 
-    pub(super) fn accept(&mut self, samples: &[f32]) -> (bool, Vec<(String, usize)>) {
+    pub(super) fn accept(&mut self, samples: &[f32], behind: bool) -> (bool, Vec<(String, usize)>) {
         self.fed += samples.len();
+        self.session.set_behind(behind || lean());
         let events = self.session.push(samples);
         self.take(events)
     }
@@ -46,7 +47,7 @@ impl Draft {
     }
 
     pub(super) fn idle(&self) -> bool {
-        self.open.is_empty()
+        self.open.is_empty() && !self.session.speaking()
     }
 
     pub(super) fn text(&self) -> String {
@@ -74,13 +75,20 @@ fn cuts(phrases: &[Vec<Word>], open: &[Word], fed: usize) -> Vec<(String, usize)
     }).collect()
 }
 
-fn load(root: &Path, threads: usize) -> Option<Models> {
+fn load(root: &Path) -> Option<Models> {
     let path = |model: &Model| -> PathBuf { root.join(model.folder).join(model.files[0].name) };
     let mut asr = Vec::new();
     GzDecoder::new(File::open(path(&DRAFT)).ok()?).read_to_end(&mut asr).ok()?;
-    let mut models = Models::load(Files { asr: &asr, vad: &std::fs::read(path(&VAD)).ok()? }).ok()?;
-    models.set_threads(threads);
-    Some(models)
+    Models::load(Files { asr: &asr, vad: &std::fs::read(path(&VAD)).ok()? }).ok()
+}
+
+fn lean() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    return !std::arch::is_x86_feature_detected!("avx");
+    #[cfg(target_arch = "aarch64")]
+    return !std::arch::is_aarch64_feature_detected!("dotprod");
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    true
 }
 
 fn sample(seconds: f32) -> usize {

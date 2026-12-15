@@ -33,7 +33,7 @@ bzip2 = "0.6"
 flate2 = "1"
 tinyasr = { path = "../native/vendor/tinyasr" }
 libloading = "0.9"
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
+sonora = "0.3"
 getrandom = { version = "0.4.3", features = ["std"] }
 httparse = "1"
 memchr = "2"

@@ -47,7 +47,7 @@ impl App {
         let label = t(if self.dictation.ready() { "dictation.start" } else { "dictation.setup" });
         let hint = format!("{}: {}", t("settings.dictation.source.label"), Source::mode_label(Source::key(source)));
         let keys = Keycaps::of(Scope::Global, Command::Dictate);
-        let choices = Source::CHOICES.len() > 1;
+        let choices = Source::choices().len() > 1;
         let start = self.control(Segment::start(label, keys, hint, choices), Control::Toggle);
         let capsule = Capsule::idle().with(start);
         if !choices {
@@ -82,7 +82,7 @@ impl App {
         for source in lost {
             let (icon, text) = match source {
                 Source::Microphone => (icons::MIC_OFF, "dictation.noMicrophone"),
-                Source::System => (icons::VOLUME_OFF, "dictation.noSound"),
+                Source::System => (icons::VOLUME_OFF, if crate::system::DESKTOP { "dictation.noSound" } else { "dictation.noPhoneSound" }),
             };
             capsule = capsule.with(Chip::warning(icon, t(text)));
         }
@@ -143,7 +143,6 @@ impl App {
     }
 }
 
-/// Длинное имя заметки в подписи «Пишу в …» укорачивается, чтобы строка диктовки оставалась компактной.
 fn shorten(name: &str) -> String {
     const LONGEST: usize = 28;
     match name.char_indices().nth(LONGEST) {

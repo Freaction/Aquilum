@@ -65,29 +65,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path();
 
-        // 1. Initially nothing
         assert_eq!(Attempt::check_on_start(path, "0.3.15"), None);
 
-        // 2. Record first attempt
         Attempt::record(path, "0.3.16", "https://example.com/setup.exe");
         let attempt = Attempt::load(path).unwrap();
         assert_eq!(attempt.attempts, 1);
         assert_eq!(attempt.version, "0.3.16");
 
-        // 3. Restart still on 0.3.15 (attempt 1 < 2 -> None, but still recorded)
         assert_eq!(Attempt::check_on_start(path, "0.3.15"), None);
 
-        // 4. Record second attempt
         Attempt::record(path, "0.3.16", "https://example.com/setup.exe");
         let attempt = Attempt::load(path).unwrap();
         assert_eq!(attempt.attempts, 2);
 
-        // 5. Restart still on 0.3.15 (attempt 2 >= 2 -> Some(attempt))
         let failed = Attempt::check_on_start(path, "0.3.15").unwrap();
         assert_eq!(failed.version, "0.3.16");
         assert_eq!(failed.attempts, 2);
 
-        // 6. After successful update to 0.3.16 -> file cleared
         assert_eq!(Attempt::check_on_start(path, "0.3.16"), None);
         assert!(Attempt::load(path).is_none());
     }

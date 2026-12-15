@@ -46,8 +46,6 @@ impl App {
         self.insert_media(root, &[Source::Bytes(png, "image.png")], None)
     }
 
-    /// «Поделиться» из другого приложения: пока Java копирует файлы, а здесь в фоне подтягивается заголовок присланной
-    /// ссылки (тот же `page_title`, что при вставке ссылки), видна заставка ожидания; потом — новая заметка (`save_shared`).
     #[cfg(any(target_os = "android", test))]
     pub fn receive_shared(&mut self, root: &mut RenderRoot, title: Option<String>, text: String, files: Vec<PathBuf>) {
         self.sharing(root, true);
@@ -62,7 +60,6 @@ impl App {
         });
     }
 
-    /// Заставка «Сохраняем присланное» — от начала копирования в Java до новой заметки.
     #[cfg(any(target_os = "android", test))]
     pub fn sharing(&mut self, root: &mut RenderRoot, busy: bool) {
         let shown = busy.then(|| crate::ui::progress::Task {
@@ -76,9 +73,6 @@ impl App {
         super::update::splash(root, &mut self.update.sharing, shown);
     }
 
-    /// Новая заметка из присланного: текст, затем файлы — как при перетаскивании. Файлы — временные копии из кэша, после
-    /// переноса в базу их нет. Название — от присылающего или заголовок ссылки, иначе «Без названия N»: имена файлов
-    /// с телефона (`IMG_…`, `-5220037169651589826_121`) в заголовке выглядят мусором. Пустое не создаёт заметку.
     #[cfg(any(target_os = "android", test))]
     pub(in crate::app) fn save_shared(&mut self, root: &mut RenderRoot, title: Option<&str>, text: &str, files: &[PathBuf]) -> bool {
         self.sharing(root, false);
@@ -103,7 +97,6 @@ impl App {
         !lines.is_empty() && ids.body.edit(root, |mut editor| TextEditor::insert_media(&mut editor, &lines, at)).unwrap_or(false)
     }
 
-    /// Файлы — в папку вложений базы, в заметку — строки: картинки и видео встраиваются (не шире колонки, если она известна), остальное — ссылкой.
     pub(in crate::app) fn note_folder(&self) -> Option<&Path> {
         self.tabs.active().path().and_then(Path::parent)
     }

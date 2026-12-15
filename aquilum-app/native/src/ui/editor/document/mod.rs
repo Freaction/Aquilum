@@ -42,7 +42,7 @@ use std::sync::Arc;
 
 use super::embed::View;
 use super::markdown::{self, Fonts};
-use super::resolve::{Resolver, Unresolved};
+use super::resolve::{Needs, Resolver, Unresolved};
 pub use paragraph::Paragraph;
 pub use text::font_size;
 
@@ -60,6 +60,7 @@ const NO_RUN: (usize, usize, usize) = (1, 0, 0);
 
 pub struct Embed {
     key: u64,
+    needs: Needs,
     pub view: View,
     pub x: f64,
 }

@@ -15,14 +15,12 @@ pub struct Level {
     pub devices: Vec<String>,
 }
 
-/// Подмена выбранного устройства: показать текст или убрать его, когда устройство вернулось.
 #[derive(Debug, PartialEq)]
 pub enum Notice {
     Show(String),
     Hide(String),
 }
 
-/// Открытые устройства по дорожкам. У «звука компьютера» на Windows — все выходы сразу.
 pub(super) struct Live<'a> {
     pub(super) sources: &'a [Source],
     chosen: Chosen,
@@ -31,7 +29,6 @@ pub(super) struct Live<'a> {
     peaks: Vec<f32>,
     refused: Vec<DeviceId>,
     told: String,
-    /// Начало часов дорожек: звук идёт с этого момента, даже если модели ещё грузятся.
     pub(super) started: Instant,
 }
 
@@ -72,7 +69,6 @@ impl<'a> Live<'a> {
         }
     }
 
-    /// Раз в секунду и после сбоя: подхватывает подключённые устройства, отпускает пропавшие.
     pub(super) fn follow(&mut self, session: &mut Session) {
         let sources = self.sources;
         for (lane, &source) in sources.iter().enumerate() {
@@ -122,12 +118,10 @@ impl<'a> Live<'a> {
         (opened, failure)
     }
 
-    /// В настройках выбрали другой микрофон или выход — `follow` переключится на них.
     pub(super) fn choose(&mut self, chosen: Chosen) {
         self.chosen = chosen;
     }
 
-    /// Выбранное в настройках устройство пропало и запись идёт с замены: сказать один раз, а когда оно вернётся — убрать.
     pub(super) fn notice(&mut self) -> Option<Notice> {
         let text = self.sources.iter().zip(&self.lanes).filter(|&(&source, _)| capture::missing(self.chosen.of(source))).map(|(&source, feeds)| match source {
             Source::Microphone => {
@@ -144,7 +138,6 @@ impl<'a> Live<'a> {
         }
     }
 
-    /// Диктовка кончилась: уведомление о подмене устройства больше не к месту.
     pub(super) fn forget(&mut self) -> Option<Notice> {
         let told = std::mem::take(&mut self.told);
         (!told.is_empty()).then_some(Notice::Hide(told))

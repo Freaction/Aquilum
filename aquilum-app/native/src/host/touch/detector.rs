@@ -99,7 +99,6 @@ impl Touch {
     }
 
     pub fn up(&mut self, finger: usize, position: Point, at: Instant) -> Option<(Point, u8)> {
-        // Lift often repeats the last position. It is not a new stationary movement.
         if self.fingers.iter().any(|&(id, previous)| id == finger && previous != position) {
             self.moved(finger, position, at);
         }

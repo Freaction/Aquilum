@@ -30,10 +30,10 @@ const CTX: i64 = 4 * SR;
 const PAUSE: i64 = 8;
 /// Silence the end-of-turn head is asked after (0.24 s).
 pub(crate) const PAD: i64 = 6;
-/// Re-decode at least this often (0.32 s) while there is new audio: the stream's words are often corrected by the
+/// Re-decode at least this often (0.64 s) while there is new audio: the stream's words are often corrected by the
 /// re-decode, so this is how soon the right word shows. A slow device re-decodes less often: the gap after each one is
 /// twice its time (at most ~1/3 of real time).
-const REFRESH: i64 = 5120;
+const REFRESH: i64 = 10240;
 /// Audio a re-decode must have heard after a sentence end it writes before that sentence is frozen (s).
 const SURE: f64 = 1.5;
 /// Re-decoded length that forces a cut at the longest pause.
@@ -84,6 +84,7 @@ pub struct Session<'m> {
     prev_ends: Vec<(f64, String)>, // and the one before it
     last_frozen: Vec<(f64, String)>, // last few frozen words (end s, norm) to dedup late stream tail after freeze
     committed: Vec<Vec<Word>>, // kept only when tinypar is set, to format with full context at finish()
+    behind: bool,
 }
 
 impl<'m> Session<'m> {
@@ -135,7 +136,16 @@ impl<'m> Session<'m> {
             prev_ends: Vec::new(),
             last_frozen: Vec::new(),
             committed: Vec::new(),
+            behind: false,
         }
+    }
+
+    pub fn set_behind(&mut self, behind: bool) {
+        self.behind = behind;
+    }
+
+    pub fn speaking(&self) -> bool {
+        self.spoke
     }
 
     /// The current language's code (after `finish`: the one the session ended with).
@@ -586,10 +596,10 @@ impl<'m> Session<'m> {
             self.full_dirty = true; // the stream heard something even if the VAD did not say so
         }
         // at most ~1/3 of real time on re-decodes (1/4 in low_cpu): the next one waits for 2x (3x) the audio the last one took
-        let refresh = if self.opt.low_cpu { REFRESH * 2 } else { REFRESH };
+        let refresh = if self.behind { CAP } else if self.opt.low_cpu { REFRESH * 2 } else { REFRESH };
         if self.full_dirty
             && (self.pos - self.full_at) as f64 >= self.gap
-            && (self.quiet >= PAUSE || self.pos - self.full_at >= refresh)
+            && (!self.behind && self.quiet >= PAUSE || self.pos - self.full_at >= refresh)
         {
             self.redecode(false);
         }

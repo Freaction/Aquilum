@@ -355,9 +355,12 @@
         "label": "Sound source",
         "microphone": "Microphone",
         "system": "Computer audio",
-        "both": "Microphone and computer audio"
+        "both": "Microphone and computer audio",
+        "systemPhone": "Phone audio",
+        "bothPhone": "Microphone and phone audio"
       },
       "sourceHint": "Computer audio transcribes calls and videos. Works on Windows, macOS 14.6 or later, and Linux with PulseAudio or PipeWire. With both sources, paragraphs are labeled.",
+      "sourceHintPhone": "Phone audio records videos and podcasts. It needs Android 10 or newer, and each time the system asks for permission to record the screen; only the sound is recorded. Android does not allow recording calls in messengers. With both sources chosen, paragraphs are labeled.",
       "microphone": "Microphone",
       "microphoneHint": "The list updates by itself when you plug in or remove a device.",
       "systemDefault": "System default",
@@ -734,6 +737,8 @@
     "noDevice": "no device",
     "noMicrophone": "No microphone",
     "noSound": "No computer sound",
+    "noPhoneSound": "No phone sound",
+    "noPlayback": "phone audio is unavailable. It needs Android 10 or newer and permission to record the screen.",
     "noMonitor": "on Linux the computer sound is heard only through PulseAudio or PipeWire, and no such server was found",
     "playbackFallback": "The chosen output device is not connected — listening to all of them.",
     "title": "● Dictating · {{title}}"

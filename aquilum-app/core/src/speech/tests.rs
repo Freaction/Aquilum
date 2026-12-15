@@ -80,7 +80,7 @@ fn an_unfinished_download_or_an_old_draft_is_cleared_away_entirely() {
 
 #[test]
 fn cleanup_keeps_the_draft_and_drops_an_outdated_accurate_model() {
-    use super::catalog::{DRAFT, ECHO, ENGINE, ENGINE_FOLDER, FINAL, VAD};
+    use super::catalog::{DRAFT, ENGINE, ENGINE_FOLDER, FINAL, VAD};
     let Some(engine) = ENGINE.as_ref() else { return };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -91,7 +91,8 @@ fn cleanup_keeps_the_draft_and_drops_an_outdated_accurate_model() {
     for item in engine.files() {
         sized(ENGINE_FOLDER, item.name, item.bytes);
     }
-    for model in [&DRAFT, &VAD, &ECHO] {
+    sized("echo", "model_128_1.onnx", 2_004_506);
+    for model in [&DRAFT, &VAD] {
         for item in model.files {
             sized(model.folder, item.name, item.bytes);
         }
@@ -103,6 +104,7 @@ fn cleanup_keeps_the_draft_and_drops_an_outdated_accurate_model() {
     tidy(root);
     assert_eq!(installed(root), Some(Tier::Light));
     assert!(!root.join(FINAL.folder).exists());
+    assert!(!root.join("echo").exists(), "папка убранной из каталога модели осталась на диске");
     for item in FINAL.files {
         sized(FINAL.folder, item.name, item.bytes);
     }

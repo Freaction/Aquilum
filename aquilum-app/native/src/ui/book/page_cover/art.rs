@@ -1,4 +1,3 @@
-//! The page cover keeps its last complete frame while a new pattern size is baking.
 use super::*;
 
 #[derive(PartialEq)]
@@ -50,7 +49,6 @@ impl Art {
         if exact {
             painter.draw_image(image, transform * Affine::scale(1.0 / scale));
         } else {
-            // Fill the current bounds immediately; never replace a ready cover with a blank.
             let fit = Affine::scale_non_uniform(bounds.width() / f64::from(image.image.width), bounds.height() / f64::from(image.image.height));
             painter.with_fill_clip(bounds.to_rounded_rect(size::BOOK_COVER_RADIUS), |painter| painter.draw_image(image, transform * fit));
         }

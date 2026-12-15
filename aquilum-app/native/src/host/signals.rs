@@ -35,11 +35,9 @@ impl Host {
                     self.root.as_mut().expect("корень есть").reposition_layer(id, pos)
                 }
                 RenderRootSignal::Action(action, id) => actions.push((action, id)),
-                // Перетаскивание окна, меню окна — по мере переноса интерфейса.
                 _ => {}
             }
         }
-        // Действия обрабатываются после разбора сигналов: им нужен изменяемый RenderRoot.
         let mut title_changed = false;
         let mut rescale = false;
         let mut commands = Vec::new();
@@ -76,7 +74,6 @@ impl Host {
             crate::android::set_immersive(self.viewing);
         }
         self.sync_ime_text(&*window);
-        // Обработка действий могла породить новые сигналы (перерисовка, фокус).
         if !self.signals.borrow().is_empty() {
             self.handle_signals(event_loop);
         }

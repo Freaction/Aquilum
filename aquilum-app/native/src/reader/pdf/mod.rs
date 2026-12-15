@@ -1,4 +1,3 @@
-//! Fixed-layout PDF session. Only viewport pixels cross the worker boundary.
 #[cfg(test)]
 pub(crate) mod tests;
 mod navigate;

@@ -57,7 +57,6 @@ fn render_emoji(scale: f64) -> (u32, u32, u32, u32) {
     color_bbox(&renderer).expect("эмодзи нарисован")
 }
 
-/// На imaging_vello_cpu 0.0.1 (vello_cpu 0.0.7) масштаб окна не применялся к цветным глифам.
 #[test]
 fn color_glyphs_follow_window_scale() {
     let (x0, y0, x1, _) = render_emoji(1.0);

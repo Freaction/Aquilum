@@ -65,7 +65,6 @@ impl Trail {
     }
 }
 
-// A linear fit cannot invent a reverse velocity for monotonic movement.
 pub(super) fn slope(points: impl Iterator<Item = (f64, f64, f64)>) -> Option<(f64, f64)> {
     let mut t = [0.0; 3];
     let mut sums = [[0.0; 2]; 2];

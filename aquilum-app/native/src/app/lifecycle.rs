@@ -1,7 +1,6 @@
 use super::*;
 
 impl App {
-    /// Заголовок окна; пока идёт диктовка — с отметкой: её видно на панели задач, даже когда открыта не заметка.
     pub fn title(&self) -> String {
         let title = match &self.note {
             Some(note) => format!("{} — Aquilum", note.path.file_stem().unwrap_or_default().to_string_lossy()),

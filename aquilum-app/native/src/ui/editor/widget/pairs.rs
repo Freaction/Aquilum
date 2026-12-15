@@ -1,5 +1,3 @@
-//! Автозакрытие скобок и кавычек, обрамление выделения.
-
 use super::TextEditor;
 use aquilum_core::markdown::indent::Indent;
 use crate::ui::editor::history::Kind;

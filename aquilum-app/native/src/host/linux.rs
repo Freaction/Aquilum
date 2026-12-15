@@ -1,4 +1,3 @@
-//! Linux window identity, independent of CSD themes.
 use winit::event_loop::ActiveEventLoop;
 use winit::platform::wayland::{ActiveEventLoopExtWayland, WindowAttributesWayland};
 use winit::platform::x11::WindowAttributesX11;

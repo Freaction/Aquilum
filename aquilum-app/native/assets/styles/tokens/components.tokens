@@ -230,7 +230,7 @@
   --q-dictation-font-size: 0.8125rem;
   --q-dictation-line-height: var(--q-size-20);
   --q-dictation-l-height: var(--q-size-48);
-  --q-dictation-l-idle-height: var(--q-size-44);
+  --q-dictation-l-idle-height: var(--q-size-48);
   --q-dictation-l-padding-x: 0.875rem;
   --q-dictation-l-gap: var(--q-space-12);
   --q-dictation-l-icon-size: var(--q-size-20);

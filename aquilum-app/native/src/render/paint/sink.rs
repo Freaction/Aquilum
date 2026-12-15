@@ -1,5 +1,3 @@
-//! Реализация трейта `PaintSink` для `Painter`.
-
 use masonry::imaging::{
     BlurredRoundedRect, ClipRef, FillRef, GeometryRef, GlyphRunRef, GroupRef, PaintSink, StrokeRef,
 };
@@ -155,7 +153,6 @@ impl PaintSink for Painter {
         self.set_transform(draw.transform);
         self.ctx.set_paint(draw.color.multiply_alpha(draw.composite.alpha));
         self.ctx.set_blend_mode(draw.composite.blend);
-        // Обычная тень; инвертированная (внутренняя) в imaging пока не выражается.
         self.ctx.fill_blurred_rounded_rect(&draw.rect, draw.radius as f32, draw.std_dev as f32, false);
     }
 }

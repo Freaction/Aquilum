@@ -1,4 +1,3 @@
-/* Generated from variables.json — do not edit. Run: npm run tokens:sync */
 :root {
     --q-bg-accent: var(--q-blue-alpha-main);
     --q-bg-accent-subtle: var(--q-blue-alpha-15);
@@ -68,7 +67,6 @@
     --q-text-tertiary: var(--q-black-alpha-60);
     --q-text-warning: var(--q-amber-alpha-main);
 
-    /* Legacy aliases — migrate usages to Figma names */
     --q-white: var(--q-white-alpha-main);
     --q-bg-primary: var(--q-bg-canvas);
     --q-bg-elevated: var(--q-bg-canvas);
@@ -82,7 +80,6 @@
     --q-rounded-2xl: var(--q-radius-2xl);
     --q-rounded-full: var(--q-radius-full);
 
-    /* App tokens (not in Figma collections) */
     --q-caret-color: var(--q-bg-accent);
     --q-caret-width: var(--q-border-3);
     --q-caret-radius: var(--q-radius-sm);

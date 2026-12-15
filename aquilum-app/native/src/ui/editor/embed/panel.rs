@@ -115,14 +115,11 @@ pub struct Header {
     pub button: Option<(Icon, bool, bool)>,
 }
 
-/// Подложка блока: заливка тона и обводка (`outline`). Возвращает область внутри обводки.
 pub fn backdrop(painter: &mut Painter<'_>, shape: RoundedRect, tone: Tone) -> RoundedRect {
     painter.fill(shape, tone.fill()).draw();
     outline(painter, shape, tone)
 }
 
-/// Обводка по внутреннему краю, если она у тона есть (тёмная `Surface` без неё сливается со страницей).
-/// Возвращает область внутри обводки: содержимое, обрезанное по ней, не ложится на рамку.
 pub fn outline(painter: &mut Painter<'_>, shape: RoundedRect, tone: Tone) -> RoundedRect {
     let Some(color) = tone.edge() else { return shape };
     let (edge, radius) = (size::BORDER_1, shape.radii().top_left);

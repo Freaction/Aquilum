@@ -1,6 +1,3 @@
-//! Мелкие элементы оформления: кнопка-иконка (`IconButton.tsx`), кнопка в стиле строки дерева
-//! (переключатель базы в подвале), граница с одной стороны.
-
 mod buttons;
 mod appear;
 mod caption;
@@ -32,11 +29,9 @@ pub use tip::Tip;
 use masonry::accesskit::Action;
 use masonry::core::{AccessEvent, EventCtx, PointerButtonEvent, PointerEvent};
 
-/// Нажатие кнопки.
 #[derive(Debug)]
 pub struct Pressed;
 
-/// Общая логика нажатия: захват указателя, действие при отпускании над кнопкой.
 #[derive(Default)]
 pub struct Press {
     pub down: bool,

@@ -65,7 +65,6 @@ impl Painter {
             Some(transform) => builder.glyph_transform(transform),
             None => builder,
         };
-        // glifo clones the iterator; a slice iterator keeps that clone allocation-free.
         let _ = match run.style {
             Style::Fill(_) => builder.fill_glyphs(self.glyphs.iter().copied()),
             Style::Stroke(_) => builder.stroke_glyphs(self.glyphs.iter().copied()),

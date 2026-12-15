@@ -5,9 +5,8 @@ use std::time::Duration;
 pub(super) const RATE: u32 = 16_000;
 const LATENCY: Duration = Duration::from_millis(120);
 const BACKLOG: usize = RATE as usize * 3 / 10;
+pub(super) const TURN: usize = RATE as usize;
 
-/// Одна дорожка распознавания. Звук в неё могут нести несколько устройств сразу
-/// (например, динамики и Bluetooth-наушники для «звука компьютера») — они сводятся сложением.
 pub(super) struct Lane {
     feeds: Vec<Feed>,
     produced: u64,
@@ -46,14 +45,14 @@ impl Lane {
 
     pub(super) fn pull(&mut self, elapsed: Duration, alone: bool) -> Vec<f32> {
         if let ([feed], true) = (self.feeds.as_slice(), alone) {
-            return self.take(feed.queue.len());
+            return self.take(feed.queue.len().min(TURN));
         }
         let due = (elapsed.saturating_sub(LATENCY).as_secs_f64() * f64::from(RATE)) as u64;
         let count = due.saturating_sub(self.produced) as usize;
         for feed in &mut self.feeds {
             feed.queue.drain(..feed.queue.len().saturating_sub(count + BACKLOG));
         }
-        self.take(count)
+        self.take(count.min(TURN))
     }
 
     pub(super) fn rest(&mut self) -> Vec<f32> {
@@ -114,6 +113,18 @@ mod tests {
         lane.push(2, &[0.5; 1600]);
         lane.push(0, &[0.25; 1600]);
         assert_eq!(lane.pull(Duration::from_millis(320), false), vec![0.75; 1600]);
+    }
+
+    #[test]
+    fn a_long_backlog_comes_out_in_turns_of_a_second_and_nothing_is_lost() {
+        let ramp: Vec<f32> = (0..40_000).map(|i| i as f32).collect();
+        for alone in [true, false] {
+            let mut lane = Lane::new(vec![None]);
+            lane.push(0, &ramp);
+            let turns: Vec<Vec<f32>> = (0..4).map(|_| lane.pull(Duration::from_millis(2_620), alone)).collect();
+            assert_eq!(turns.iter().map(Vec::len).collect::<Vec<_>>(), [16_000, 16_000, 8_000, 0], "{alone}");
+            assert_eq!(turns.concat(), ramp, "{alone}");
+        }
     }
 
     #[test]

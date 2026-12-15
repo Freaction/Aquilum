@@ -1,5 +1,5 @@
 mod blocks;
-mod brushes;
+pub(crate) mod brushes;
 mod decor;
 mod inline;
 mod mark;

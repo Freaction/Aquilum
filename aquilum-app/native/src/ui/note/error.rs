@@ -23,7 +23,6 @@ pub struct OpenErrorIds {
     pub close: WidgetId,
 }
 
-/// Баннер об ошибке сохранения, размещаемый над заголовком открытой заметки.
 pub fn save_error_banner(text: &str) -> (NewWidget<Flex>, SaveErrorIds) {
     let retry = NewWidget::new(TextButton::new(t("editor.saveRetry"), Variant::Primary).size(ControlSize::Xs));
     let retry_id = retry.id();
@@ -41,7 +40,6 @@ pub fn save_error_banner(text: &str) -> (NewWidget<Flex>, SaveErrorIds) {
     (banner, SaveErrorIds { retry: retry_id })
 }
 
-/// Полноразмерный экран ошибки, если заметку не удалось прочитать с диска.
 pub fn open_error_page(path: &Path, error: &str, head: Head<'_>) -> (NewWidget<dyn Widget>, OpenErrorIds) {
     let file_str = path.to_string_lossy();
     let desc = t_with("editor.openFailed", &[("path", &file_str), ("reason", error)]);

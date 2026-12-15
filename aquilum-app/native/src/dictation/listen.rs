@@ -5,7 +5,7 @@ use super::wait::{Waited, meanwhile};
 use super::Wake;
 use crate::i18n::{t, t_with};
 use aquilum_core::speech::{Session, Update};
-use aquilum_core::threads::{self, Work};
+use aquilum_core::threads;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::Mutex;
@@ -21,7 +21,7 @@ type Loading = JoinHandle<Result<Session, String>>;
 
 fn open(root: &Path, english: bool) -> Result<Loading, String> {
     let root = root.to_path_buf();
-    threads::spawn("модели диктовки", move || Session::open(&root, threads::count(Work::Burst), english)).map_err(|error| error.to_string())
+    threads::spawn("модели диктовки", move || Session::open(&root, english)).map_err(|error| error.to_string())
 }
 
 fn labelled<'a>(sources: &'a [Source], out: &'a mut Vec<(usize, Update)>) -> impl Iterator<Item = (Option<Source>, Update)> + 'a {
@@ -62,10 +62,9 @@ pub(super) fn run(root: &Path, inbox: &Receiver<Order>, shared: &Mutex<Heard>, w
         paused = false;
         let (sender, signals) = mpsc::channel();
         let begun = (|| {
-            if sources.contains(&Source::Microphone) && !crate::system::microphone_allowed() {
+            if (sources.contains(&Source::Microphone) || !crate::system::DESKTOP) && !crate::system::microphone_allowed() {
                 return Err(t("dictation.microphoneDenied"));
             }
-            // Запись открывается раньше моделей: сказанное, пока они грузятся, ждёт в очереди и распознаётся следом.
             let mut live = Live::open(&sources, chosen, sender)?;
             out.publish(|s| s.phase = Phase::Listening);
             let (mut session, waiting) = match cached.take() {
@@ -91,8 +90,8 @@ pub(super) fn run(root: &Path, inbox: &Receiver<Order>, shared: &Mutex<Heard>, w
             session.set_terms(&terms);
             session.start(&live.rates())?;
             let lane = |wanted: Source| sources.iter().position(|&source| source == wanted);
-            if let Some(microphone) = lane(Source::Microphone) {
-                session.process_microphone(microphone, lane(Source::System));
+            if let (Some(microphone), Some(speakers)) = (lane(Source::Microphone), lane(Source::System)) {
+                session.cancel_echo(microphone, speakers);
             }
             for signal in waiting {
                 live.feed(signal, &mut session);
@@ -146,6 +145,7 @@ fn listen(session: &mut Session, live: &mut Live, inbox: &Receiver<Order>, signa
     let mut warned = false;
     let mut followed = Instant::now();
     let mut levels = Vec::new();
+    let mut behind = false;
     loop {
         match inbox.try_recv() {
             Ok(Order::Stop) => return End::Stop,
@@ -157,7 +157,7 @@ fn listen(session: &mut Session, live: &mut Live, inbox: &Receiver<Order>, signa
             }
             Ok(Order::Start(..)) | Err(TryRecvError::Empty) => {}
         }
-        let first = match signals.recv_timeout(POLL) {
+        let first = match signals.recv_timeout(if behind { Duration::ZERO } else { POLL }) {
             Ok(signal) => Some(signal),
             Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => return End::Stop,
@@ -174,7 +174,7 @@ fn listen(session: &mut Session, live: &mut Live, inbox: &Receiver<Order>, signa
                 out.publish(|s| s.notice = Some(notice));
             }
         }
-        session.pull(started.elapsed(), heard);
+        behind = session.pull(started.elapsed(), heard);
         if !warned && started.elapsed() > MUTED && microphone.is_some_and(|lane| !session.heard(lane)) {
             warned = true;
             out.publish(|s| s.error = Some(t("dictation.muted")));

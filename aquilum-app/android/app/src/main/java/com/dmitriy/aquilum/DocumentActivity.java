@@ -37,7 +37,6 @@ public abstract class DocumentActivity extends GameActivity {
 
     private static native void onDocument(String uri);
 
-    /** A vault is a plain folder the app reads by path, so the picker needs access to all files first. */
     public void pickFolder() {
         runOnUiThread(() -> {
             if (canReadFiles()) {

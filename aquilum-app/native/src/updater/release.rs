@@ -10,7 +10,7 @@ pub struct Release {
     pub(super) signature: String,
 }
 
-fn target() -> Option<String> {
+pub(super) fn target() -> Option<String> {
     let os = if cfg!(target_os = "windows") {
         "windows"
     } else if cfg!(target_os = "macos") {
@@ -20,16 +20,38 @@ fn target() -> Option<String> {
     } else {
         "android"
     };
-    let arch = if cfg!(target_arch = "x86_64") {
-        "x86_64"
-    } else if cfg!(target_arch = "aarch64") {
+    let arch = if cfg!(target_arch = "aarch64") || emulated() {
         "aarch64"
+    } else if cfg!(target_arch = "x86_64") {
+        "x86_64"
     } else if cfg!(target_arch = "arm") {
         "armv7"
     } else {
         return None;
     };
     Some(format!("{os}-{arch}"))
+}
+
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+fn emulated() -> bool {
+    unsafe extern "C" {
+        fn sysctlbyname(name: *const std::ffi::c_char, old: *mut std::ffi::c_void, size: *mut usize, new: *const std::ffi::c_void, new_size: usize) -> i32;
+    }
+    let (mut translated, mut size) = (0_i32, size_of::<i32>());
+    unsafe { sysctlbyname(c"sysctl.proc_translated".as_ptr(), (&raw mut translated).cast(), &mut size, std::ptr::null(), 0) == 0 && translated == 1 }
+}
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn emulated() -> bool {
+    use windows::Win32::System::SystemInformation::{IMAGE_FILE_MACHINE, IMAGE_FILE_MACHINE_ARM64};
+    use windows::Win32::System::Threading::{GetCurrentProcess, IsWow64Process2};
+    let (mut process, mut native) = (IMAGE_FILE_MACHINE::default(), IMAGE_FILE_MACHINE::default());
+    unsafe { IsWow64Process2(GetCurrentProcess(), &mut process, Some(&mut native)) }.is_ok() && native == IMAGE_FILE_MACHINE_ARM64
+}
+
+#[cfg(not(all(any(target_os = "macos", windows), target_arch = "x86_64")))]
+fn emulated() -> bool {
+    false
 }
 
 fn version(text: &str) -> Vec<u64> {

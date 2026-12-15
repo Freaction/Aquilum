@@ -6,7 +6,6 @@ pub struct DictationSettings {
     pub model: String,
     pub source: String,
     pub microphone: String,
-    /// Выход для «звука компьютера»; пусто — все выходы сразу.
     pub playback: String,
     pub show_button: bool,
 }

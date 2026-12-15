@@ -1,4 +1,3 @@
-/* Generated from variables.json — do not edit. Run: npm run tokens:sync */
 :root {
   --q-amber-alpha-main: #ff8400;
   --q-amber-100: #feeedc;
@@ -108,7 +107,6 @@
   --q-white-alpha-main: #ffffff;
   --q-yellow-alpha-main: #ffea00;
 
-  /* Alpha ramps — only steps that exist in variables.json */
   --q-black-alpha-01: color-mix(in srgb, var(--q-black-alpha-main) 1%, transparent);
   --q-black-alpha-02: color-mix(in srgb, var(--q-black-alpha-main) 2%, transparent);
   --q-black-alpha-03: color-mix(in srgb, var(--q-black-alpha-main) 3%, transparent);

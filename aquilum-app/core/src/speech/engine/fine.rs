@@ -17,13 +17,13 @@ pub(in crate::speech) struct Fine {
 unsafe impl Send for Fine {}
 
 impl Fine {
-    pub(super) fn open(api: Arc<Api>, dir: &Path, rate: i32, threads: usize) -> Option<Fine> {
+    pub(super) fn open(api: Arc<Api>, dir: &Path, rate: i32) -> Option<Fine> {
         let files = Files::open(dir, &super::FINAL)?;
         let mut config: OfflineConfig = unsafe { std::mem::zeroed() };
         config.feat = Feature { sample_rate: 16_000, feature_dim: 64 };
         config.model.transducer = files.transducer();
         config.model.tokens = files.at(3);
-        config.model.num_threads = threads as i32;
+        config.model.num_threads = 1;
         config.model.provider = c"cpu".as_ptr();
         config.model.model_type = c"nemo_transducer".as_ptr();
         config.model.modeling_unit = c"cjkchar".as_ptr();

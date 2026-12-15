@@ -1,12 +1,3 @@
-//! Доступность: дерево AccessKit, которое строит Masonry, отдаётся платформенному адаптеру.
-//!
-//! `accesskit_winit` есть только под winit 0.30, поэтому адаптер подключается к окну напрямую
-//! по его хэндлу: Windows — UIA через подмену оконной процедуры, macOS — подмена NSView,
-//! Linux и BSD — AT-SPI через D-Bus.
-//!
-//! Обработчики адаптера вызываются из оконной процедуры, где к `RenderRoot` не подобраться:
-//! они кладут запрос в канал и будят цикл winit, хост разбирает канал в `proxy_wake_up`.
-
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -15,9 +6,7 @@ use winit::event::WindowEvent;
 use winit::window::Window;
 
 pub enum Request {
-    /// Экранный диктор или другой клиент UIA запросил дерево: его надо построить целиком.
     Activate,
-    /// Действие над узлом: нажать, поставить фокус, прокрутить…
     Action(ActionRequest),
 }
 
@@ -48,7 +37,6 @@ impl Forward {
 
 impl ActivationHandler for Forward {
     fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
-        // Полное дерево придёт с ближайшей перерисовкой после EnableAccessTree.
         self.send(Request::Activate);
         None
     }
@@ -65,7 +53,6 @@ impl DeactivationHandler for Forward {
 }
 
 impl Accessibility {
-    /// Подключает адаптер к окну. Окно должно быть ещё невидимым: так требует Windows-адаптер.
     pub fn attach(window: &dyn Window, wake: Arc<dyn Fn() + Send + Sync>) -> Option<Self> {
         let (sender, requests) = channel::<Request>();
         let activation = Forward { sender: sender.clone(), wake: Arc::clone(&wake) };
@@ -93,7 +80,6 @@ impl Accessibility {
         self.requests.try_iter().collect()
     }
 
-    /// Передаёт адаптеру изменения дерева, если клиент доступности подключён.
     pub fn update(&mut self, update: TreeUpdate) {
         #[cfg(any(target_os = "windows", target_os = "macos"))]
         if let Some(events) = self.adapter.update_if_active(|| update) {

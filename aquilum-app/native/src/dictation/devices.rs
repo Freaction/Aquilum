@@ -13,7 +13,6 @@ pub struct AudioDevice {
     pub name: String,
 }
 
-/// Микрофоны и выходы для списков в настройках.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct AudioDevices {
     pub inputs: Vec<AudioDevice>,

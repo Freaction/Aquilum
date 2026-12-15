@@ -1,6 +1,3 @@
-//! Однострочный текст интерфейса: шрифт из настроек, высота строки, многоточие при нехватке
-//! места (как `white-space: nowrap; text-overflow: ellipsis`).
-
 use masonry::core::{BrushIndex, PaintCtx};
 use masonry::imaging::Painter;
 use masonry::kurbo::{Point, Rect, RoundedRect};
@@ -10,7 +7,6 @@ use masonry::parley::{Affinity, Cursor, FontContext, FontFamily, FontWeight, Lay
 use super::theme;
 use super::tokens::{number, size};
 
-/// Начертание строки: кегль и вес (по умолчанию — из настроек шрифта интерфейса), высота строки.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Style {
     pub size: f32,
@@ -19,7 +15,6 @@ pub struct Style {
 }
 
 impl Style {
-    /// Шрифт интерфейса из настроек с заданной высотой строки.
     pub fn ui(line_height: f64) -> Self {
         let font = theme::ui_font_settings();
         Style { size: font.size, weight: font.weight, line_height }

@@ -6,8 +6,6 @@ struct Endpoint {
     token: String,
 }
 
-/// Relays MCP messages between stdin/stdout and the running app. `app_identifier` names the app
-/// data folder whose `settings.json` holds the MCP port and token.
 pub fn run_stdio_bridge(app_identifier: &str) -> i32 {
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();

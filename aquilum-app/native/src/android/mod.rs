@@ -11,10 +11,10 @@ pub mod documents;
 pub mod ime;
 pub(crate) mod java;
 mod links;
-pub mod microphone;
+pub mod recording;
 
 pub use links::{deliver as link, login_links};
-pub use microphone::allowed as microphone_allowed;
+pub use recording::allowed as microphone_allowed;
 
 static VAULTS: OnceLock<PathBuf> = OnceLock::new();
 
@@ -63,7 +63,6 @@ pub fn safe_area() -> PhysicalInsets<u32> {
     PhysicalInsets::new(side(16), side(0), side(48), side(32))
 }
 
-/// Первый кадр видео: Java (`MediaMetadataRetriever`) кладёт его в кэш JPEG-файлом.
 pub fn video_poster(path: &std::path::Path) -> Option<masonry::peniko::ImageBrush> {
     let frame = java::ask_text(jni::jni_str!("videoPoster"), &path.to_string_lossy())?;
     let bytes = std::fs::read(&frame);

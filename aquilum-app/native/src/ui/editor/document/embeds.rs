@@ -11,7 +11,7 @@ use masonry::parley::{Alignment, FontContext, Layout, LayoutContext};
 use super::super::embed::{self, Font, MediaView, Spec, View};
 use super::super::embed::media;
 use super::super::highlight::Lang;
-use super::super::resolve::{Fetch, Grid, Media, Resolver};
+use super::super::resolve::{Fetch, Grid, Media, Needs, Resolver};
 use super::super::markdown::{self, Block, Callout, Fonts};
 use super::super::table::{self, TableView, Typeset};
 use super::{Document, Embed, text};
@@ -42,8 +42,9 @@ impl Typeset for Cells<'_> {
     }
 
     fn cell(&mut self, text: &str, align: Alignment) -> table::Laid {
-        if let Some(laid) = self.laid.get_mut(text).and_then(Vec::pop).filter(|(doc, _)| doc.align == align) {
-            return laid;
+        if let Some((doc, natural)) = self.laid.get_mut(text).and_then(Vec::pop).filter(|(doc, _)| doc.align == align) {
+            let fresh = self.resolver.as_deref().is_none_or(|resolver| !doc.stale(resolver));
+            return (doc, natural.filter(|_| fresh));
         }
         (Document::cell(text, self.fonts.clone(), self.resolver.clone(), align, self.print), None)
     }
@@ -92,17 +93,15 @@ impl Document {
         let source = &self.text[self.lines.start(first)..self.lines.end(last)];
         let editing = self.editing.filter(|(at, ..)| *at == start).map(|(_, cell, height)| (cell, height));
         let lines: Vec<&str> = (first..=last).map(|k| &self.line(k)[self.blocks.get(k).0.lead..]).collect();
-        let (fetched, stamp) = match (head, self.resolver.as_ref()) {
-            (Block::Table { .. }, _) if !self.cell => (Fetched::Table, 0),
+        let mut needs = Needs::new();
+        let fetched = match (head, self.resolver.as_deref()) {
+            (Block::Table { .. }, _) if !self.cell => Fetched::Table,
             (Block::Code { lang, .. }, resolver) => {
                 let closed = lines.len() > 1 && matches!(self.blocks.get(last).1, Block::Code { fence: true, .. });
                 let body = lines[1..lines.len() - usize::from(closed)].join("\n");
                 match (lang, resolver) {
-                    (Some(lang), _) if lang.previewed() => (Fetched::Preview(*lang, body), 0),
-                    (_, Some(resolver)) => {
-                        let (grid, stamp) = resolver.dataview(&body);
-                        (Fetched::Grid(grid), stamp)
-                    }
+                    (Some(lang), _) if lang.previewed() => Fetched::Preview(*lang, body),
+                    (_, Some(resolver)) => Fetched::Grid(needs.grid(resolver, &body)),
                     _ => return None,
                 }
             }
@@ -111,15 +110,14 @@ impl Document {
                 if let Some((_, width)) = self.resized.filter(|(at, _)| *at == start) {
                     line.params.resize(width);
                 }
-                let (fetched, stamp) = resolver.media(&line.src, line.wiki);
+                let fetched = needs.media(resolver, &line.src, line.wiki);
                 if matches!(fetched, Fetch::Missing(_)) {
                     self.embeds.remove(first);
                     return None;
                 }
-                (Fetched::Media(line, fetched), stamp)
+                Fetched::Media(line, fetched)
             }
             (Block::Callout { .. }, Some(resolver)) => {
-                let mut stamps = std::hash::DefaultHasher::new();
                 let rows = (first..=last)
                     .filter_map(|k| match &self.blocks.get(k).1 {
                         Block::Callout { range, kind: Callout::Book } => Some((k - first, &self.line(k)[range.end..])),
@@ -127,15 +125,14 @@ impl Document {
                     })
                     .map(|(line, header)| {
                         let (wiki, target, title) = book_header(header);
-                        let (mut book, stamp) = resolver.book(&target);
+                        let mut book = needs.book(resolver, &target);
                         if let Fetch::Ready(book) = &mut book {
                             book.linked |= wiki;
                         }
-                        stamp.hash(&mut stamps);
                         embed::BookRow { book, target, title, line }
                     })
                     .collect();
-                (Fetched::Books(rows), stamps.finish())
+                Fetched::Books(rows)
             }
             _ => return None,
         };
@@ -145,11 +142,11 @@ impl Document {
         editing.map(|(cell, height)| (cell, height.to_bits())).hash(&mut hasher);
         (self.uncropped == Some(start)).hash(&mut hasher);
         self.resized.filter(|(at, _)| *at == start).map(|(_, w)| w.to_bits()).hash(&mut hasher);
-        stamp.hash(&mut hasher);
+        needs.hash(&mut hasher);
         self.unresolved.1.hash(&mut hasher);
         let key = hasher.finish();
         let context = self.context(fonts);
-        if let Some(embed) = self.embeds.get(first).filter(|e| e.key == key && !context.resolver.is_some_and(|r| e.view.decors().any(|decor| decor.stale(r)))) {
+        if let Some(embed) = self.embeds.get(first).filter(|e| e.key == key && !context.resolver.is_some_and(|r| e.view.stale(r))) {
             return Some(embed.view.height());
         }
         let view = match fetched {
@@ -178,7 +175,7 @@ impl Document {
             }
         };
         let height = view.height();
-        self.embeds.insert(first, Embed { key, view, x });
+        self.embeds.insert(first, Embed { key, needs, view, x });
         Some(height)
     }
 }

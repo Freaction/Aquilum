@@ -41,7 +41,6 @@ fn before(editor: &WidgetMut<'_, TextEditor>) -> Option<String> {
     Some(context(&editor.widget.rope(), editor.widget.dictation_place()?.start))
 }
 
-/// Строка до `at` и два байта перед ней: по ним `joined` решает, нужна ли подпись источника.
 pub(in crate::app) fn context(rope: &crop::Rope, at: usize) -> String {
     let line = rope.byte_of_line(rope.line_of_byte(at));
     rope.byte_slice(crate::rope::floor(rope, line.saturating_sub(2))..at).to_string()
@@ -59,7 +58,6 @@ pub(in crate::app) fn joined(before: &str, source: Option<Source>, text: &str) -
     }
 }
 
-/// Подсказки распознавателю: слова от 3 букв из имени заметки и её вики-ссылок, латиница вперёд.
 pub(in crate::app) fn terms(name: &str, text: &crop::Rope) -> Vec<String> {
     let text = text.byte_slice(..crate::rope::floor(text, text.byte_len().min(128 * 1024))).to_string();
     let links = text.split("[[").skip(1).filter_map(|part| part.split_once("]]")).map(|(target, _)| target.split(['|', '#', '/']).last().unwrap_or_default());
