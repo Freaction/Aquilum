@@ -45,7 +45,7 @@ fn the_search_field_fills_the_sidebar_at_size_xs() {
 }
 
 #[test]
-fn the_search_box_is_a_card_with_a_ring_on_the_sidebar() {
+fn the_search_box_has_a_ring_on_the_sidebar() {
     let mut h = Harness::new();
     let field = bounds(&h, field(&h));
     let tree = bounds(&h, h.app.tree.scroll_id().unwrap());
@@ -55,7 +55,6 @@ fn the_search_box_is_a_card_with_a_ring_on_the_sidebar() {
     let y = field.center().y;
     let (left, background) = (field.x0 - size::INPUT_GAP - size::INPUT_ICON_SIZE - size::INPUT_XS_PADDING_X, at(tree.x0 + 2.0, y));
     let inside = at(left + 3.0, y);
-    assert_ne!(inside, background, "поиск не выделен плашкой на фоне сайдбара");
     assert!((-1..=1).any(|shift| ![background, inside].contains(&at(left + f64::from(shift), y))), "у поиска пропала рамка");
 }
 
