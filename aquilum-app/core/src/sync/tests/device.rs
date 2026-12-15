@@ -2,7 +2,7 @@ use crate::app_core::{Core, CoreEvent, EventSink};
 use crate::files::gate;
 use crate::history::Source;
 use crate::search::paths::{canonical_path, is_visible_entry};
-use crate::settings::models::SyncSettings;
+use crate::settings::models::{SyncSettings, LIMIT_MB};
 use crate::sync::scan::{relative, stamp, stat};
 use crate::sync::{run, Large, Outcome, Progress, Records, Remote, Size, SyncError, Vault, Watch};
 use std::cell::{Cell, RefCell};
@@ -11,8 +11,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use walkdir::WalkDir;
 
-pub const NOTES_ONLY: SyncSettings = SyncSettings { enabled: true, trash: false, history: false };
-pub const EVERYTHING: SyncSettings = SyncSettings { enabled: true, trash: true, history: true };
+pub const NOTES_ONLY: SyncSettings = SyncSettings { enabled: true, trash: false, history: false, limit: false, limit_mb: LIMIT_MB };
+pub const EVERYTHING: SyncSettings = SyncSettings { trash: true, history: true, ..NOTES_ONLY };
+pub const LIMITED: SyncSettings = SyncSettings { limit: true, limit_mb: 1, ..NOTES_ONLY };
+pub const LIMIT: u64 = 1024 * 1024;
 
 pub struct Device {
     pub core: Arc<Core>,

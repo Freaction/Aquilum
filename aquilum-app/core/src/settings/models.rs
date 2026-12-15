@@ -283,10 +283,14 @@ pub struct SyncSettings {
     pub enabled: bool,
     pub trash: bool,
     pub history: bool,
+    pub limit: bool,
+    pub limit_mb: u32,
 }
+
+pub const LIMIT_MB: u32 = 100;
 
 impl Default for SyncSettings {
     fn default() -> Self {
-        Self { enabled: false, trash: true, history: true }
+        Self { enabled: false, trash: true, history: true, limit: false, limit_mb: LIMIT_MB }
     }
 }

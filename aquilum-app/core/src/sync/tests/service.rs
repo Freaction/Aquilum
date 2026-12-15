@@ -1,10 +1,10 @@
 use super::lab::{Fault, Lab, Op};
-use super::device::{Device, NOTES_ONLY};
+use super::device::{Device, LIMIT, LIMITED, NOTES_ONLY};
 use super::fake::FakeRemote;
 use crate::search::paths::canonical_path;
 use crate::settings::models::SyncSettings;
 use crate::sync::service::{start_over, SyncService};
-use crate::sync::{Cloud, Large, Remote, RemoteError, SyncError, SyncStatus, Tokens, LARGE};
+use crate::sync::{Cloud, Large, Remote, RemoteError, SyncError, SyncStatus, Tokens};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -19,7 +19,7 @@ fn started(device: &Device, remote: &Arc<FakeRemote>, folder: &Path) -> SyncServ
     let remote = Arc::clone(remote);
     let service = SyncService::with(crate::sync::Cloud::Dropbox, folder.to_path_buf(), folder.join(crate::log::FILE), Box::new(move |_, _| Ok(Arc::clone(&remote) as Arc<dyn Remote>)));
     service.start(Arc::downgrade(&device.core), Vec::new());
-    service.set_vault(Some((device.root.clone(), NOTES_ONLY)), 0);
+    service.set_vault(Some((device.root.clone(), device.scope.get())), 0);
     service
 }
 
@@ -156,15 +156,15 @@ fn only_real_edits_count_as_touched() {
 
 #[test]
 fn large_files_and_the_size_are_known_without_the_cloud() {
-    let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
+    let (device, remote, folder) = (Device::with(LIMITED), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
     remote.fail(Op::Any, "", Fault::Offline);
-    device.write("Видео.mp4", &"в".repeat(LARGE as usize / 2 + 1));
+    device.write("Видео.mp4", &"в".repeat(LIMIT as usize / 2 + 1));
     device.write("Заметка.md", "текст");
 
     let service = started(&device, &remote, folder.path());
     until("проход упал без сети", || service.status() == SyncStatus::Offline);
 
-    assert_eq!(service.large(), vec![Large { path: "Видео.mp4".to_owned(), size: LARGE + 2, kept: true }]);
+    assert_eq!(service.large(), vec![Large { path: "Видео.mp4".to_owned(), size: LIMIT + 2, kept: true }]);
     assert_eq!(service.size().synced, 10);
     finish(service);
 }
@@ -193,8 +193,8 @@ fn the_cloud_vaults_need_a_login() {
 
 #[test]
 fn sending_a_large_file_marks_it_at_once_and_uploads_it() {
-    let (device, remote, folder) = (Device::new(), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
-    device.write("Видео.mp4", &"в".repeat(LARGE as usize / 2 + 1));
+    let (device, remote, folder) = (Device::with(LIMITED), Arc::new(FakeRemote::default()), tempfile::tempdir().unwrap());
+    device.write("Видео.mp4", &"в".repeat(LIMIT as usize / 2 + 1));
     let service = started(&device, &remote, folder.path());
     until("большой файл в списке", || service.large().first().is_some_and(|large| large.kept));
     until("проход завершился", || synced(&service));

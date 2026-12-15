@@ -35,7 +35,7 @@ mod tests;
 pub use account::Account;
 pub use cloud::Cloud;
 pub use clouds::Clouds;
-pub use cycle::{run, Outcome, Space, Vault, Watch, LARGE};
+pub use cycle::{run, Outcome, Space, Vault, Watch};
 pub use progress::{Count, Progress, Stage};
 pub use oauth::{Client, Login, Phone, Tokens};
 pub use records::{Large, Memory, Records, Size};

@@ -177,6 +177,10 @@ pub(super) fn sync(_config: &AppConfig, ctx: &Context) -> Vec<Block> {
     if vault.enabled {
         rows.push(vault_row("trash", Control::Switch(vault.trash), |s, v| s.trash = flag(v)));
         rows.push(vault_row("history", Control::Switch(vault.history), |s, v| s.history = flag(v)));
+        rows.push(Row { description: Some(t("settings.sync.limitHint")), ..vault_row("limit", Control::Switch(vault.limit), |s, v| s.limit = flag(v)) });
+        if vault.limit {
+            rows.push(vault_row("limitSize", Control::Number(Number::new(f64::from(vault.limit_mb), 1.0, 100_000.0, 1.0)), |s, v| s.limit_mb = number(v) as u32));
+        }
     }
     if vault.enabled && ctx.sync_size.synced > 0 {
         let files = plural("settings.trash.files", ctx.sync_size.files);

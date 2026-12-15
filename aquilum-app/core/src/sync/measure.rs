@@ -1,5 +1,5 @@
 use super::conflict::set_aside;
-use super::cycle::{Outcome, Vault, LARGE};
+use super::cycle::{Outcome, Vault};
 use super::records::{Large, Record, Size};
 use super::scan::{key, scan, service, LocalFile};
 use super::transfer::fail;
@@ -14,9 +14,10 @@ pub struct Local {
 pub fn survey(vault: &Vault<'_>, records: &HashMap<String, Record>, outcome: &mut Outcome) -> Result<Local, SyncError> {
     let (mut local, mut size) = (Local { files: HashMap::new(), kept: HashSet::new() }, Size::default());
     let mut large = Vec::new();
+    let over = |size: u64| vault.scope.limit && size > u64::from(vault.scope.limit_mb) * 1024 * 1024;
     for (path, file) in distinct(vault, records, outcome)? {
-        let fits = file.size <= LARGE || vault.allowed.iter().any(|allowed| key(allowed) == path) || records.get(&path).is_some_and(|record| record.remote.size > LARGE);
-        if file.size > LARGE && !service(&file.path) {
+        let fits = !over(file.size) || vault.allowed.iter().any(|allowed| key(allowed) == path) || records.get(&path).is_some_and(|record| over(record.remote.size));
+        if over(file.size) && !service(&file.path) {
             large.push(Large { path: file.path.clone(), size: file.size, kept: !fits });
         }
         if fits {

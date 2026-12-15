@@ -54,7 +54,6 @@ pub struct Facts<'a> {
     pub record: Option<&'a Record>,
 }
 
-pub const LARGE: u64 = 10 * 1024 * 1024;
 const GUARDED_FROM: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

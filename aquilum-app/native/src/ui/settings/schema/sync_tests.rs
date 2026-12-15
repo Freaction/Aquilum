@@ -156,3 +156,23 @@ fn every_cloud_error_is_one_short_red_line_in_its_row_in_both_languages() {
     let refused = SyncStatus::Failed(Problem::Refused("WebDAV 507: Insufficient Storage on the server side".into()));
     assert_eq!(text(&mut ctx, refused), "Облако отказало: WebDAV 507: Insufficient Storage on the…");
 }
+
+#[test]
+fn large_files_go_to_the_cloud_until_the_limit_is_switched_on_and_its_size_is_typed() {
+    let _lock = crate::i18n::locked("ru");
+    let mut ctx = Context::new(1.0);
+    ctx.workspace = Some(PathBuf::from("База"));
+    ctx.clouds[0].status = SyncStatus::Ready;
+    ctx.vault_sync = Some(SyncSettings { enabled: true, ..SyncSettings::default() });
+    let find = |ctx: &Context, key: &str| rows(ctx).into_iter().find(|row| row.label == t(key));
+    assert!(matches!(find(&ctx, "settings.sync.limit").map(|row| row.control), Some(Control::Switch(false))), "ограничение по умолчанию выключено");
+    assert!(find(&ctx, "settings.sync.limitSize").is_none(), "размер спрашивается только при включённом ограничении");
+
+    ctx.vault_sync = Some(SyncSettings { enabled: true, limit: true, ..SyncSettings::default() });
+    let size = find(&ctx, "settings.sync.limitSize").expect("нет поля размера");
+    assert!(matches!(&size.control, Control::Number(number) if number.value == 100.0));
+    let Some(Setter::VaultSync(set)) = size.setter else { panic!("поле размера ничего не меняет") };
+    let mut sync = SyncSettings::default();
+    set(&mut sync, &Value::Number(250.0));
+    assert_eq!(sync.limit_mb, 250);
+}
