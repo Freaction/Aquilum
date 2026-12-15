@@ -1,4 +1,5 @@
 use super::*;
+use crate::sync::mock::refused;
 use crate::sync::polled::folders;
 use crate::sync::yandex::app_folder;
 
@@ -41,4 +42,13 @@ fn free_space_is_what_the_disk_has_left() {
     assert_eq!(disk.free().unwrap(), Some(600));
     let requests = server.join().unwrap().0;
     assert_eq!((calls(&requests)[0].1.as_str(), query(&requests[0].1).1["fields"].as_str()), ("/v1/disk", "total_space,used_space"));
+}
+
+#[test]
+fn a_disk_that_hides_its_quota_leaves_free_space_unknown() {
+    let forbidden = r#"{"error":"ForbiddenError","description":"Forbidden","message":"Доступ запрещён."}"#;
+    let (disk, server, _directory) = disk(vec![refused("403 Forbidden", forbidden)], "База");
+
+    assert_eq!(disk.free().unwrap(), None);
+    assert_eq!(untouched(server), 1);
 }

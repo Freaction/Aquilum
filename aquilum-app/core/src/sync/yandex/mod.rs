@@ -27,6 +27,7 @@ const PAGE: usize = 1000;
 const ITEM: &str = "name,type,resource_id,revision,sha256,size,modified";
 const ITEMS: &str = "_embedded.items.name,_embedded.items.type,_embedded.items.resource_id,_embedded.items.revision,_embedded.items.sha256,_embedded.items.size,_embedded.items.modified,_embedded.total";
 const SETTLE_TRIES: u32 = 10;
+const DENIED: &str = "Яндекс Диск 403:";
 
 pub struct Yandex {
     http: Http,
@@ -117,8 +118,11 @@ impl Store for Yandex {
     }
 
     fn free(&self) -> RemoteResult<Option<u64>> {
-        let quota: Quota = self.get("", &[("fields", "total_space,used_space")])?;
-        Ok(Some(quota.total_space.saturating_sub(quota.used_space)))
+        match self.get::<Quota>("", &[("fields", "total_space,used_space")]) {
+            Ok(quota) => Ok(Some(quota.total_space.saturating_sub(quota.used_space))),
+            Err(RemoteError::Failed(text)) if text.starts_with(DENIED) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     fn checksum(&self, content: &dyn Content) -> io::Result<String> {
