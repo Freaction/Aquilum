@@ -35,7 +35,7 @@ mod tests;
 pub use account::Account;
 pub use cloud::Cloud;
 pub use clouds::Clouds;
-pub use cycle::{run, Outcome, Space, Vault, Watch};
+pub use cycle::{run, Deletions, Outcome, Space, Vault, Watch};
 pub use progress::{Count, Progress, Stage};
 pub use oauth::{Client, Login, Phone, Tokens};
 pub use records::{Large, Memory, Records, Size};
@@ -52,7 +52,7 @@ pub enum SyncError {
     Remote(RemoteError),
     File(FileCommandError),
     Changed,
-    Deletions { planned: usize, synced: usize },
+    Deletions { planned: usize, here: usize, synced: usize },
 }
 
 impl fmt::Display for SyncError {
@@ -62,7 +62,7 @@ impl fmt::Display for SyncError {
             Self::Remote(error) => write!(formatter, "{error}"),
             Self::File(error) => write!(formatter, "{error}"),
             Self::Changed => formatter.write_str("файл изменился во время синхронизации"),
-            Self::Deletions { planned, synced } => write!(formatter, "удаляется {planned} из {synced} файлов, синхронизация остановлена"),
+            Self::Deletions { planned, synced, .. } => write!(formatter, "удаляется {planned} из {synced} файлов, синхронизация остановлена"),
         }
     }
 }

@@ -1,6 +1,6 @@
 use super::shared::Shared;
 use super::state::{Problem, SyncStatus};
-use super::{Cloud, Large, Size, SyncError, SyncService};
+use super::{Cloud, Deletions, Large, Size, SyncError, SyncService};
 use crate::app_core::{Core, CoreEvent};
 use crate::settings::models::SyncSettings;
 use std::collections::HashSet;
@@ -66,11 +66,11 @@ impl Clouds {
         let _ = crate::threads::background("смена основного облака", assign);
     }
 
-    pub fn allow_deletions(&self, cloud: Cloud) {
+    pub fn resolve(&self, cloud: Cloud, deletions: Deletions) {
         let service = self.get(cloud);
-        service.allow_deletions();
-        if !service.backup() {
-            self.all().filter(|other| other.backup()).for_each(SyncService::allow_deletions);
+        service.resolve(deletions);
+        if deletions == Deletions::Allow && !service.backup() {
+            self.all().filter(|other| other.backup()).for_each(|other| other.resolve(deletions));
         }
     }
 

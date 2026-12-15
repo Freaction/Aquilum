@@ -4,6 +4,7 @@ mod panels;
 mod progress;
 mod search_dialog;
 mod settings_dialog;
+mod sync_dialog;
 mod tree;
 mod workspaces_dialog;
 
@@ -64,6 +65,13 @@ fn snapshot_tree_menu_dialog() {
         theme::apply_setting(mode, false, "");
         settings_dialog::snapshots(scene, &config);
     });
+}
+
+#[test]
+#[ignore = "снимки для просмотра глазами"]
+fn snapshot_sync_deletions() {
+    let config = aquilum_core::settings::models::AppConfig::default();
+    each_theme(|scene, _| sync_dialog::snapshots(scene, &config));
 }
 
 #[test]

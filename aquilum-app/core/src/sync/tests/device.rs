@@ -4,7 +4,7 @@ use crate::history::Source;
 use crate::search::paths::{canonical_path, is_visible_entry};
 use crate::settings::models::{SyncSettings, LIMIT_MB};
 use crate::sync::scan::{relative, stamp, stat};
-use crate::sync::{run, Large, Outcome, Progress, Records, Remote, Size, SyncError, Vault, Watch};
+use crate::sync::{run, Deletions, Large, Outcome, Progress, Records, Remote, Size, SyncError, Vault, Watch};
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::PathBuf;
@@ -21,7 +21,7 @@ pub struct Device {
     pub root: PathBuf,
     pub records: Records,
     pub scope: Cell<SyncSettings>,
-    pub allow_deletions: Cell<bool>,
+    pub deletions: Cell<Deletions>,
     pub backup: Cell<bool>,
     pub alone: Cell<bool>,
     pub allowed: RefCell<Vec<String>>,
@@ -71,7 +71,7 @@ impl Device {
             }
         });
         let core = Core::open(&data, events);
-        Self { records: Records::memory().unwrap(), core, root, directory, scope: Cell::new(scope), allow_deletions: Cell::new(false), backup: Cell::new(false), alone: Cell::new(false), allowed: RefCell::new(Vec::new()), probe: Probe::default(), announced }
+        Self { records: Records::memory().unwrap(), core, root, directory, scope: Cell::new(scope), deletions: Cell::new(Deletions::Guard), backup: Cell::new(false), alone: Cell::new(false), allowed: RefCell::new(Vec::new()), probe: Probe::default(), announced }
     }
 
     pub fn sync(&self, remote: &dyn Remote) -> Outcome {
@@ -105,7 +105,7 @@ impl Device {
             offset_seconds: 0,
             scope: self.scope.get(),
             watch: &self.probe,
-            allow_deletions: self.allow_deletions.get(),
+            deletions: self.deletions.get(),
             allowed: &self.allowed.borrow(),
             backup: self.backup.get(),
             alone: self.alone.get(),

@@ -4,7 +4,7 @@ use super::scan::relative;
 use super::shared::{mark, Shared, FRESH, PAUSED_MARK};
 use super::state::SyncStatus;
 use super::worker::{listen, work, Open};
-use super::{account, Cloud, SyncError};
+use super::{account, Cloud, Deletions, SyncError};
 use crate::app_core::Core;
 use crate::files::remove_matching;
 use crate::search::paths::canonical_path;
@@ -117,9 +117,9 @@ impl SyncService {
         self.shared.request(delay);
     }
 
-    pub fn allow_deletions(&self) {
+    pub fn resolve(&self, deletions: Deletions) {
         self.shared.change(|state| {
-            state.allow_deletions = true;
+            state.deletions = deletions;
             state.due = Some(Instant::now());
         });
     }

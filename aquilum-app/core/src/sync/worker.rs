@@ -3,7 +3,7 @@ use super::records::{Large, Size};
 use super::role;
 use super::shared::Shared;
 use super::state::{State, SyncStatus};
-use super::{run, Outcome, Progress, Remote, RemoteError, SyncError, Vault};
+use super::{run, Deletions, Outcome, Progress, Remote, RemoteError, SyncError, Vault};
 use crate::app_core::{Core, CoreEvent};
 use crate::settings::models::SyncSettings;
 use std::path::{Path, PathBuf};
@@ -24,7 +24,7 @@ struct Job {
     scope: SyncSettings,
     offset_seconds: i64,
     allowed: Vec<String>,
-    allow_deletions: bool,
+    deletions: Deletions,
     epoch: u64,
 }
 
@@ -160,8 +160,8 @@ fn wait(shared: &Shared) -> Option<Job> {
             (Some((root, scope, offset_seconds)), Some(due)) if due <= now && shared.connected() && !shared.paused() => {
                 (state.due, state.asked) = (Some(now + SAFETY), None);
                 state.running = Some(Progress::default());
-                let (allowed, allow_deletions) = (state.memory.allowed.clone(), std::mem::take(&mut state.allow_deletions));
-                return Some(Job { root, scope, offset_seconds, allowed, allow_deletions, epoch: state.epoch });
+                let (allowed, deletions) = (state.memory.allowed.clone(), std::mem::take(&mut state.deletions));
+                return Some(Job { root, scope, offset_seconds, allowed, deletions, epoch: state.epoch });
             }
             (Some(_), Some(due)) if due > now => state = shared.signal.wait_timeout(state, (due - now).min(RECHECK)).expect("ожидание синхронизации").0,
             _ => state = shared.signal.wait(state).expect("ожидание синхронизации"),
@@ -192,7 +192,7 @@ fn pass(shared: &Shared, core: &Core, job: &Job, watch: &dyn Watch, cached: bool
         offset_seconds: job.offset_seconds,
         scope: job.scope,
         watch,
-        allow_deletions: job.allow_deletions,
+        deletions: job.deletions,
         allowed: &job.allowed,
         backup,
         alone,

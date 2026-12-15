@@ -176,3 +176,25 @@ fn large_files_go_to_the_cloud_until_the_limit_is_switched_on_and_its_size_is_ty
     set(&mut sync, &Value::Number(250.0));
     assert_eq!(sync.limit_mb, 250);
 }
+
+#[test]
+fn mass_deletions_offer_to_bring_files_back_or_delete_them_everywhere() {
+    use aquilum_core::sync::Deletions;
+    let _lock = crate::i18n::locked("ru");
+    let mut ctx = Context::new(1.0);
+    let mail = Cloud::ALL.iter().position(|cloud| *cloud == Cloud::Mail).unwrap();
+    let choice = |ctx: &Context| form(ctx, Cloud::Mail).into_iter().map(|row| (row.label.clone(), buttons(ctx, &row.label))).collect::<Vec<_>>();
+    let both = [(t("settings.sync.restore"), vec![Action::SyncDeletions(Cloud::Mail, Deletions::Restore)]), (t("settings.sync.deleteAll"), vec![Action::SyncDeletions(Cloud::Mail, Deletions::Allow)])];
+    for (here, side) in [(1451, "Here"), (0, "Cloud"), (700, "Both")] {
+        ctx.clouds[mail].status = SyncStatus::Deletions { planned: 1451, here, synced: 1453 };
+        let hints: Vec<Option<String>> = form(&ctx, Cloud::Mail).into_iter().map(|row| row.description).collect();
+        assert_eq!(hints, [Some(t(&format!("settings.sync.restoreHint{side}"))), Some(t(&format!("settings.sync.deleteAllHint{side}")))]);
+        assert!(hints.iter().flatten().all(|hint| !hint.starts_with("settings.")), "нет перевода для {side}");
+    }
+    assert_eq!(choice(&ctx), both);
+    assert!(buttons(&ctx, &name(Cloud::Mail)).iter().all(|action| matches!(action, Action::Menu(_))), "в строке облака остаётся только меню");
+
+    ctx.clouds[mail].backup = true;
+    assert_eq!(choice(&ctx), [(t("settings.sync.deleteCopy"), vec![Action::SyncDeletions(Cloud::Mail, Deletions::Allow)])], "резервная копия ничего не скачивает");
+    assert!(form(&ctx, Cloud::Mail).iter().all(|row| row.description.as_ref().is_some_and(|hint| !hint.starts_with("settings."))));
+}

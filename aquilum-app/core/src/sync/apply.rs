@@ -62,7 +62,7 @@ pub fn apply(vault: &Vault<'_>, facts: &Facts<'_>, step: Step) -> Result<(), Syn
     match step {
         Step::Write(staged) => pull(vault, facts, &staged),
         Step::Remember(sent) => remember(vault, facts.path, sent.hash, present(facts.local)?, sent.remote, sent.base),
-        Step::Forget => Ok(vault.records.remove(facts.path)?),
+        Step::Forget => Ok(vault.records.remove([facts.path])?),
         Step::DeleteLocal => delete_local(vault, facts),
         Step::Resolve => resolve(vault, facts),
         Step::Match => {
@@ -168,7 +168,7 @@ fn delete_local(vault: &Vault<'_>, facts: &Facts<'_>) -> Result<(), SyncError> {
     } else {
         gate::trash(vault.core, vault.root, &path)?;
     }
-    Ok(vault.records.remove(facts.path)?)
+    Ok(vault.records.remove([facts.path])?)
 }
 
 fn delete_remote(net: &Net<'_>, facts: &Facts<'_>) -> Result<Step, SyncError> {

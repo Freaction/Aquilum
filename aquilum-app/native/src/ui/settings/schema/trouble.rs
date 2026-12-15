@@ -1,5 +1,5 @@
 use super::*;
-use aquilum_core::sync::Problem;
+use aquilum_core::sync::{Deletions, Problem};
 
 const BRIEF: usize = 40;
 
@@ -44,4 +44,26 @@ pub(super) fn trouble(status: &SyncStatus) -> Option<String> {
         },
         _ => return None,
     })
+}
+
+pub(super) fn side(planned: usize, here: usize) -> &'static str {
+    match here {
+        0 => "Cloud",
+        _ if here == planned => "Here",
+        _ => "Both",
+    }
+}
+
+pub(super) fn choice(state: &CloudState) -> Vec<Row> {
+    let SyncStatus::Deletions { planned, here, .. } = state.status else { return Vec::new() };
+    let (side, options): (&str, &[(&str, Deletions)]) = match state.backup {
+        true => ("", &[("deleteCopy", Deletions::Allow)]),
+        false => (side(planned, here), &[("restore", Deletions::Restore), ("deleteAll", Deletions::Allow)]),
+    };
+    let option = |&(key, deletions): &(&str, Deletions)| {
+        let pick = Button::new(t(&format!("settings.sync.{key}Button")), Action::SyncDeletions(state.cloud, deletions));
+        let hint = t(&format!("settings.sync.{key}Hint{side}"));
+        info(t(&format!("settings.sync.{key}")), Some(hint), Control::Buttons(vec![if deletions == Deletions::Restore { pick.primary() } else { pick }]))
+    };
+    options.iter().map(option).collect()
 }

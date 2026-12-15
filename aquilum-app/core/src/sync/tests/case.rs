@@ -90,7 +90,7 @@ fn old_records_gain_a_case_key_and_keep_one_row_per_name() {
     assert_eq!(records.all().unwrap().len(), 2);
     assert!(records.get("ПАПКА/ЗАМЕТКА.md").unwrap().is_some());
     assert!(records.holds_under("папка").unwrap());
-    records.remove("другая.MD").unwrap();
+    records.remove(["другая.MD"]).unwrap();
     assert!(records.get("Другая.md").unwrap().is_none());
     drop(records);
     assert_eq!(Records::open(&path).unwrap().all().unwrap().len(), 1);

@@ -50,9 +50,9 @@ fn deleting_most_files_waits_for_confirmation() {
         device.delete(&format!("Заметка {index}.md"));
     }
 
-    assert!(matches!(device.try_sync(&remote), Err(crate::sync::SyncError::Deletions { planned: 6, synced: 10 })));
+    assert!(matches!(device.try_sync(&remote), Err(crate::sync::SyncError::Deletions { planned: 6, here: 6, synced: 10 })));
     assert_eq!(remote.paths().len(), 10);
-    device.allow_deletions.set(true);
+    device.deletions.set(crate::sync::Deletions::Allow);
     device.sync(&remote);
 
     assert_eq!(remote.paths().len(), 4);
@@ -132,7 +132,7 @@ fn a_large_trash_does_not_hide_the_deletion_of_most_notes() {
     let (remote, device) = with_notes_and_trash(10, 30);
     (0..6).for_each(|index| device.delete(&format!("Заметка {index}.md")));
 
-    assert!(matches!(device.try_sync(&remote), Err(crate::sync::SyncError::Deletions { planned: 6, synced: 10 })));
+    assert!(matches!(device.try_sync(&remote), Err(crate::sync::SyncError::Deletions { planned: 6, here: 6, synced: 10 })));
     assert_eq!(remote.paths().len(), 40);
 }
 

@@ -1,5 +1,5 @@
 use super::records::Memory;
-use super::{Outcome, Progress, RemoteError, Space, SyncError};
+use super::{Deletions, Outcome, Progress, RemoteError, Space, SyncError};
 use crate::files::error::FileCommandError;
 use crate::history::store::millis;
 use crate::settings::models::SyncSettings;
@@ -26,7 +26,7 @@ pub enum SyncStatus {
     Login,
     Ready,
     Running(Progress),
-    Deletions { planned: usize, synced: usize },
+    Deletions { planned: usize, here: usize, synced: usize },
     Offline,
     Paused,
     Unsynced { files: usize, first: String, problem: Problem },
@@ -67,7 +67,7 @@ impl SyncStatus {
 
     pub fn describe(&self) -> String {
         match self {
-            Self::Deletions { planned, synced } => format!("ждёт разрешения удалить {planned} из {synced} файлов"),
+            Self::Deletions { planned, synced, .. } => format!("ждёт разрешения удалить {planned} из {synced} файлов"),
             Self::Offline => "нет сети".to_owned(),
             Self::Unsynced { files, first, problem } => format!("не синхронизировано файлов: {files}, первый — {first}: {problem}"),
             Self::Full(space) => format!("в облаке нет места, не отправлено файлов: {}", space.files),
@@ -83,7 +83,7 @@ pub struct State {
     pub memory: Memory,
     pub running: Option<Progress>,
     pub problem: Option<SyncStatus>,
-    pub allow_deletions: bool,
+    pub deletions: Deletions,
     pub due: Option<Instant>,
     pub asked: Option<Instant>,
     pub epoch: u64,
@@ -111,7 +111,7 @@ impl State {
 
     pub fn restart(&mut self) {
         self.epoch += 1;
-        (self.memory, self.running, self.problem, self.failures) = (Memory::default(), None, None, 0);
+        (self.memory, self.running, self.problem, self.failures, self.deletions) = (Memory::default(), None, None, 0, Deletions::Guard);
         self.due = Some(Instant::now());
     }
 
@@ -129,7 +129,7 @@ impl State {
                 Some((path, error)) => Some(SyncStatus::Unsynced { files: outcome.failed.len(), first: path.clone(), problem: Problem::of(error) }),
                 None => Some(SyncStatus::Offline),
             },
-            Err(SyncError::Deletions { planned, synced }) => Some(SyncStatus::Deletions { planned, synced }),
+            Err(SyncError::Deletions { planned, here, synced }) => Some(SyncStatus::Deletions { planned, here, synced }),
             Err(error) if offline(&error) => Some(SyncStatus::Offline),
             Err(error) => Some(SyncStatus::Failed(Problem::of(&error))),
         };

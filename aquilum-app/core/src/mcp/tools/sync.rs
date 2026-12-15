@@ -71,8 +71,8 @@ fn sync_now(core: &Core, arguments: &Value) -> Result<Value, String> {
         SyncStatus::Offline => Err("Синхронизация не завершилась: нет сети или облако недоступно".into()),
         SyncStatus::Unsynced { files, first, problem } => Err(format!("Синхронизация завершилась частично: не удалось обработать файлов — {files}. Пример: {first}: {problem}")),
         SyncStatus::Full(space) => Err(format!("В облаке нет места: не отправлено файлов — {}, нужно {} байт", space.files, space.needed)),
-        SyncStatus::Deletions { planned, synced } => Err(format!(
-            "Синхронизация остановилась: запланировано удалений {planned} при {synced} уже синхронизированных файлах. Подтвердить удаления может только пользователь в Aquilum"
+        SyncStatus::Deletions { planned, here, synced } => Err(format!(
+            "Синхронизация остановилась: пропали {planned} из {synced} файлов, из них на этом устройстве {here}. Вернуть их или удалить везде может только пользователь в настройках синхронизации Aquilum"
         )),
         _ => Ok(json!({ "finished": true, "status": snapshot(core) })),
     }
@@ -105,9 +105,10 @@ fn status_value(status: &SyncStatus) -> Value {
         SyncStatus::Login => json!({ "state": "login" }),
         SyncStatus::Ready => json!({ "state": "ready" }),
         SyncStatus::Running(_) => json!({ "state": "running" }),
-        SyncStatus::Deletions { planned, synced } => json!({
+        SyncStatus::Deletions { planned, here, synced } => json!({
             "state": "deletions",
             "planned": planned,
+            "missingHere": here,
             "synced": synced,
         }),
         SyncStatus::Offline => json!({ "state": "offline" }),

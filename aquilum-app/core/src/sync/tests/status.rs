@@ -56,3 +56,12 @@ fn every_error_of_a_pass_becomes_one_short_kind_of_problem() {
         assert!(!problem.to_string().is_empty());
     }
 }
+
+#[test]
+fn a_choice_about_deletions_does_not_move_to_another_vault() {
+    for chosen in [crate::sync::Deletions::Allow, crate::sync::Deletions::Restore] {
+        let mut state = State { deletions: chosen, ..State::default() };
+        state.restart();
+        assert_eq!(state.deletions, crate::sync::Deletions::Guard);
+    }
+}

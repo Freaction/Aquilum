@@ -13,6 +13,7 @@ mod live;
 mod order;
 mod random;
 mod recovery;
+mod restore;
 mod safety;
 pub mod scenes;
 mod scope;

@@ -105,8 +105,14 @@ impl Records {
         self.connection.execute("DELETE FROM records", []).map(|_| ())
     }
 
-    pub fn remove(&self, path: &str) -> rusqlite::Result<()> {
-        self.connection.prepare_cached("DELETE FROM records WHERE key = ?1")?.execute([key(path)]).map(|_| ())
+    pub fn remove<'p>(&self, paths: impl IntoIterator<Item = &'p str>) -> rusqlite::Result<()> {
+        let removal = Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
+        let mut statement = removal.prepare_cached("DELETE FROM records WHERE key = ?1")?;
+        for path in paths {
+            statement.execute([key(path)])?;
+        }
+        drop(statement);
+        removal.commit()
     }
 
     pub fn forget_stat(&self, path: &str) -> rusqlite::Result<()> {

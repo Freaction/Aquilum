@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use aquilum_core::mcp::McpStatus;
 use aquilum_core::settings::models::{AppConfig, SyncSettings};
-use aquilum_core::sync::{Cloud, Large, Size, SyncStatus};
+use aquilum_core::sync::{Cloud, Deletions, Large, Size, SyncStatus};
 use super::Number;
 use crate::ui::icons::logos::Logo;
 
@@ -75,7 +75,7 @@ pub enum Action {
     SyncConnect(Cloud, bool),
     SyncSignIn,
     SyncDisconnect(Cloud),
-    SyncAllowDeletions(Cloud),
+    SyncDeletions(Cloud, Deletions),
     SyncMakeMain(Cloud),
     SyncPause(Cloud, bool),
     Menu(Vec<Button>),

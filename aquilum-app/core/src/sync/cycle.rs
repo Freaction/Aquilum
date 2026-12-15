@@ -1,4 +1,4 @@
-use super::decide::{settle, Action};
+use super::decide::{settle, undelete, Action};
 use super::halt::Halt;
 use super::progress::Progress;
 use super::measure::survey;
@@ -29,7 +29,7 @@ pub struct Vault<'a> {
     pub offset_seconds: i64,
     pub scope: SyncSettings,
     pub watch: &'a dyn Watch,
-    pub allow_deletions: bool,
+    pub deletions: Deletions,
     pub allowed: &'a [String],
     pub backup: bool,
     pub alone: bool,
@@ -55,6 +55,14 @@ pub struct Facts<'a> {
 }
 
 const GUARDED_FROM: usize = 10;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Deletions {
+    #[default]
+    Guard,
+    Allow,
+    Restore,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Space {
@@ -107,10 +115,14 @@ pub fn run(vault: &Vault<'_>) -> Result<Outcome, SyncError> {
             Err(error) => fail(vault, &mut outcome, disk, error)?,
         }
     }
-    let deletions = plan.iter().filter(|(facts, action)| !service(facts.path) && matches!(action, Action::DeleteLocal | Action::DeleteRemote)).count();
+    if vault.deletions == Deletions::Restore && !vault.backup {
+        undelete(vault, &mut plan)?;
+    }
+    let removed: Vec<bool> = plan.iter().filter(|(facts, action)| !service(facts.path) && matches!(action, Action::DeleteLocal | Action::DeleteRemote)).map(|(_, action)| matches!(action, Action::DeleteRemote)).collect();
+    let (deletions, here) = (removed.len(), removed.iter().filter(|here| **here).count());
     let synced = records.keys().filter(|path| !service(path)).count();
-    if !vault.allow_deletions && synced >= GUARDED_FROM && deletions * 2 > synced {
-        return Err(SyncError::Deletions { planned: deletions, synced });
+    if vault.deletions != Deletions::Allow && synced >= GUARDED_FROM && deletions * 2 > synced {
+        return Err(SyncError::Deletions { planned: deletions, here, synced });
     }
     let space = fit(vault, &mut plan, &mut outcome)?;
     plan.sort_by_key(phase);

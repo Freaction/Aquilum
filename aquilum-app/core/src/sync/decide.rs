@@ -54,6 +54,16 @@ pub fn settle<'a>(vault: &Vault<'_>, mut facts: Facts<'a>) -> Result<Option<(Fac
     })
 }
 
+pub fn undelete(vault: &Vault<'_>, plan: &mut [(Facts<'_>, Action)]) -> Result<(), SyncError> {
+    let mut forgotten = Vec::new();
+    for (facts, action) in plan.iter_mut().filter(|(_, action)| matches!(action, Action::DeleteLocal | Action::DeleteRemote)) {
+        forgotten.push(facts.path);
+        facts.record = None;
+        *action = if facts.local.is_some() { Action::Push } else { Action::Pull };
+    }
+    Ok(vault.records.remove(forgotten)?)
+}
+
 fn copied(action: Action, facts: &Facts<'_>) -> Option<Action> {
     match action {
         Action::Pull if facts.local.is_none() => facts.record.map(|_| Action::DeleteRemote),

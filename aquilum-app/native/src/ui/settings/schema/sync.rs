@@ -1,7 +1,7 @@
 use super::*;
 use aquilum_core::settings::models::SyncSettings;
 use aquilum_core::sync::{Cloud, Large, Progress, Stage};
-use super::trouble::trouble;
+use super::trouble::{choice, side, trouble};
 use crate::ui::icons::logos;
 
 #[cfg(test)]
@@ -52,7 +52,7 @@ fn status(state: &CloudState) -> String {
     match &state.status {
         SyncStatus::Off(None) => t("settings.sync.off"),
         SyncStatus::Login => t(if state.cloud.address().is_some() { "settings.sync.verifying" } else { "settings.sync.login" }),
-        SyncStatus::Deletions { planned, synced } => t_with("settings.sync.deletions", &[("planned", &planned.to_string()), ("synced", &synced.to_string())]),
+        SyncStatus::Deletions { planned, here, synced } => t_with(&format!("settings.sync.deletions{}", side(*planned, *here)), &[("planned", &planned.to_string()), ("synced", &synced.to_string())]),
         SyncStatus::Offline => t("settings.sync.offline"),
         SyncStatus::Paused => t("settings.sync.paused"),
         SyncStatus::Running(progress) if progress.total == 0 => t("settings.sync.checking"),
@@ -91,9 +91,8 @@ fn provider(state: &CloudState, backup: bool, signing: bool) -> Control {
         SyncStatus::Off(_) if signing => Control::Buttons(Vec::new()),
         SyncStatus::Off(_) => Control::Buttons(vec![button("connect", Action::SyncConnect(cloud, backup))]),
         SyncStatus::Login => Control::Buttons(vec![button("cancel", Action::SyncDisconnect(cloud))]),
-        SyncStatus::Deletions { .. } => Control::Buttons(vec![button("allowDeletions", Action::SyncAllowDeletions(cloud)), more]),
         SyncStatus::Running(_) => Control::Syncing(vec![more]),
-        SyncStatus::Ready | SyncStatus::Offline | SyncStatus::Paused | SyncStatus::Unsynced { .. } | SyncStatus::Full(_) | SyncStatus::Failed(_) => Control::Buttons(vec![more]),
+        SyncStatus::Deletions { .. } | SyncStatus::Ready | SyncStatus::Offline | SyncStatus::Paused | SyncStatus::Unsynced { .. } | SyncStatus::Full(_) | SyncStatus::Failed(_) => Control::Buttons(vec![more]),
     }
 }
 
@@ -110,7 +109,7 @@ fn cloud_row(state: &CloudState, main: Option<Cloud>, draft: Option<&SignIn>, co
         status(state)
     };
     let mut row = info(t(&format!("settings.sync.{}", state.cloud.key())), Some(hint), provider(state, backup, draft.is_some()));
-    row.nested = draft.map(form_rows).unwrap_or_default();
+    row.nested = draft.map_or_else(|| choice(state), form_rows);
     row.alert = trouble(&state.status).is_some();
     row.tag = state.status.connected().then(|| (t(&role(state, "")), if state.backup { Tone::Muted } else { Tone::Success }));
     row.logo = Some(match state.cloud {

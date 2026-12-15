@@ -67,8 +67,8 @@ impl App {
                 }
                 Effect::Content
             }
-            Action::SyncAllowDeletions(cloud) => {
-                core.sync.allow_deletions(cloud);
+            Action::SyncDeletions(cloud, deletions) => {
+                core.sync.resolve(cloud, deletions);
                 Effect::Content
             }
             Action::SyncMakeMain(cloud) => {

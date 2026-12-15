@@ -74,7 +74,11 @@ fn options(size_scale: f64, scale_factor: f64) -> RenderRootOptions {
 }
 
 fn open(widget: NewWidget<dyn Widget>, size_scale: f64, scale_factor: f64) -> RenderRoot {
-    let mut root = RenderRoot::new(widget, |_| {}, options(size_scale, scale_factor));
+    opened(widget, options(size_scale, scale_factor))
+}
+
+fn opened(widget: NewWidget<dyn Widget>, options: RenderRootOptions) -> RenderRoot {
+    let mut root = RenderRoot::new(widget, |_| {}, options);
     theme::register_fonts(&mut root);
     root
 }
@@ -90,16 +94,24 @@ fn shell(vault: &Path, data: &Path) -> (RenderRoot, FileTree) {
 }
 
 fn shell_with(vault: &Path, data: &Path, size_scale: f64, scale_factor: f64) -> (RenderRoot, FileTree) {
+    window(vault, data, options(size_scale, scale_factor).size, scale_factor)
+}
+
+fn window(vault: &Path, data: &Path, size: PhysicalSize<u32>, scale_factor: f64) -> (RenderRoot, FileTree) {
     let mut tree = FileTree::new(Some(vault.to_path_buf()), data, std::sync::Arc::new(|| {}));
     let (widget, _) = root(tree.widget(), parts("# Заметка\n\nТекст заметки."));
-    (open(widget.erased(), size_scale, scale_factor), tree)
+    (opened(widget.erased(), RenderRootOptions { size, ..options(1.0, scale_factor) }), tree)
 }
 
 fn save(root: &mut RenderRoot, name: &str) {
+    let scale = f64::from(root.size().width) / f64::from(W);
+    save_at(root, name, scale);
+}
+
+fn save_at(root: &mut RenderRoot, name: &str, scale: f64) {
     let (layers, _) = root.redraw();
     let mut renderer = Renderer::new(0);
     let size = root.size();
-    let scale = f64::from(size.width) / f64::from(W);
     renderer.render(&layers, size.width as u16, size.height as u16, scale, theme::background()).expect("кадр");
     let dir = std::env::var_os("AQUILUM_SNAPSHOTS").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
     let path = dir.join(format!("{name}.png"));
