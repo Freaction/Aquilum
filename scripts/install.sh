@@ -10,11 +10,14 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
-case "$(uname -m)" in
-  arm64) target="aarch64" ;;
-  x86_64) target="x64" ;;
-  *) printf 'Aquilum DMG installer supports Apple Silicon and Intel Macs only.\n' >&2; exit 1 ;;
-esac
+if [[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" == 1 ]]; then
+  target="aarch64"
+elif [[ "$(uname -m)" == x86_64 ]]; then
+  target="x64"
+else
+  printf 'Aquilum DMG installer supports Apple Silicon and Intel Macs only.\n' >&2
+  exit 1
+fi
 
 work_dir="$(mktemp -d)"
 mount_dir="$work_dir/mount"
