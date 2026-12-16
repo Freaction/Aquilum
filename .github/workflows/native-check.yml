@@ -177,10 +177,15 @@ jobs:
           path: shots/
           retention-days: 7
 
+      - uses: taiki-e/install-action@v2
+        if: always()
+        with:
+          tool: nextest
+
       - name: Tests
         if: always()
         working-directory: aquilum-app
-        run: cargo test --workspace -- ${{ inputs.filter }}
+        run: cargo nextest run --workspace --no-fail-fast --retries 1 ${{ inputs.filter }}
         env:
           DISPLAY: ':99'
 
