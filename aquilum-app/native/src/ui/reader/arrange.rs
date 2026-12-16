@@ -9,7 +9,7 @@ impl ReaderView {
         let dpi = ctx.scale_factor();
         let (fcx, lcx) = ctx.text_contexts();
         self.session.ensure(self.laid, &self.settings, dpi, fcx, lcx);
-        self.arrange_pdf(ctx);
+        self.pdf_bar.arrange(ctx, Rect { y1: self.body.y1, ..room });
         let selected = self.ordered().is_some() && !self.selecting;
         if let Some(button) = &mut self.quote_button {
             ctx.set_stashed(button, !selected);

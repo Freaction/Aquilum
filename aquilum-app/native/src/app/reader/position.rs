@@ -61,9 +61,13 @@ impl App {
         let Some(Moved { cfi, fraction, .. }) = state.moved.take() else { return };
         let current = ((fraction.clamp(0.0, 1.0) * f64::from(state.total)).round() as u32).min(state.total);
         let (core, vault, key, file, place) = (std::sync::Arc::clone(&self.workspace.core), state.vault.clone(), state.key.clone(), state.book.file.clone(), cfi);
+        let embeds = self.embeds.clone();
         crate::disk::run(move || {
             if let Err(error) = core.remember_position(&vault, &key, fraction, Some(place), true) {
                 report!("место в книге {} не запомнено: {error}", file.display());
+            }
+            if let Some(embeds) = embeds {
+                embeds.forget_paths(&[file]);
             }
         });
         let Some(page) = state.book.page.clone() else { return };

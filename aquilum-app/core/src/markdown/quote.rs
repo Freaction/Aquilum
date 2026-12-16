@@ -10,6 +10,12 @@ pub struct Callout {
     pub fold: Option<char>,
 }
 
+impl Callout {
+    pub fn is_card(&self) -> bool {
+        matches!(self.name.as_str(), "book" | "doc")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Quote {
     pub marker: usize,

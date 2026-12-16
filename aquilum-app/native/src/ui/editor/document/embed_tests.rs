@@ -8,7 +8,7 @@ use super::super::resolve::{Book, Fetch, Grid, Media, Request, Resolver};
 use super::tests::{laid, markdown};
 use super::{Document, Fold};
 
-struct Files;
+pub(super) struct Files;
 
 impl Resolver for Files {
     fn dataview(&self, _: &str) -> (Fetch<Grid>, u64) {
@@ -98,7 +98,7 @@ impl Resolver for Shelf {
         (Fetch::Pending, 0)
     }
     fn book(&self, target: &str) -> (Fetch<Book>, u64) {
-        (Fetch::Ready(Book { title: target.to_owned(), linked: true, author: "Автор".into(), cover: None, pages: None, file: None, page: None }), 0)
+        (Fetch::Ready(Book { title: target.to_owned(), linked: true, author: "Автор".into(), cover: None, pages: None, file: None, page: None, document: None }), 0)
     }
     fn request(&self, _: Request) {}
 }

@@ -38,7 +38,7 @@ pub struct Grid {
     pub rows: Arc<[Vec<Vec<Part>>]>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Book {
     pub title: String,
     pub linked: bool,
@@ -47,6 +47,7 @@ pub struct Book {
     pub pages: Option<(u32, u32)>,
     pub file: Option<std::path::PathBuf>,
     pub page: Option<std::path::PathBuf>,
+    pub document: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

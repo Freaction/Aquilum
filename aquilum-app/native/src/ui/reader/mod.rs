@@ -13,7 +13,7 @@ use super::text::{Line, Style};
 use super::theme;
 use super::tokens::{number, size};
 use super::keymap::{self, Command, Scope};
-use super::widgets::{ControlSize, IconButton, TextButton, Variant};
+use super::widgets::{ControlBar, ControlSize, IconButton, TextButton, Variant};
 use crate::i18n::t;
 use crate::reader::page::{Item, Settings};
 use crate::reader::session::{Session, Spot};
@@ -47,9 +47,9 @@ enum Side {
 pub struct ReaderView {
     session: Content,
     settings: Settings,
-    pdf_controls: Vec<WidgetPod<IconButton>>,
-    pdf_drag: Option<Point>,
-    pdf_bar: Rect,
+    pdf_drag: super::scroll::Drag,
+    pdf_bar: ControlBar,
+    pdf_viewport: super::scroll::Viewport,
     total: u32,
     fraction: f64,
     report: bool,

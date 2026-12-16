@@ -1127,6 +1127,13 @@ impl LayoutCtx<'_> {
     }
 }
 
+impl MutateCtx<'_> {
+    pub fn forget_scene(&mut self) {
+        self.global_state.scene_cache.remove(&self.widget_state.id);
+        self.request_render();
+    }
+}
+
 impl ComposeCtx<'_> {
     /// Requests that [`Widget::paint`](crate::core::Widget::paint) runs again, e.g. when a
     /// widget that paints only its visible part has been scrolled.

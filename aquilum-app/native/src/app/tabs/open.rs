@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use aquilum_core::search::paths::{is_markdown, is_plain_text, same_path, strip_root};
+use aquilum_core::search::paths::{is_note, same_path, strip_root};
 use masonry::app::RenderRoot;
 use masonry::widgets::IndexedStack;
 
@@ -170,7 +170,8 @@ impl App {
     }
 
     pub(in crate::app) fn open_at(&mut self, root: &mut RenderRoot, path: PathBuf, new_tab: bool, reveal: Option<Reveal>) -> bool {
-        if !super::steps::as_file(&path) && !is_markdown(&path) && !is_plain_text(&path) {
+        if !super::steps::as_file(&path) && !is_note(&path) {
+            crate::system::open(&path.to_string_lossy());
             return false;
         }
         if !self.holds(&path)

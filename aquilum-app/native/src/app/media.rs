@@ -4,6 +4,7 @@ use masonry::app::RenderRoot;
 use masonry::kurbo::Point;
 
 use super::App;
+use super::book::is_document;
 use crate::images::{MediaKind, kind};
 use crate::ui::editor::{TextEditor, media_line};
 use crate::vault_files::{self, Source};
@@ -86,7 +87,7 @@ impl App {
     }
 
     pub fn drop_files(&mut self, root: &mut RenderRoot, paths: &[PathBuf], at: Option<Point>) {
-        let media: Vec<Source<'_>> = paths.iter().filter(|p| kind(&p.to_string_lossy()).is_some()).map(|p| Source::Path(p)).collect();
+        let media: Vec<Source<'_>> = paths.iter().filter(|p| kind(&p.to_string_lossy()).is_some() || is_document(p)).map(|p| Source::Path(p)).collect();
         self.insert_media(root, &media, at);
     }
 
@@ -119,6 +120,7 @@ impl App {
                 let width = match media {
                     Some(MediaKind::Video) => column,
                     Some(_) => column.and_then(|column| natural_width(source).map(|w| w.min(column))),
+                    None if is_document(Path::new(&relative)) => return Some(format!("> [!doc] [[{relative}]]\n")),
                     None => return Some(format!("[[{relative}]]")),
                 };
                 Some(media_line(&relative, width))

@@ -1,6 +1,8 @@
 mod picture;
 mod video;
 
+pub use picture::CONTROLS;
+
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
@@ -11,15 +13,16 @@ use masonry::core::{
     UpdateCtx, Widget, WidgetId,
 };
 use masonry::imaging::Painter;
-use masonry::kurbo::{Axis, Point, Size};
+use masonry::kurbo::{Axis, Point, Size, Vec2};
 use masonry::layout::{LenReq, Length};
 use masonry::peniko::ImageBrush;
 
 use super::editor::resolve::Request;
 use super::keymap::{self, Command, Scope};
 use super::player::{Control, Session};
+use super::scroll::{Drag, Viewport};
 use super::theme;
-use super::widgets::{Intro, NORMAL};
+use super::widgets::{ControlBar, Intro, NORMAL};
 use crate::images::MediaKind;
 
 #[derive(Debug)]
@@ -29,7 +32,7 @@ pub enum ViewerAction {
 }
 
 enum Shown {
-    Image { file: Option<PathBuf>, bounds: (u32, u32) },
+    Image { file: Option<PathBuf>, natural: (u32, u32) },
     Video { path: PathBuf, owner: Option<WidgetId> },
 }
 
@@ -38,6 +41,11 @@ pub struct Viewer {
     picture: Option<ImageBrush>,
     coming: Option<Receiver<ImageBrush>>,
     asked: u32,
+    zoom: f64,
+    shift: Vec2,
+    drag: Drag,
+    bar: ControlBar,
+    viewport: Viewport,
     tab: bool,
     owned: crate::video::Owned,
     size: Size,
@@ -57,19 +65,22 @@ impl Viewer {
         Self::open(Shown::Video { path, owner: Some(owner) }, poster, None, false)
     }
 
-    pub fn tab(path: PathBuf) -> NewWidget<Self> {
-        match crate::images::file_kind(&path) {
+    pub fn tab(path: PathBuf) -> (NewWidget<Self>, Vec<WidgetId>) {
+        let view = match crate::images::file_kind(&path) {
             Some(MediaKind::Video) => Self::open(Shown::Video { path: path.clone(), owner: None }, None, Some(picture::load(path, None)), true),
             _ => Self::still(crate::images::cached(&path).map(|picture| picture.image), Some(path), true),
-        }
+        };
+        let controls = view.widget.bar.ids();
+        (view, controls)
     }
 
     fn open(shown: Shown, picture: Option<ImageBrush>, coming: Option<Receiver<ImageBrush>>, tab: bool) -> NewWidget<Self> {
+        let bar = if tab && matches!(shown, Shown::Image { .. }) { picture::controls() } else { ControlBar::default() };
         let mut intro = Intro::new(NORMAL);
         if tab {
             intro.finish();
         }
-        NewWidget::new(Viewer { shown, picture, coming, asked: 0, tab, owned: Default::default(), size: Size::ZERO, intro, session: Session::default(), seen: 0, layer: Default::default() })
+        NewWidget::new(Viewer { shown, picture, coming, asked: 0, zoom: 1.0, shift: Vec2::ZERO, drag: Default::default(), bar, viewport: Default::default(), tab, owned: Default::default(), size: Size::ZERO, intro, session: Session::default(), seen: 0, layer: Default::default() })
     }
 }
 
@@ -141,7 +152,9 @@ impl Widget for Viewer {
         true
     }
 
-    fn register_children(&mut self, _ctx: &mut RegisterCtx<'_>) {}
+    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
+        self.bar.register(ctx);
+    }
 
     fn measure(&mut self, ctx: &mut MeasureCtx<'_>, _props: &PropertiesRef<'_>, axis: Axis, _len_req: LenReq, _cross: Option<Length>) -> Length {
         ctx.context_size().length(axis).unwrap_or(Length::ZERO)
@@ -149,6 +162,8 @@ impl Widget for Viewer {
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
         self.size = size;
+        self.bar.arrange(ctx, size.to_rect());
+        self.settle();
         self.sharpen(ctx.scale_factor(), ctx.widget_id());
     }
 
@@ -165,7 +180,6 @@ impl Widget for Viewer {
         match self.controls().hit(pos).filter(|_| self.controls_shown()) {
             Some(Control::Track) => CursorIcon::Grab,
             Some(_) => CursorIcon::Pointer,
-            None if self.zoom_at(pos) => CursorIcon::Pointer,
             None => CursorIcon::Default,
         }
     }
@@ -185,7 +199,7 @@ impl Widget for Viewer {
     }
 
     fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::new()
+        ChildrenIds::from_slice(&self.bar.ids())
     }
 
     fn as_layer(&mut self) -> Option<&mut dyn Layer> {

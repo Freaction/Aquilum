@@ -1,11 +1,13 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use aquilum_core::files::document::read_head;
 use aquilum_core::search::paths::strip_markdown_extension;
 
-use super::media::locate;
 use super::{Inner, settle};
+use crate::vault_files::{find, locate};
 use aquilum_core::search::error::SearchError;
+use crate::app::book::{is_book, synthetic_total};
+use crate::i18n::t;
 use crate::frontmatter::{self, AUTHOR, BOOK_COVER, BOOK_FILE, PAGES};
 use crate::ui::editor::resolve::{Book, Fetch};
 
@@ -37,20 +39,51 @@ pub(super) fn drain(inner: &Inner) {
 fn load(inner: &Inner, target: &str, path: Option<PathBuf>) -> Fetch<Book> {
     let title = strip_markdown_extension(target).to_owned();
     let Some(path) = path else {
-        return Fetch::Ready(Book { title, linked: false, author: String::new(), cover: None, pages: None, file: None, page: None });
+        return Fetch::Ready(find(&inner.root, &inner.document, target).map_or_else(|| missing(title, target), |file| document(inner, file)));
     };
     let text = read_head(&path).unwrap_or_default();
     let fields = frontmatter::parse(&text).unwrap_or_default();
-    let cover = fields.text(BOOK_COVER).and_then(|c| locate(inner, c)).and_then(|p| crate::images::load(&p));
+    if !fields.is_book() && [BOOK_FILE, AUTHOR, PAGES].iter().all(|key| fields.text(key).is_none()) {
+        return Fetch::Ready(Book { title, linked: true, file: Some(path), document: Some(t("book.note")), ..Book::default() });
+    }
+    let cover = fields.text(BOOK_COVER).and_then(|c| locate(&inner.root, &inner.document, c)).and_then(|p| crate::images::load(&p));
     Fetch::Ready(Book {
         title,
         linked: true,
         author: fields.text(AUTHOR).unwrap_or_default().to_owned(),
         cover,
         pages: fields.text(PAGES).and_then(frontmatter::parse_pages),
-        file: fields.text(BOOK_FILE).and_then(|f| locate(inner, f)),
+        file: fields.text(BOOK_FILE).and_then(|f| locate(&inner.root, &inner.document, f)),
         page: Some(path),
+        document: None,
     })
+}
+
+fn kind(path: &Path) -> Option<String> {
+    path.extension().map(|extension| extension.to_string_lossy().to_uppercase())
+}
+
+fn missing(title: String, target: &str) -> Book {
+    let target = Path::new(target);
+    Book { title, document: kind(target).filter(|_| is_book(target)), ..Book::default() }
+}
+
+fn document(inner: &Inner, file: PathBuf) -> Book {
+    let (cover, total) = match crate::reader::pdf::is_pdf(&file) {
+        true => (crate::images::poster(&file).map(|picture| picture.image), crate::reader::pdf::pages(&file)),
+        false => (None, std::fs::metadata(&file).ok().filter(|_| is_book(&file)).map(|m| synthetic_total(m.len()))),
+    };
+    let key = total.and_then(|_| aquilum_core::progress::key(&file).ok());
+    let read = key.and_then(|key| inner.core.last_position(&inner.root, &key)).map_or(0.0, |(at, _)| at.clamp(0.0, 1.0));
+    Book {
+        title: crate::reader::label(&file).unwrap_or_default(),
+        linked: true,
+        cover,
+        pages: total.map(|total| ((read * f64::from(total)).round() as u32, total)),
+        document: kind(&file),
+        file: Some(file),
+        ..Book::default()
+    }
 }
 
 #[cfg(test)]

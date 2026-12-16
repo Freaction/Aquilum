@@ -136,7 +136,7 @@ pub fn root(tree: NewWidget<impl Widget>, parts: RootParts<'_>) -> (NewWidget<im
         .with(content, 1.0)
         .with_fixed(notice);
 
-    let main = NewWidget::new(main).with_class(style::CANVAS).erased();
+    let main = NewWidget::new(main).with_class(style::EDITOR).erased();
     let stage = Stage::new(main, [rail.widget.erased(), sidebar.widget.erased(), panel.erased()], screen);
     let scrim = stage.widget.scrim();
     let stage_handle = Handle::of(&stage);

@@ -120,7 +120,9 @@ impl TextEditor {
         if !this.widget.allows_media() {
             return false;
         }
-        let text = lines.join("\n");
+        let caret = this.widget.selection().start;
+        let inside = lines.first().is_some_and(|line| line.starts_with('>')) && this.widget.doc.start(this.widget.doc.at_offset(caret)) != caret;
+        let text = format!("{}{}", if inside { "\n" } else { "" }, lines.join("\n"));
         if this.widget.table.as_ref().is_some_and(|s| s.active.is_some())
             && let Some(cell) = &mut this.widget.cell
         {

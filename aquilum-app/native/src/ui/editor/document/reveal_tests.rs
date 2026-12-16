@@ -3,6 +3,7 @@ use masonry::parley::{FontContext, LayoutContext};
 
 use super::super::embed::panel::PAD;
 use super::super::markdown::x_at;
+use super::embed_tests::Files;
 use super::tests::markdown;
 use super::{Document, Fold};
 
@@ -109,4 +110,36 @@ fn quote_markers_stay_by_their_bars_in_list_items_and_definitions() {
         assert_eq!(x(&doc, line, 0), x(&doc, 0, 0), "первый `>` строки {line} уехал от полосы");
     }
     assert_eq!(x(&doc, 4, 2), x(&doc, 3, 2), "второй `>` пункта во вложенной цитате уехал от полосы");
+}
+
+fn syntax_at(doc: &Document, line: usize, at: usize) -> bool {
+    let layout = doc.paragraph(line).layout();
+    let x = x_at(layout, at) as f32 + 0.5;
+    layout.lines().flat_map(|line| line.items().collect::<Vec<_>>()).any(|item| matches!(item, masonry::parley::PositionedLayoutItem::GlyphRun(run) if (run.offset()..run.offset() + run.advance()).contains(&x) && run.style().brush == super::super::markdown::SYNTAX))
+}
+
+#[test]
+fn an_opened_group_of_cards_shows_every_quote_marker_and_name_alike() {
+    let cards = "> [!doc] [[а.pdf]]\n> [!book] [[б]]\n>\n\n> [!doc] [[в.pdf]]\n> ```\n> код\n> ```\n> [!doc] [[г.pdf]]";
+    let text = format!("до\n{cards}\nтекст\n\n> [!doc] [[д.pdf]]\n\nпосле\n\n> раз\n> два");
+    let mut doc = markdown(&text);
+    doc.resolver = Some(std::sync::Arc::new(Files));
+    doc.keep = (0.0, 10_000.0);
+    let (mut fcx, mut lcx, styles) = (FontContext::default(), LayoutContext::new(), StyleSet::new(16.0));
+    let count = text.lines().count();
+    let mut marked = |doc: &mut Document, selection: Option<std::ops::Range<usize>>| {
+        doc.layout(&mut fcx, &mut lcx, &styles, Some(600.0), None, selection);
+        (0..count).filter(|&i| doc.heights.fold(i) == Fold::None && doc.line(i).starts_with('>') && syntax_at(doc, i, 0)).collect::<Vec<_>>()
+    };
+    let start = |line: usize| text.split_inclusive('\n').take(line).map(str::len).sum::<usize>();
+    let group = [1, 2, 3, 5, 6, 7, 8, 9];
+    for line in 1..=9 {
+        let caret = start(line);
+        assert_eq!(marked(&mut doc, Some(caret..caret)), group, "каретка в строке {line}");
+        assert!([1, 2, 5, 9].iter().all(|&i| syntax_at(&doc, i, 3)), "имя карточки цвета текста, каретка в строке {line}");
+    }
+    assert_eq!(marked(&mut doc, Some(start(12)..start(12))), [12], "соседняя группа за текстом раскрылась вместе с первой");
+    assert_eq!(marked(&mut doc, Some(start(17)..start(17))), [17], "обычная цитата раскрыла чужую строку");
+    assert_eq!(marked(&mut doc, Some(start(2)..start(12))), [1, 2, 3, 5, 6, 7, 8, 9, 12]);
+    assert_eq!(marked(&mut doc, None), [0; 0], "без каретки осталась разметка");
 }

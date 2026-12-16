@@ -1,6 +1,7 @@
 mod reorder;
 
 use super::*;
+use masonry::core::ComposeCtx;
 use crate::ui::scroll::Pan;
 use crate::ui::widgets::{EASE_OUT, FAST, MaxContent, Tween};
 
@@ -16,6 +17,7 @@ pub struct TabStrip {
     active: usize,
     follow: bool,
     frame: Option<Rect>,
+    translation: Vec2,
 }
 
 impl TabStrip {
@@ -30,6 +32,7 @@ impl TabStrip {
             active,
             follow: true,
             frame: None,
+            translation: Vec2::ZERO,
         })
     }
 
@@ -60,7 +63,8 @@ impl Widget for TabStrip {
         match event {
             PointerEvent::Scroll(PointerScrollEvent { delta, .. }) => {
                 if self.pan.wheel(ctx, delta) {
-                    ctx.request_layout();
+                    ctx.request_compose();
+                    ctx.request_post_paint();
                 }
             }
             PointerEvent::Down(e) if pointer::press(e.button) => {
@@ -113,7 +117,7 @@ impl Widget for TabStrip {
         for (index, (tab, &(x, width))) in self.tabs.iter_mut().zip(&self.boxes).enumerate() {
             ctx.run_layout(tab, Size::new(width, size_.height));
             let moved = self.shift.get(index).map_or(0.0, Tween::value);
-            let at = Point::new(x - self.pan.offset + moved, 0.0);
+            let at = Point::new(x + moved, 0.0);
             ctx.place_child(tab, at);
             if index == self.active {
                 self.frame = Some(Rect::from_origin_size(at, Size::new(width, size_.height)));
@@ -123,6 +127,15 @@ impl Widget for TabStrip {
         ctx.set_paint_insets(Insets::new(0.0, 0.0, 0.0, size::BORDER_1 * 2.0));
     }
 
+    fn compose(&mut self, ctx: &mut ComposeCtx<'_>) {
+        let mut clip = ctx.content_box();
+        clip.y1 += size::BORDER_1;
+        self.translation = self.pan.translation(ctx, clip);
+        for tab in &mut self.tabs {
+            ctx.set_animated_child_scroll_translation(tab, self.translation);
+        }
+    }
+
     fn paint(&mut self, _ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, _painter: &mut Painter<'_>) {}
 
     fn post_paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
@@ -130,7 +143,7 @@ impl Widget for TabStrip {
         let (bounds, scale) = (ctx.content_box(), ctx.scale_factor());
         let floor = ((tab.y1 + size::BORDER_1) * scale).ceil() / scale;
         painter.push_fill_clip(Rect::new(bounds.x0, bounds.y0, bounds.x1, floor));
-        paint_frame(painter, tab, floor);
+        paint_frame(painter, tab + self.translation, floor);
         painter.pop_clip();
     }
 

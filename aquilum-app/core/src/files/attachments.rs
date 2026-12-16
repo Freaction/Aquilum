@@ -1,4 +1,5 @@
-use crate::search::paths::{is_hidden_name, is_visible_entry, slash_path};
+use crate::search::wiki::target::ATTACHMENTS;
+use crate::search::paths::{has_extension, is_hidden_name, is_visible_entry, slash_path};
 use notify::event::ModifyKind;
 use notify::{Event, EventKind};
 use std::cmp::Reverse;
@@ -13,18 +14,14 @@ pub const MEDIA_EXTENSIONS: &[&str] = &[
     "mov", "m4v", "mkv",
 ];
 
+pub const BOOK_EXTENSIONS: &[&str] = &["epub", "fb2", "mobi", "azw3", "azw", "prc", "pdf"];
+
 type Index = HashMap<String, Vec<String>>;
 
 static INDEX: Mutex<Option<(PathBuf, Index)>> = Mutex::new(None);
 
-fn is_media(path: &Path) -> bool {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            MEDIA_EXTENSIONS
-                .iter()
-                .any(|known| known.eq_ignore_ascii_case(extension))
-        })
+fn attaches(path: &Path) -> bool {
+    has_extension(path, ATTACHMENTS)
 }
 
 fn scan(root: &Path) -> Index {
@@ -34,7 +31,7 @@ fn scan(root: &Path) -> Index {
         .filter_entry(is_visible_entry)
         .filter_map(Result::ok)
     {
-        if !entry.file_type().is_file() || !is_media(entry.path()) {
+        if !entry.file_type().is_file() || !attaches(entry.path()) {
             continue;
         }
         let Ok(relative) = entry.path().strip_prefix(root) else {
@@ -86,7 +83,7 @@ fn is_structural(kind: &EventKind) -> bool {
 }
 
 fn may_hold_attachments(path: &Path) -> bool {
-    !path.file_name().is_some_and(is_hidden_name) && (is_media(path) || path.extension().is_none() || path.is_dir())
+    !path.file_name().is_some_and(is_hidden_name) && (attaches(path) || path.extension().is_none() || path.is_dir())
 }
 
 fn closeness(candidate: &str, near: &str) -> usize {
@@ -125,6 +122,7 @@ mod tests {
         fs::write(root.join("Files").join("Pasted image 1.png"), b"x").unwrap();
         fs::write(root.join("Files").join("clip.mp4"), b"x").unwrap();
         fs::write(root.join("Note.md"), b"x").unwrap();
+        fs::write(root.join("Files").join("Договор.PDF"), b"x").unwrap();
 
         let resolved = resolve_attachments_impl(
             root,
@@ -133,12 +131,14 @@ mod tests {
                 "Pasted image 1.png".to_owned(),
                 "Files/clip.mp4".to_owned(),
                 "Note.md".to_owned(),
+                "договор.pdf".to_owned(),
             ],
         );
 
         assert_eq!(resolved[0].as_deref(), Some("Files/Pasted image 1.png"));
         assert_eq!(resolved[1].as_deref(), Some("Files/clip.mp4"));
         assert_eq!(resolved[2], None);
+        assert_eq!(resolved[3].as_deref(), Some("Files/Договор.PDF"));
     }
 
     #[test]

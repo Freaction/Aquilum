@@ -31,10 +31,6 @@ impl Surfaces {
         Arc::clone(&self.pool[index])
     }
 
-    pub fn owned_frame(&mut self, width: u16, height: u16, draw: impl FnOnce(&mut Pixmap)) -> ImageBrush {
-        super::pixels::shared_brush(self.draw(width, height, draw), false)
-    }
-
     pub fn frame(&mut self, width: u16, height: u16, draw: impl FnOnce(&mut [u8])) -> ImageBrush {
         let drawn = |pixels: &mut [u8]| {
             draw(pixels);

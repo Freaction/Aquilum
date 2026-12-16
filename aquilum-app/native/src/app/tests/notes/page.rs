@@ -114,12 +114,12 @@ fn an_image_picked_from_the_device_is_embedded() {
     let _ = h.root.redraw();
     let file = h.vault.path().join("shot.png");
     image::RgbaImage::from_pixel(80, 40, image::Rgba([0, 180, 80, 255])).save(&file).unwrap();
-    h.app.on_picked(&mut h.root, crate::app::book::Picked::NoteImage(note.clone(), file));
+    h.app.on_picked(&mut h.root, crate::app::book::Picked::Attachment(note.clone(), file));
     h.deliver();
     let text = h.body_text();
     let (path, _) = embedded_image(&text).unwrap_or_else(|| panic!("нет встраивания: {text:?}"));
     assert!(h.vault.path().join(path).is_file(), "файл не сохранён: {path}");
-    h.app.on_picked(&mut h.root, crate::app::book::Picked::NoteImage(h.vault.path().join("другая.md"), h.vault.path().join("shot.png")));
+    h.app.on_picked(&mut h.root, crate::app::book::Picked::Attachment(h.vault.path().join("другая.md"), h.vault.path().join("shot.png")));
     assert_eq!(h.body_text(), text, "картинка вставилась в другую заметку");
 }
 

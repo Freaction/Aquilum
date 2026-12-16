@@ -61,7 +61,7 @@ fn parse_line(line: &str, start: usize) -> Option<(Range<usize>, String, Option<
 }
 
 fn is_book_header(line: &str) -> bool {
-    callout_end(line, "book").is_some()
+    syntax::quote(line).and_then(|quote| quote.callout).is_some_and(|callout| callout.is_card())
 }
 
 #[derive(Default)]

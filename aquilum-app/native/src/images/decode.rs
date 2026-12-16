@@ -19,7 +19,7 @@ pub fn fit(natural: (u32, u32), limit: u32, max_pixels: f64) -> (u32, u32) {
 }
 
 pub fn decode(bytes: &[u8], limit: u32) -> Option<Decoded> {
-    let fitted = |natural| fit(natural, limit, super::MAX_PIXELS);
+    let fitted = |natural| super::fitted(natural, limit);
     match image::guess_format(bytes).ok()? {
         image::ImageFormat::Png => png(bytes, fitted),
         image::ImageFormat::Jpeg => jpeg(bytes, fitted),

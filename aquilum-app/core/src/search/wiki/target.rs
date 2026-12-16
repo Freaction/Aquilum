@@ -1,12 +1,12 @@
-use crate::search::paths::{markdown_files, relative_slash_path, strip_markdown_extension};
+use crate::search::paths::{has_extension, markdown_files, relative_slash_path, strip_markdown_extension};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-const ATTACHMENTS: &[&str] = &[
+pub const ATTACHMENTS: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "bmp", "svg", "webp", "avif", "ico", "tif", "tiff", "heic", "mp3",
     "wav", "m4a", "ogg", "oga", "flac", "opus", "aac", "mp4", "webm", "mkv", "mov", "avi", "m4v",
-    "ogv", "pdf", "epub", "fb2", "mobi", "azw", "azw3", "prc", "djvu", "cbz", "cbr", "zip", "docx",
-    "xlsx", "pptx",
+    "ogv", "pdf", "epub", "fb2", "mobi", "azw", "azw3", "prc", "djvu", "cbz", "cbr", "zip", "doc",
+    "docx", "xls", "xlsx", "ppt", "pptx", "odt", "rtf",
 ];
 
 pub struct Parts {
@@ -72,14 +72,7 @@ pub fn base_part(raw: &str) -> Option<(&str, &str)> {
 }
 
 pub fn is_attachment(note: &str) -> bool {
-    Path::new(note)
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            ATTACHMENTS
-                .iter()
-                .any(|attachment| extension.eq_ignore_ascii_case(attachment))
-        })
+    has_extension(Path::new(note), ATTACHMENTS)
 }
 
 pub fn target_key(target: &str) -> (String, &'static str) {

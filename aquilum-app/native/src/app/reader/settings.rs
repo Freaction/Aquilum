@@ -5,7 +5,8 @@ use crate::app::App;
 use crate::reader::page;
 use crate::ui::keymap::Command;
 use crate::ui::reader::ReaderView;
-use crate::ui::settings::schema::FONT_SIZES;
+use crate::ui::viewer::Viewer;
+use crate::ui::settings::schema::{FONT_SIZES, READER_FLOWS};
 
 const FONT_STEP: u32 = 2;
 
@@ -20,12 +21,26 @@ pub fn reader_settings(config: &AppConfig, wide: bool) -> page::Settings {
         hyphenate: r.hyphenate,
         max_width_ch: r.max_width_ch,
         margin: f64::from(r.margin_px),
-        scrolled: r.flow == "scrolled",
+        scrolled: r.flow == READER_FLOWS[1],
         wide,
     }
 }
 
 impl App {
+    pub(super) fn switch_flow(&mut self, root: &mut RenderRoot) {
+        let mut config = self.workspace.core.settings.get_config();
+        let ribbon = config.reader.flow == READER_FLOWS[1];
+        config.reader.flow = READER_FLOWS[usize::from(!ribbon)].to_owned();
+        self.save_reader_settings(root, config);
+    }
+
+    fn save_reader_settings(&self, root: &mut RenderRoot, config: AppConfig) {
+        if let Err(error) = self.workspace.core.settings.update_config(config) {
+            report!("настройки читалки не сохранены: {error}");
+        }
+        self.apply_reader_settings(root);
+    }
+
     fn zoom_book(&mut self, root: &mut RenderRoot, command: Command) {
         let mut config = self.workspace.core.settings.get_config();
         let size = config.reader.font.font_size_base;
@@ -38,10 +53,7 @@ impl App {
         if config.reader.font.font_size_base == size {
             return;
         }
-        if let Err(error) = self.workspace.core.settings.update_config(config) {
-            report!("размер шрифта читалки не сохранён: {error}");
-        }
-        self.apply_reader_settings(root);
+        self.save_reader_settings(root, config);
     }
 
     pub(in crate::app) fn apply_reader_settings(&self, root: &mut RenderRoot) {
@@ -65,6 +77,9 @@ impl App {
     }
 
     pub fn reader_zoom(&mut self, root: &mut RenderRoot, command: Command) -> bool {
+        if let Some(shown) = &self.viewer {
+            return shown.view.edit(root, |mut v| Viewer::zoom_picture(&mut v, command)).unwrap_or(false);
+        }
         let Some(state) = &self.reader else { return false };
         if state.view.get(root).is_some_and(|v| v.inner().is_pdf()) {
             return state.view.edit(root, |mut v| ReaderView::pdf_zoom(&mut v, command)).unwrap_or(false);

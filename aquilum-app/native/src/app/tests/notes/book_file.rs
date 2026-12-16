@@ -55,7 +55,7 @@ fn book_file_replacement_resets_progress_but_picker_cancellation_keeps_it() {
 
 #[test]
 fn book_file_lifecycle_persists_for_every_supported_extension() {
-    for extension in crate::app::book::BOOK_EXTENSIONS {
+    for &extension in crate::app::book::BOOK_EXTENSIONS {
         let mut h = Harness::new();
         let (_, page) = book(&mut h);
         let new_file = h.vault.path().join(format!("replacement.{extension}"));

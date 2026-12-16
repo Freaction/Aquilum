@@ -1,9 +1,15 @@
 use super::*;
+use crate::ui::scroll::Motion;
 
 impl ReaderView {
     #[cfg(test)]
     pub fn pdf_rendered(&self) -> bool {
-        self.session.pdf().is_some_and(|p| p.current_frame())
+        self.session.pdf().is_some_and(|p| p.ready())
+    }
+
+    #[cfg(test)]
+    pub fn pdf_released(&self) -> bool {
+        self.session.pdf().is_some_and(|p| p.released())
     }
 
     pub fn is_pdf(&self) -> bool {
@@ -13,13 +19,18 @@ impl ReaderView {
     pub fn trim_pdf(this: &mut WidgetMut<'_, Self>) {
         if let Some(pdf) = this.widget.session.pdf_mut() {
             pdf.trim();
-            this.ctx.request_layout();
+            this.ctx.forget_scene();
         }
     }
 
     pub fn poll_pdf(this: &mut WidgetMut<'_, Self>) -> Option<u32> {
         let pdf = this.widget.session.pdf_mut()?;
+        let opening = pdf.total() == 0;
         if !pdf.poll() {
+            return None;
+        }
+        if !opening {
+            this.ctx.request_paint_only();
             return None;
         }
         let total = pdf.total();
@@ -76,32 +87,21 @@ impl ReaderView {
         })
     }
 
-    pub(super) fn arrange_pdf(&mut self, ctx: &mut LayoutCtx<'_>) {
-        if !self.is_pdf() {
-            return;
-        }
-        let count = self.pdf_controls.len() as f64;
-        let width = (self.room.width() - size::SPACE_24).min(count * (size::SIZE_32 + size::SPACE_8) + size::SPACE_16).max(1.0);
-        let cell = (width - size::SPACE_16).max(1.0) / count;
-        let height = size::SIZE_32 + size::SPACE_16;
-        let left = self.room.x0 + (self.room.width() - width) / 2.0;
-        let bottom = self.body.y1 - size::SPACE_16;
-        self.pdf_bar = Rect::new(left, bottom - height, left + width, bottom);
-        for (i, control) in self.pdf_controls.iter_mut().enumerate() {
-            ctx.run_layout(control, Size::new(cell.max(1.0), size::SIZE_32));
-            ctx.place_child(control, Point::new(left + size::SPACE_8 + i as f64 * cell, self.pdf_bar.y0 + size::SPACE_8));
-        }
-    }
-
     pub(super) fn draw_pdf(&mut self, ctx: &mut PaintCtx<'_>, painter: &mut Painter<'_>) {
-        let Some(pdf) = self.session.pdf() else { return };
+        let Some(pdf) = self.session.pdf_mut() else { return };
+        pdf.request();
         let body = self.body;
         let offset = body.origin().to_vec2();
-        let page = pdf.page_rect() + offset;
+        self.pdf_viewport.publish(ctx.widget_id().to_raw(), ctx.window_transform().transform_rect_bbox(body), Axis::Vertical, pdf.scroll_offset());
         painter.with_fill_clip(body, |painter| {
-            painter.fill(page, masonry::peniko::Color::WHITE).draw();
-            if let Some((image, transform)) = pdf.image() {
-                painter.with_fill_clip(page, |painter| painter.draw_image(image, Affine::translate(offset) * transform));
+            for (page, images) in pdf.pages() {
+                let page = page + offset;
+                painter.fill(page.size().to_rect(), masonry::peniko::Color::WHITE).transform(Affine::translate(page.origin().to_vec2())).draw();
+                painter.with_fill_clip(page, |painter| {
+                    for (image, transform) in images {
+                        painter.draw_image(image, Affine::translate(offset) * transform);
+                    }
+                });
             }
         });
         if let Some(error) = &pdf.error {
@@ -110,60 +110,16 @@ impl ReaderView {
             let layout = self.preview_line.layout(ctx, &message, (body.width() - size::SPACE_32).max(1.0), Style::ui(line));
             render_text(painter, Affine::translate((body.x0 + size::SPACE_16, body.y0 + size::SPACE_16)), layout, &[theme::current().text_secondary.into()], true);
         }
-        let tm = theme::current();
-        let shape = RoundedRect::from_rect(self.pdf_bar, size::RADIUS_XL);
-        painter.fill(shape, tm.bg_surface.multiply_alpha(number::OPACITY_60 as f32)).draw();
+        self.pdf_bar.paint(painter);
     }
 
     pub(super) fn pdf_pointer(&mut self, ctx: &mut EventCtx<'_>, event: &PointerEvent) {
         let Content::Pdf(pdf) = &mut self.session else { return };
-        let origin = self.body.origin().to_vec2();
-        let changed = match event {
-            PointerEvent::Gesture(gesture) => {
-                let masonry::core::PointerGesture::Pinch(delta) = gesture.gesture else { return };
-                let p = ctx.local_position(gesture.state.position);
-                if !self.body.contains(p) || self.pdf_bar.contains(p) {
-                    return;
-                }
-                self.pdf_drag = None;
-                ctx.set_handled();
-                pdf.zoom((1.0 + f64::from(delta)).max(0.01), p - origin)
-            }
-            PointerEvent::Scroll(PointerScrollEvent { delta, state, .. }) => {
-                let p = ctx.local_position(state.position);
-                if !self.body.contains(p) || self.pdf_bar.contains(p) {
-                    return;
-                }
-                ctx.set_handled();
-                let delta = crate::ui::scroll::pixels(delta, ctx.scale_factor(), self.body.height());
-                if keymap::pointer::zoom(state.modifiers) {
-                    pdf.zoom((delta.y * keymap::gesture::PINCH_ZOOM).exp(), p - origin)
-                } else {
-                    self.pdf_drag = None;
-                    pdf.pan(delta)
-                }
-            }
-            PointerEvent::Down(down) if keymap::pointer::press(down.button) => {
-                let p = ctx.local_position(down.state.position);
-                if self.body.contains(p) && !self.pdf_bar.contains(p) {
-                    self.pdf_drag = Some(p);
-                    ctx.capture_pointer();
-                    ctx.set_handled();
-                }
-                return;
-            }
-            PointerEvent::Move(update) => {
-                let Some(last) = self.pdf_drag else { return };
-                let p = ctx.local_position(update.current.position);
-                self.pdf_drag = Some(p);
-                ctx.set_handled();
-                pdf.pan(p - last)
-            }
-            PointerEvent::Up(_) | PointerEvent::Cancel(_) => {
-                self.pdf_drag = None;
-                return;
-            }
-            _ => return,
+        let (body, bar) = (self.body, self.pdf_bar.rect);
+        let changed = match self.pdf_drag.motion(ctx, event, body.height(), |p| body.contains(p) && !bar.contains(p)) {
+            Some(Motion::Zoom(factor, at)) => pdf.zoom(factor, at - body.origin().to_vec2()),
+            Some(Motion::Pan(delta)) => pdf.pan(delta),
+            None => return,
         };
         self.moved(ctx, changed);
     }

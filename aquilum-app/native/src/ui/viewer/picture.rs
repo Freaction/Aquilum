@@ -2,15 +2,27 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Instant;
 
-use masonry::core::{EventCtx, NewWidget, PaintCtx, PointerEvent, UpdateCtx, WidgetId};
+use masonry::core::{EventCtx, NewWidget, PaintCtx, PointerEvent, UpdateCtx, WidgetId, WidgetMut};
 use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, Point, Rect};
+use masonry::kurbo::{Affine, Axis, Point, Rect, Size, Vec2};
 use masonry::peniko::ImageBrush;
 
-use super::{Request, Shown, Viewer, ViewerAction};
-use crate::ui::editor::{paint_zoom, zoom_button};
-use crate::ui::keymap::pointer;
+use super::{Shown, Viewer, ViewerAction};
+use crate::images::{MAX_WIDTH, WHOLE};
+use crate::i18n::t;
+use crate::ui::icons;
+use crate::ui::keymap::{Command, gesture};
+use crate::ui::scroll::Motion;
 use crate::ui::tokens::size;
+use crate::ui::widgets::{ControlBar, IconButton};
+
+const MAX_ZOOM: f64 = 16.0;
+pub const CONTROLS: [Command; 3] = [Command::ZoomOut, Command::ZoomIn, Command::ZoomReset];
+
+pub(super) fn controls() -> ControlBar {
+    let buttons = [(icons::ZOOM_OUT, "reader.pdf.zoomOut"), (icons::ZOOM_IN, "reader.pdf.zoomIn"), (icons::FULLSCREEN, "reader.actualSize")];
+    ControlBar::new(buttons.map(|(icon, label)| NewWidget::new(IconButton::new(icon, t(label)))))
+}
 
 pub(super) fn fit(size: (u32, u32), room: Rect, most: f64) -> Rect {
     let (width, height) = (f64::from(size.0), f64::from(size.1));
@@ -43,9 +55,9 @@ pub(super) fn load(path: PathBuf, width: Option<u32>) -> Receiver<ImageBrush> {
 
 impl Viewer {
     pub(super) fn still(preview: Option<ImageBrush>, file: Option<PathBuf>, tab: bool) -> NewWidget<Self> {
-        let whole = file.as_ref().and_then(|file| image::image_dimensions(file).ok()).map(crate::images::fitted);
-        let bounds = whole.or(preview.as_ref().map(|image| (image.image.width, image.image.height))).unwrap_or_default();
-        Self::open(Shown::Image { file, bounds }, preview, None, tab)
+        let whole = file.as_ref().and_then(|file| image::image_dimensions(file).ok());
+        let natural = whole.or(preview.as_ref().map(|image| (image.image.width, image.image.height))).unwrap_or_default();
+        Self::open(Shown::Image { file, natural }, preview, None, tab)
     }
 
     pub(super) fn receive(&mut self, ctx: &mut UpdateCtx<'_>) -> bool {
@@ -64,35 +76,59 @@ impl Viewer {
     }
 
     pub(super) fn sharpen(&mut self, scale: f64, id: WidgetId) {
-        let (Shown::Image { file: Some(file), bounds }, None, Some(place)) = (&self.shown, &self.coming, self.placed()) else { return };
-        let needed = ((place.width() * scale).ceil() as u32).min(bounds.0);
-        if needed > self.asked.max(self.picture.as_ref().map_or(0, |image| image.image.width)) {
-            self.asked = if self.asked == 0 { needed } else { bounds.0 };
-            self.coming = Some(load(file.clone(), Some(self.asked)));
+        let (Shown::Image { file: Some(file), natural }, None, Some(place)) = (&self.shown, &self.coming, self.placed()) else { return };
+        let (usual, whole) = (crate::images::fitted(*natural, MAX_WIDTH).0, crate::images::fitted(*natural, WHOLE).0);
+        let needed = ((place.width() * scale).ceil() as u32).min(whole);
+        let limit = if needed > usual { WHOLE } else if self.asked == 0 { needed } else { usual };
+        let held = self.picture.as_ref().map_or(0, |image| image.image.width);
+        if limit != self.asked && (held < needed || held > usual && limit != WHOLE) {
+            self.asked = limit;
+            self.coming = Some(load(file.clone(), Some(limit)));
             crate::ui::timer::wake(id, Instant::now());
         }
     }
 
-    fn placed(&self) -> Option<Rect> {
-        let Shown::Image { bounds, .. } = self.shown else { return None };
+    fn room(&self) -> Rect {
         let room = self.size.to_rect();
+        if self.tab { Rect { y1: self.bar.rect.y0.max(room.y1 / 2.0), ..room } } else { room }
+    }
+
+    fn placed(&self) -> Option<Rect> {
+        let Shown::Image { natural, .. } = self.shown else { return None };
+        let room = self.room();
         let room = if self.tab { room.inset(-size::SPACE_24.min(room.width().min(room.height()) / 4.0)) } else { room };
-        Some(fit(bounds, room, 1.0)).filter(|place| place.area() > 0.0)
+        let place = fit(crate::images::fitted(natural, MAX_WIDTH), room, 1.0);
+        Some(Rect::from_center_size(place.center() + self.shift, place.size() * self.zoom)).filter(|place| place.area() > 0.0)
     }
 
-    pub fn full_button(&self) -> Option<Rect> {
-        match self.shown {
-            Shown::Image { .. } => self.placed().filter(|_| self.tab).map(zoom_button),
-            Shown::Video { .. } => Some(self.controls().place(super::Control::Full)),
+    pub(super) fn settle(&mut self) {
+        let spare = self.placed().map_or(Size::ZERO, |place| (place.size() - self.room().size()) / 2.0);
+        let within = |at: f64, spare: f64| at.clamp(-spare.max(0.0), spare.max(0.0));
+        self.shift = Vec2::new(within(self.shift.x, spare.width), within(self.shift.y, spare.height));
+    }
+
+    fn zoom(&mut self, factor: f64, at: Point) {
+        let zoom = (self.zoom * factor).clamp(1.0, MAX_ZOOM);
+        let at = at - self.room().center();
+        self.shift = at + (self.shift - at) * (zoom / self.zoom);
+        self.zoom = zoom;
+        self.settle();
+    }
+
+    pub fn zoom_picture(this: &mut WidgetMut<'_, Self>, command: Command) -> bool {
+        let viewer = &mut this.widget;
+        if matches!(viewer.shown, Shown::Video { .. }) {
+            return false;
         }
-    }
-
-    pub(super) fn zoom_at(&self, p: Point) -> bool {
-        matches!(self.shown, Shown::Image { .. }) && self.full_button().is_some_and(|button| button.contains(p))
-    }
-
-    fn zooming(&self) -> bool {
-        self.session.pointer.is_some_and(|p| self.zoom_at(p))
+        let factor = match command {
+            Command::ZoomIn => gesture::ZOOM_STEP,
+            Command::ZoomOut => 1.0 / gesture::ZOOM_STEP,
+            _ => 0.0,
+        };
+        viewer.zoom(factor, viewer.room().center());
+        this.ctx.request_layout();
+        this.ctx.request_render();
+        true
     }
 
     pub(super) fn picture_pointer(&mut self, ctx: &mut EventCtx<'_>, event: &PointerEvent) {
@@ -102,28 +138,42 @@ impl Viewer {
             }
             return;
         }
-        let was = self.zooming();
-        match event {
-            PointerEvent::Move(update) => self.session.pointer = Some(ctx.local_position(update.current.position)),
-            PointerEvent::Leave(_) => self.session.pointer = None,
-            PointerEvent::Down(down) if pointer::press(down.button) && self.zoom_at(ctx.local_position(down.state.position)) => {
-                if let (Some(image), Shown::Image { file, .. }) = (self.picture.clone(), &self.shown) {
-                    ctx.submit_action::<ViewerAction>(ViewerAction::Full(Request::View(image, file.clone())));
-                }
-            }
-            _ => {}
+        if self.zoom == 1.0 && matches!(event, PointerEvent::Down(_)) {
+            return;
         }
-        if self.zooming() != was {
+        let before = (self.zoom, self.shift);
+        let bar = self.bar.rect;
+        match self.drag.motion(ctx, event, self.size.height, |p| !bar.contains(p)) {
+            Some(Motion::Zoom(factor, at)) => self.zoom(factor, at),
+            Some(Motion::Pan(delta)) => {
+                self.shift += delta;
+                self.settle();
+            }
+            None => return,
+        }
+        if self.zoom != before.0 {
+            ctx.request_layout();
+        }
+        if (self.zoom, self.shift) != before {
             ctx.request_render();
         }
     }
 
-    pub(super) fn paint_picture(&self, ctx: &PaintCtx<'_>, painter: &mut Painter<'_>) {
+    pub(super) fn paint_picture(&mut self, ctx: &PaintCtx<'_>, painter: &mut Painter<'_>) {
         let (Some(image), Some(place)) = (&self.picture, self.placed()) else { return };
-        draw(ctx, painter, image, place);
+        let room = self.size.to_rect();
         if self.tab {
-            paint_zoom(painter, place, self.zooming());
+            self.viewport.publish(ctx.widget_id().to_raw(), ctx.window_transform().transform_rect_bbox(room), Axis::Vertical, -place.y0);
         }
+        painter.push_fill_clip(room);
+        draw(ctx, painter, image, place);
+        painter.pop_clip();
+        self.bar.paint(painter);
+    }
+
+    #[cfg(test)]
+    pub fn place(&self) -> Rect {
+        self.placed().unwrap()
     }
 
     #[cfg(test)]

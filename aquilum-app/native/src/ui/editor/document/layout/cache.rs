@@ -38,13 +38,14 @@ impl Document {
         let (base, end) = self.loaded_range();
         let (frame, block) = (|j: usize| &self.blocks.get(j).0, |j: usize| &self.blocks.get(j).1);
         let header = |j: usize| frame(j).panels == 1 && matches!(block(j), Block::Callout { kind: Callout::Typed(_), .. });
-        let unit = |i: usize| match (frame(i).panels > 0, block(i)) {
+        let cards = |i: usize| self.cards(i).filter(|_| frame(i).panels == 0 && Part::Book.reveal() == Reveal::Block);
+        let unit = |i: usize| cards(i).unwrap_or_else(|| match (frame(i).panels > 0, block(i)) {
             (true, _) if Part::Callout.reveal() == Reveal::Block => self.around(i, |j| frame(j).panels > 0, header),
             (false, Block::Code { .. }) if Part::Fence.reveal() == Reveal::Block => self.code_run(i),
             (false, Block::Heading { marker: 0, .. }) if Part::Setext.reveal() == Reveal::Block => (i, (i + 1).min(self.lines.count() - 1)),
             (false, Block::Underline) if Part::Setext.reveal() == Reveal::Block => (i.saturating_sub(1), i),
             _ => (i, i),
-        };
+        });
         let entered = selection.filter(|s| s.start <= end && base <= s.end).map(|s| {
             let (first, last) = (unit(self.at_offset(s.start.max(base))).0, unit(self.at_offset(s.end.min(end))).1);
             (self.start(first), self.start(last))
@@ -57,7 +58,7 @@ impl Document {
             let Some((first, last)) = from else { continue };
             for i in self.at_offset(first)..=self.at_offset(last) {
                 let kept = to.is_some_and(|(a, b)| (a..=b).contains(&self.start(i)));
-                if !kept && (frame(i).panels > 0 || matches!(block(i), Block::Code { fence: true, .. } | Block::Underline)) {
+                if !kept && (frame(i).quote > 0 || matches!(block(i), Block::Code { fence: true, .. } | Block::Underline)) {
                     stale.push(i);
                 }
             }
@@ -87,6 +88,11 @@ impl Document {
     pub(super) fn evict(&mut self, pinned: &[usize]) {
         let (heights, keep) = (&self.heights, self.kept());
         self.laid.retain(|i| heights.near(i, keep) || pinned.contains(&i));
+        if self.embeds.iter().next().is_some() {
+            let first = self.run_start(self.window().start);
+            let held: Vec<_> = pinned.iter().map(|&i| self.run_start(i)).collect();
+            self.embeds.retain(|i| i == first || heights.near(i, keep) || held.contains(&i));
+        }
     }
 
     pub fn ensure(&mut self, shown: RangeInclusive<usize>, fcx: &mut FontContext, lcx: &mut LayoutContext<BrushIndex>, styles: &StyleSet, selection: Option<&Range<usize>>) {

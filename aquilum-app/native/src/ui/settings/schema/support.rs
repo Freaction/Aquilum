@@ -4,7 +4,7 @@ use super::{Control, Number, Row, Setter, Value};
 use crate::i18n::t;
 
 pub(super) const THEMES: [&str; 4] = ["system", "light", "dark", "night"];
-pub(super) const READER_FLOWS: [&str; 2] = ["paginated", "scrolled"];
+pub const READER_FLOWS: [&str; 2] = ["paginated", "scrolled"];
 pub(super) const HISTORY_DAYS: [u32; 4] = [0, 30, 90, 365];
 
 const INTER: &str = "Inter";

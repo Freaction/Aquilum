@@ -7,6 +7,7 @@ pub const ROTATE_CCW: Icon = Icon::named("rotate-ccw");
 pub const HISTORY: Icon = Icon::named("rotate-ccw-clock");
 pub const FILE: Icon = Icon::named("file");
 pub const FILE_TEXT: Icon = Icon::named("file-text");
+pub const GALLERY_VERTICAL: Icon = Icon::named("gallery-vertical");
 pub const FILE_X: Icon = Icon::named("file-x");
 pub const FOLDER: Icon = Icon::named("folder");
 pub const FOLDER_PLUS: Icon = Icon::named("folder-plus");

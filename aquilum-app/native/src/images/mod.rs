@@ -16,6 +16,8 @@ pub use kind::{MediaKind, extension, file_kind, kind};
 pub const MAX_WIDTH: u32 = 1600;
 const MIN_WIDTH: u32 = 320;
 const MAX_PIXELS: f64 = 1600.0 * 1600.0;
+pub const WHOLE: u32 = u16::MAX as u32;
+const WHOLE_PIXELS: f64 = 12.0 * 1024.0 * 1024.0;
 const RECENT_BYTES: usize = 8 << 20;
 
 static SHOWN: AtomicU32 = AtomicU32::new(MAX_WIDTH);
@@ -79,12 +81,12 @@ pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?.into_dimensions().ok()
 }
 
-pub fn fitted(natural: (u32, u32)) -> (u32, u32) {
-    decode::fit(natural, MAX_WIDTH, MAX_PIXELS)
+pub fn fitted(natural: (u32, u32), limit: u32) -> (u32, u32) {
+    decode::fit(natural, limit, if limit == WHOLE { WHOLE_PIXELS } else { MAX_PIXELS })
 }
 
 pub fn decoded_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    dimensions(bytes).map(fitted)
+    dimensions(bytes).map(|natural| fitted(natural, MAX_WIDTH))
 }
 
 pub fn decode_shown(bytes: &[u8]) -> Option<Picture> {
@@ -137,7 +139,7 @@ pub fn poster(path: &Path) -> Option<Picture> {
     if let Some(picture) = cached(path) {
         return Some(picture);
     }
-    let image = crate::video::poster(path)?;
+    let image = if crate::reader::pdf::is_pdf(path) { crate::reader::pdf::poster(path) } else { crate::video::poster(path) }?;
     let picture = Picture { natural: (image.image.width, image.image.height), image };
     remember(path, &picture);
     Some(picture)

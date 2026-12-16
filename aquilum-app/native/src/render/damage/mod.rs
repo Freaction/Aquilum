@@ -7,7 +7,7 @@ mod region;
 mod sink;
 mod stack;
 
-use masonry::kurbo::{Affine, Rect, RoundedRect, Vec2};
+use masonry::kurbo::{Affine, Rect, RoundedRect};
 
 
 use super::scroll::{self, close};
@@ -49,6 +49,7 @@ pub struct Move {
     pub y: u16,
     pub w: u16,
     pub h: u16,
+    pub dx: i32,
     pub dy: i32,
 }
 
@@ -63,7 +64,7 @@ pub struct Tracker {
     stack: Vec<Level>,
     draws: Vec<Draw>,
     previous: Vec<Draw>,
-    forced: Option<Rect>,
+    forced: Vec<Rect>,
     regions: Vec<Region>,
     past: Vec<Past>,
     pub live: Vec<(u64, Rect, Affine, RoundedRect)>,
@@ -81,7 +82,7 @@ pub struct Tracker {
 
 impl Tracker {
     pub fn new() -> Self {
-        Tracker { frame: Rect::ZERO, stack: Vec::new(), draws: Vec::new(), previous: Vec::new(), forced: None, regions: Vec::new(), past: Vec::new(), live: Vec::new(), sprites: Vec::new(), sprite_draws: Vec::new(), blit: None, at: 0, plain: true, floats: Vec::new(), afloat: Vec::new(), floating: Vec::new(), #[cfg(test)] causes: Vec::new() }
+        Tracker { frame: Rect::ZERO, stack: Vec::new(), draws: Vec::new(), previous: Vec::new(), forced: Vec::new(), regions: Vec::new(), past: Vec::new(), live: Vec::new(), sprites: Vec::new(), sprite_draws: Vec::new(), blit: None, at: 0, plain: true, floats: Vec::new(), afloat: Vec::new(), floating: Vec::new(), #[cfg(test)] causes: Vec::new() }
     }
 
     pub fn forget(&mut self) {
@@ -99,7 +100,7 @@ impl Tracker {
         self.sprites.clear();
         self.sprite_draws.clear();
         self.blit = None;
-        self.forced = None;
+        self.forced.clear();
         self.at = 0;
         self.floats.clear();
         self.floating.clear();
@@ -108,7 +109,7 @@ impl Tracker {
             .map(|r| {
                 let bounds = r.viewport.scale_from_origin(scale);
                 let viewport = scroll::snap(bounds);
-                Region { id: r.id, bounds, viewport, offset: (r.offset * scale).round(), started: false, ended: false, blocked: false, band: (viewport.y0, viewport.y1), above: Vec::new() }
+                Region::new(r, bounds, viewport, scale)
             })
             .collect();
     }
@@ -121,33 +122,40 @@ impl Tracker {
             }
             self.draws.push(draw);
         }
-        self.draws.sort_unstable_by_key(|d| d.hash);
         let shifts: Vec<Option<f64>> = self.regions.iter().map(|r| self.shift(r)).collect();
         self.settle(&shifts);
         let mut rects = Vec::new();
-        rects.extend(self.forced);
+        rects.append(&mut self.forced);
         super::sprite::cover(&self.sprites);
+        let keys = |items: &[Draw], other: &[Draw]| {
+            let mut keys = Vec::new();
+            for (index, draw) in items.iter().enumerate() {
+                if other.get(index).is_none_or(|old| draw.hash != old.hash) {
+                    keys.push((draw.hash, index));
+                }
+            }
+            keys.sort_unstable();
+            keys
+        };
+        let current = keys(&self.draws, &self.previous);
+        let previous = keys(&self.previous, &self.draws);
         let (mut i, mut j) = (0, 0);
         let (mut added, mut gone) = (Vec::new(), Vec::new());
-        while i < self.draws.len() || j < self.previous.len() {
-            match (self.draws.get(i), self.previous.get(j)) {
-                (Some(a), Some(b)) if a.hash == b.hash => {
+        while i < current.len() || j < previous.len() {
+            match (current.get(i), previous.get(j)) {
+                (Some(a), Some(b)) if a.0 == b.0 => {
                     i += 1;
                     j += 1;
                 }
-                (Some(a), Some(b)) if a.hash < b.hash => {
-                    added.push(*a);
-                    i += 1;
-                }
-                (Some(a), None) => {
-                    added.push(*a);
+                (Some(a), b) if b.is_none_or(|b| a.0 < b.0) => {
+                    added.push(self.draws[a.1]);
                     i += 1;
                 }
                 (_, Some(b)) => {
-                    gone.push(*b);
+                    gone.push(self.previous[b.1]);
                     j += 1;
                 }
-                (None, None) => unreachable!(),
+                _ => unreachable!(),
             }
         }
         let calm = shifts.iter().all(Option::is_none);
@@ -175,7 +183,7 @@ impl Tracker {
     fn vanished(&self, draw: Draw, shifts: &[Option<f64>], rects: &mut Vec<Rect>) {
         let moved = draw.region.and_then(|id| self.regions.iter().zip(shifts).find(|(r, _)| r.id == id));
         if let Some((region, Some(dy))) = moved {
-            rects.push((draw.rect + Vec2::new(0.0, *dy)).intersect(region.viewport));
+            rects.push((draw.rect + region.delta(*dy)).intersect(region.viewport));
             return;
         }
         rects.push(draw.rect);
@@ -183,7 +191,7 @@ impl Tracker {
             if let Some(dy) = shift
                 && draw.region != Some(region.id)
             {
-                rects.push((draw.rect.intersect(region.viewport) + Vec2::new(0.0, *dy)).intersect(region.viewport));
+                rects.push((draw.rect.intersect(region.viewport) + region.delta(*dy)).intersect(region.viewport));
             }
         }
     }

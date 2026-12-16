@@ -21,7 +21,7 @@ use std::path::Path;
 
 pub use cfi::Point;
 pub use dom::{Dom, NodeId};
-pub use title::title;
+pub use title::label;
 
 pub struct Section {
     pub base: String,

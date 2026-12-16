@@ -30,6 +30,7 @@
     "selectAllMatches": "Select all matches",
     "closeSearch": "Close search",
     "insertBook": "Insert book",
+    "insertDocument": "Insert document",
     "insertTable": "Insert table",
     "insertFrontmatter": "Insert metadata",
     "commands": "Commands",
@@ -785,7 +786,8 @@
     "copying": "Copying files to the vault"
   },
   "reader": {
-    "pdf": {"previousPage": "Previous page", "nextPage": "Next page", "zoomOut": "Zoom out", "zoomIn": "Zoom in", "fitWidth": "Fit width", "fitPage": "Fit page", "error": "Could not open PDF"},
+    "pdf": {"ribbon": "Continuous scroll", "previousPage": "Previous page", "nextPage": "Next page", "zoomOut": "Zoom out", "zoomIn": "Zoom in", "fitWidth": "Fit width", "fitPage": "Fit page", "error": "Could not open PDF"},
+    "actualSize": "Back to 100%",
     "title": "Reader",
     "book": "Book",
     "settings": "Reading settings",
@@ -844,6 +846,8 @@
     "removePageCover": "Remove the page cover",
     "coverActions": "Cover actions",
     "read": "Read",
+    "open": "Open",
+    "note": "Note",
     "upload": "Upload a book",
     "coverAria": "Book cover",
     "uploadBookCover": "Upload the book cover",

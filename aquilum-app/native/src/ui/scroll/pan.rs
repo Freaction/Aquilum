@@ -4,17 +4,26 @@ use masonry::core::{
     PropertiesRef, RegisterCtx, ScrollDelta, Widget, WidgetPod,
 };
 use masonry::imaging::Painter;
-use masonry::kurbo::{Axis, Point, Size, Vec2};
+use masonry::kurbo::{Axis, Point, Rect, Size, Vec2};
 use masonry::layout::{LenReq, Length};
 
 #[derive(Default)]
 pub struct Pan {
     pub offset: f64,
+    viewport: super::Viewport,
     content: f64,
     width: f64,
 }
 
 impl Pan {
+    pub fn translation(&mut self, ctx: &ComposeCtx<'_>, rect: Rect) -> Vec2 {
+        if self.content <= self.width {
+            self.viewport = super::Viewport::default();
+            return Vec2::ZERO;
+        }
+        self.viewport.translation(ctx, rect, Axis::Horizontal, self.offset)
+    }
+
     pub fn width(&self) -> f64 {
         self.width
     }
@@ -90,7 +99,8 @@ impl Widget for HScroll {
     }
 
     fn compose(&mut self, ctx: &mut ComposeCtx<'_>) {
-        ctx.set_child_scroll_translation(&mut self.child, Vec2::new(-self.pan.offset, 0.0));
+        let shift = self.pan.translation(ctx, ctx.content_box());
+        ctx.set_animated_child_scroll_translation(&mut self.child, shift);
     }
 
     fn paint(&mut self, _ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, _painter: &mut Painter<'_>) {}

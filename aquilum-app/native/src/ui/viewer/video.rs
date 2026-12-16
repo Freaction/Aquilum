@@ -23,6 +23,11 @@ impl Viewer {
         self.path().and_then(|path| video::state(path))
     }
 
+    #[cfg(test)]
+    pub fn full_button(&self) -> masonry::kurbo::Rect {
+        self.controls().place(Control::Full)
+    }
+
     pub(super) fn controls(&self) -> Controls {
         Controls { frame: self.size.to_rect(), radius: 0.0, full: !self.tab }
     }

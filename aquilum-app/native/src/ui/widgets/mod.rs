@@ -2,6 +2,7 @@ mod buttons;
 mod appear;
 mod caption;
 mod collapse;
+mod control_bar;
 mod countdown;
 mod document_item;
 mod items;
@@ -12,6 +13,7 @@ mod sash;
 mod size;
 mod tip;
 
+pub use control_bar::ControlBar;
 pub use buttons::*;
 pub use appear::*;
 pub use caption::Caption;

@@ -1,16 +1,10 @@
-use super::attachments::MEDIA_EXTENSIONS;
+use super::attachments::{BOOK_EXTENSIONS, MEDIA_EXTENSIONS};
 use super::error::FileCommandError;
 use super::models::{FileItem, FileItemType};
-use crate::search::paths::is_hidden_name;
+use crate::search::paths::{has_extension, is_hidden_name, is_markdown, is_note};
 use crate::text::collate;
 use std::fs;
 use std::path::Path;
-
-const DOCUMENT_EXTENSIONS: &[&str] = &["pdf", "epub", "mobi", "azw3", "fb2", "txt"];
-
-fn is_attachment(extension: &str) -> bool {
-    MEDIA_EXTENSIONS.contains(&extension) || DOCUMENT_EXTENSIONS.contains(&extension)
-}
 
 pub fn read_directory_impl(path: &Path) -> Result<Vec<FileItem>, FileCommandError> {
     let mut items = Vec::new();
@@ -45,16 +39,8 @@ pub fn read_directory_impl(path: &Path) -> Result<Vec<FileItem>, FileCommandErro
             continue;
         }
 
-        let extension = path
-            .extension()
-            .and_then(|value| value.to_str())
-            .map(|value| value.to_ascii_lowercase());
-        let Some(extension) = extension else {
-            continue;
-        };
-
-        let is_markdown = extension == "md";
-        if !is_markdown && !is_attachment(extension.as_str()) {
+        let is_markdown = is_markdown(&path);
+        if !is_note(&path) && !has_extension(&path, MEDIA_EXTENSIONS) && !has_extension(&path, BOOK_EXTENSIONS) {
             continue;
         }
 

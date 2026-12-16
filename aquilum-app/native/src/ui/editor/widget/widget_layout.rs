@@ -114,7 +114,8 @@ impl TextEditor {
         self.place_grips(ctx);
         self.seat_cell(ctx);
         let (top, bottom) = super::visible(ctx.window_transform(), ctx.window_size());
-        if top < self.painted.0 || bottom > self.painted.1 {
+        let view = ctx.window_transform().inverse().transform_rect_bbox(ctx.window_clip());
+        if top.max(view.y0).max(0.0) < self.painted.0 || bottom.min(view.y1) > self.painted.1 {
             ctx.request_paint_only();
         }
         if std::mem::take(&mut self.doc.rebroke) {
@@ -129,7 +130,6 @@ impl TextEditor {
         if self.doc.growing() {
             crate::ui::timer::wake(ctx.widget_id(), std::time::Instant::now());
         }
-        let view = ctx.window_transform().inverse().transform_rect_bbox(ctx.window_clip());
         self.view = (view.y0, view.y1);
         self.doc.anchor_at(view.y0.max(0.0));
         let (keep, margin) = (self.doc.keep, bottom - top);

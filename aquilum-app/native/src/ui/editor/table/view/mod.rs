@@ -65,6 +65,7 @@ pub enum Line {
 
 #[derive(Default)]
 pub struct Overlay {
+    pub shown: Option<(f64, f64)>,
     pub selection: Option<Range2>,
     pub hover: Option<Hit>,
     pub line: Line,

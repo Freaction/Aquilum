@@ -128,7 +128,7 @@ impl Embeds {
                 stale = true;
             }
         }
-        if paths.iter().any(|p| is_markdown(p)) {
+        if paths.iter().any(|p| is_markdown(p) || super::book::is_book(p)) {
             self.0.books.epoch.fetch_add(1, Ordering::AcqRel);
             stale = true;
         }

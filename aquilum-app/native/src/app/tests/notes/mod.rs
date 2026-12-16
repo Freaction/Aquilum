@@ -2,6 +2,7 @@ use super::*;
 
 mod book_file;
 mod cover;
+mod document_card;
 mod cover_narrow;
 mod cover_render;
 mod find;

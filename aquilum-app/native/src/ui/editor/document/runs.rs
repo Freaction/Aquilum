@@ -44,6 +44,11 @@ impl Document {
         self.book_head(i).or(code.filter(|&head| covers(head))).unwrap_or(i)
     }
 
+    pub(super) fn cards(&self, i: usize) -> Option<(usize, usize)> {
+        let head = self.book_head(i)?;
+        self.run_end(head).map(|(end, _)| (head, end))
+    }
+
     fn book_head(&self, i: usize) -> Option<usize> {
         let from = (0..=i).rev().take_while(|&j| self.blocks.get(j).0.quote > 0 || self.blank(j)).last()?;
         let mut head = (from..=i).find(|&j| self.book(j))?;

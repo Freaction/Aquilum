@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use aquilum_core::Core;
+use aquilum_core::files::attachments::resolve_attachments_impl;
 use aquilum_core::files::gate;
+use aquilum_core::search::wiki::target::is_attachment;
 use aquilum_core::files::error::FileCommandError;
 
 use crate::file_ops::{first_free, sanitize_file_name};
@@ -72,6 +74,27 @@ pub fn resolve(workspace: Option<&Path>, value: &str) -> Option<std::path::PathB
         return Some(path.to_path_buf());
     }
     Some(crate::paths::join(workspace?, value))
+}
+
+pub fn locate(root: &Path, document: &Path, source: &str) -> Option<PathBuf> {
+    let source = source.trim();
+    let source = source.strip_prefix("file:///").or_else(|| source.strip_prefix("file://")).unwrap_or(source);
+    let decoded = crate::paths::percent_decode(source);
+    let path = Path::new(&decoded);
+    if path.is_absolute() {
+        return path.is_file().then(|| path.to_path_buf());
+    }
+    let mut bases = std::iter::once(root).chain(document.ancestors().skip(1).take_while(|d| d.starts_with(root)));
+    bases.find_map(|base| Some(crate::paths::join(base, &decoded)).filter(|p| p.is_file()))
+}
+
+pub fn indexed(root: &Path, document: &Path, name: &str) -> Option<PathBuf> {
+    let near = document.parent().unwrap_or(root);
+    resolve_attachments_impl(root, near, vec![name.to_owned()]).into_iter().next().flatten().map(|p| root.join(p)).filter(|p| p.is_file())
+}
+
+pub fn find(root: &Path, document: &Path, source: &str) -> Option<PathBuf> {
+    locate(root, document, source).or_else(|| is_attachment(source).then(|| indexed(root, document, &crate::paths::percent_decode(source.trim()))).flatten())
 }
 
 #[cfg(test)]

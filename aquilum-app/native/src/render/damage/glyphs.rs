@@ -51,7 +51,7 @@ impl Tracker {
         h.0.write_u32(draw.font.index);
         h.0.write_u32(draw.font_size.to_bits());
         h.0.write_u8(u8::from(draw.hint));
-        h.affine(Affine::translate((0.0, self.lift(level.region))) * draw.transform);
+        h.affine(Affine::translate(self.lift(level.region)) * draw.transform);
         if let Some(g) = draw.glyph_transform {
             h.affine(g);
         }

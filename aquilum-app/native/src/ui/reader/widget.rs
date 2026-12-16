@@ -39,7 +39,7 @@ impl Widget for ReaderView {
     }
 
     fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
-        for control in &mut self.pdf_controls { ctx.register_child(control); }
+        self.pdf_bar.register(ctx);
         if let Some(button) = &mut self.quote_button {
             ctx.register_child(button);
         }
@@ -75,7 +75,7 @@ impl Widget for ReaderView {
     }
 
     fn children_ids(&self) -> ChildrenIds {
-        let mut ids: Vec<_> = self.pdf_controls.iter().map(WidgetPod::id).collect();
+        let mut ids = self.pdf_bar.ids();
         ids.extend(self.quote_button.as_ref().map(WidgetPod::id));
         ChildrenIds::from_slice(&ids)
     }

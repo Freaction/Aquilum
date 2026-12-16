@@ -1,5 +1,5 @@
 use masonry::core::BrushIndex;
-use masonry::kurbo::{Point, Rect};
+use masonry::kurbo::{Point, Rect, Shape, Stroke, Vec2};
 use masonry::parley::Layout;
 
 use super::super::markdown::{ACCENT, MUTED, ON_ACCENT, SUCCESS, TEXT};
@@ -7,6 +7,7 @@ use super::super::resolve::{Book, Fetch};
 use super::media::FULL;
 use super::metrics::{COVER_H, COVER_RADIUS, COVER_W};
 use super::panel::PAD;
+use super::tone::Paint;
 use super::{Drawing, Font, Item, Spec, Tone};
 use crate::i18n::{t, t_with};
 use crate::ui::tokens::size;
@@ -16,7 +17,6 @@ const ELLIPSIS: &str = "…";
 pub struct Row {
     pub book: Fetch<Book>,
     pub target: String,
-    pub title: String,
     pub line: usize,
 }
 
@@ -48,12 +48,24 @@ fn row(items: &mut Vec<Item>, hits: &mut Vec<(Rect, super::Action, Option<f64>)>
     };
     let cover = Rect::new(pad, top + pad, pad + COVER_W, top + pad + COVER_H).to_rounded_rect(COVER_RADIUS);
     items.push(Item::Fill(cover, Tone::CoverBg));
-    items.push(Item::Image(cover, book.cover.clone().unwrap_or_else(crate::images::default_book_cover), FULL));
+    match (&book.cover, &book.document) {
+        (Some(image), Some(_)) => {
+            items.push(Item::Image(cover, image.clone(), FULL));
+            items.push(Item::Path(cover.to_path(0.1), Paint::Tone(Tone::Border), Some(Stroke::new(size::BORDER_1))));
+        }
+        (None, Some(kind)) => {
+            let kind = make(&Spec::plain(kind, Font::Ui(size::BUTTON_FONT_SIZE as u8), MUTED));
+            let at = cover.center() - Vec2::new(f64::from(kind.width()), f64::from(kind.height())) / 2.0;
+            items.push(Item::Text(at, kind, String::new()));
+        }
+        (image, None) => items.push(Item::Image(cover, image.clone().unwrap_or_else(crate::images::default_book_cover), FULL)),
+    }
     let ui = size::FONT_SIZE_UI_BASE as u8;
-    let progress_text = book.pages.map_or_else(|| t("book.progressUnknown"), |(a, b)| t_with("book.progress", &[("current", &a.to_string()), ("total", &b.to_string())]));
+    let unknown = || if book.document.is_some() { String::new() } else { t("book.progressUnknown") };
+    let progress_text = book.pages.map_or_else(unknown, |(a, b)| t_with("book.progress", &[("current", &a.to_string()), ("total", &b.to_string())]));
     let done = book.pages.is_some_and(|(a, b)| b > 0 && a >= b);
     let progress = make(&Spec::plain(&progress_text, Font::Ui(ui), if done { SUCCESS } else { MUTED }));
-    let label = t("book.read");
+    let label = t(if book.document.is_some() { "book.open" } else { "book.read" });
     let button = book.linked.then(|| make(&Spec::plain(&label, Font::Ui(size::BUTTON_FONT_SIZE as u8), ON_ACCENT)));
     let inset = size::BUTTON_XS_PADDING_X + size::BUTTON_LABEL_PADDING_X;
     let button_w = button.as_ref().map_or(0.0, |b| f64::from(b.width()) + inset * 2.0);
@@ -62,26 +74,31 @@ fn row(items: &mut Vec<Item>, hits: &mut Vec<(Rect, super::Action, Option<f64>)>
     let text_x = pad + COVER_W + pad;
     let text_w = (right - side - pad - text_x).max(1.0);
     let title_brush = if book.linked { ACCENT } else { TEXT };
-    let title = clipped(&entry.title, text_w, |s| Spec::plain(s, Font::Editor, title_brush.clone()), make);
-    let author_text = if book.author.is_empty() { t("book.author") } else { book.author.clone() };
+    let title = clipped(&book.title, text_w, |s| Spec::plain(s, Font::Editor, title_brush.clone()), make);
+    let author_text = match &book.document {
+        Some(kind) => kind.clone(),
+        None if book.author.is_empty() => t("book.author"),
+        None => book.author.clone(),
+    };
     let author = clipped(&author_text, text_w, |s| Spec::plain(s, Font::Editor, MUTED), make);
     let leading = leading_below(&title) + leading_above(&author);
     let th = f64::from(title.height()) - leading + size::SPACE_12;
     let block = th + f64::from(author.height());
     let ty = top + pad + (COVER_H - block) / 2.0;
+    let read = book.file.clone().map(|file| super::Action::Read { file, page: book.page.clone() });
     if book.linked {
         let shown = title.lines().next().map_or(0, |l| l.text_range().end);
-        hits.extend(super::link_hits(&title, Point::new(text_x, ty), &[(0..shown, entry.target.clone())]));
+        let open = read.clone().filter(|_| book.document.is_some());
+        let links = super::link_hits(&title, Point::new(text_x, ty), &[(0..shown, entry.target.clone())]);
+        hits.extend(links.into_iter().map(|(rect, link, line)| (rect, open.clone().unwrap_or(link), line)));
     }
-    items.push(Item::Text(Point::new(text_x, ty), title, entry.title.clone()));
+    items.push(Item::Text(Point::new(text_x, ty), title, book.title.clone()));
     items.push(Item::Text(Point::new(text_x, ty + th), author, author_text));
     if let Some(button) = button {
         let rect = Rect::new(right - button_w, top + pad, right, top + pad + size::BUTTON_XS_HEIGHT);
         let label_y = rect.y0 + (size::BUTTON_XS_HEIGHT - f64::from(button.height())) / 2.0;
         items.push(Item::Button(rect.to_rounded_rect(size::BUTTON_XS_RADIUS), book.file.is_some()));
-        if let Some(file) = &book.file {
-            hits.push((rect, super::Action::Read { file: file.clone(), page: book.page.clone() }, None));
-        }
+        hits.extend(read.map(|read| (rect, read, None)));
         let text = Item::Text(Point::new(rect.x0 + inset, label_y), button, label);
         items.push(if book.file.is_some() { text } else { Item::Dim(Box::new(text)) });
     }
@@ -139,8 +156,8 @@ mod tests {
             layout.break_all_lines(None);
             layout
         };
-        let book = Book { title: "Название".into(), linked: false, author: "Автор".into(), cover: None, pages: None, file: None, page: None };
-        let rows = [Row { book: Fetch::Ready(book), target: "Название".into(), title: "Название".into(), line: 0 }];
+        let book = Book { title: "Название".into(), linked: false, author: "Автор".into(), cover: None, pages: None, file: None, page: None, document: None };
+        let rows = [Row { book: Fetch::Ready(book), target: "Название".into(), line: 0 }];
         let drawing = books(&rows, 600.0, &mut make);
         let at = |text: &str| drawing.items.iter().find_map(|i| match i { Item::Text(p, l, t) if t == text => Some((p.y, l)), _ => None }).unwrap();
         let ((title_y, title), (author_y, author)) = (at("Название"), at("Автор"));

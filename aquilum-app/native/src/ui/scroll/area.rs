@@ -1,5 +1,5 @@
 use masonry::core::{LayoutCtx, NewWidget, Widget, WidgetMut, WidgetPod};
-use masonry::kurbo::{Axis, Size, Vec2};
+use masonry::kurbo::{Axis, Size};
 use masonry::layout::{LenDef, Length, SizeDef};
 
 use super::Scrolled;
@@ -18,15 +18,12 @@ pub struct ScrollArea<W: Widget> {
     pub(super) fill: bool,
     pub(super) announce: bool,
     pub(super) bar: Scrollbar,
-    pub(super) published: Option<u64>,
+    pub(super) published: super::Viewport,
     pub(super) thumb: masonry::peniko::ImageBrush,
 }
 
 impl<W: Widget> Drop for ScrollArea<W> {
     fn drop(&mut self) {
-        if let Some(id) = self.published {
-            crate::render::scroll::forget(id);
-        }
         crate::render::sprite::forget(&self.thumb);
     }
 }
@@ -54,7 +51,7 @@ impl<W: Widget> ScrollArea<W> {
             fill: false,
             announce: false,
             bar: Scrollbar::new(axis),
-            published: None,
+            published: super::Viewport::default(),
             thumb: crate::render::sprite::marker(),
         }
     }
@@ -147,10 +144,6 @@ impl<W: Widget> ScrollArea<W> {
 
     pub(super) fn span(&self) -> Span {
         Span { track: Scrollbar::edge(self.axis, self.viewport), viewport: self.view(), content: self.content, offset: self.offset }
-    }
-
-    pub(super) fn shift(&self, offset: f64) -> Vec2 {
-        self.axis.pack_vec2(-offset, 0.0)
     }
 
     pub(super) fn clamp(&mut self) {

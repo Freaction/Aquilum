@@ -80,7 +80,7 @@ impl Document {
         self.anchor = self.placed.then_some((offset, y));
     }
 
-    pub(super) fn start(&self, line: usize) -> usize {
+    pub fn start(&self, line: usize) -> usize {
         self.base + self.lines.start(line)
     }
 

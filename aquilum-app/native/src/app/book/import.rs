@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use masonry::app::RenderRoot;
 
 use super::super::{App, jobs};
-use super::BOOK_EXTENSIONS;
+use super::{ATTACHMENTS, BOOK_EXTENSIONS, is_document};
 use crate::frontmatter::{self, BOOK_COVER, BOOK_FILE, COVER, PAGE_COVER, PAGE_COVER_POSITION, PAGES, READ_PERCENT};
 use crate::ui::widgets::TextButton;
 use crate::vault_files::{self, Source};
@@ -14,7 +14,7 @@ pub(in crate::app) enum Picked {
     CloudVault(PathBuf),
     PageCover(PathBuf, PathBuf),
     BookCover(PathBuf, PathBuf),
-    NoteImage(PathBuf, PathBuf),
+    Attachment(PathBuf, PathBuf),
     Book(PathBuf, Option<PathBuf>),
     Pdf(PathBuf, crate::native_dialog::Destination),
     Exported(Result<(), String>),
@@ -24,8 +24,12 @@ pub(in crate::app) enum Picked {
 
 const BYTES_PER_PAGE: u64 = 1024;
 
+pub(in crate::app) fn synthetic_total(bytes: u64) -> u32 {
+    u32::try_from(bytes.div_ceil(BYTES_PER_PAGE).max(1)).unwrap_or(u32::MAX)
+}
+
 pub(in crate::app) fn synthetic_pages(existing: Option<&str>, bytes: u64) -> String {
-    let total = u32::try_from(bytes.div_ceil(BYTES_PER_PAGE).max(1)).unwrap_or(u32::MAX);
+    let total = synthetic_total(bytes);
     let current = existing
         .and_then(frontmatter::parse_pages)
         .map_or(0, |(current, known)| ((f64::from(current) / f64::from(known)).clamp(0.0, 1.0) * f64::from(total)).round() as u32);
@@ -50,7 +54,7 @@ impl App {
     pub(super) fn pick_book(&mut self, root: &mut RenderRoot) {
         let Some(note) = self.note.as_ref().map(|n| n.path.clone()) else { return };
         self.set_book_busy(root, true);
-        self.pick(move || Some(Picked::Book(note, crate::native_dialog::pick_file("Books", &BOOK_EXTENSIONS))));
+        self.pick(move || Some(Picked::Book(note, crate::native_dialog::pick_file("Books", BOOK_EXTENSIONS))));
     }
 
     pub(in crate::app) fn pick(&self, choose: impl FnOnce() -> Option<Picked> + Send + 'static) {
@@ -81,8 +85,16 @@ impl App {
     }
 
     pub(in crate::app) fn pick_image(&self, picked: fn(PathBuf, PathBuf) -> Picked) {
+        self.pick_attachment("Images", crate::images::EXTENSIONS.to_vec(), picked);
+    }
+
+    pub(in crate::app) fn pick_document(&self) {
+        self.pick_attachment("Documents", ATTACHMENTS.iter().copied().filter(|extension| is_document(Path::new(&format!("a.{extension}")))).collect(), Picked::Attachment);
+    }
+
+    fn pick_attachment(&self, filter: &'static str, extensions: Vec<&'static str>, picked: fn(PathBuf, PathBuf) -> Picked) {
         let Some(note) = self.note.as_ref().map(|n| n.path.clone()) else { return };
-        self.pick(move || Some(picked(note, crate::native_dialog::pick_file("Images", &crate::images::EXTENSIONS)?)));
+        self.pick(move || Some(picked(note, crate::native_dialog::pick_file(filter, &extensions)?)));
     }
 
     pub(in crate::app) fn on_picked(&mut self, root: &mut RenderRoot, picked: Picked) -> bool {
@@ -101,7 +113,7 @@ impl App {
                     self.set_fields(root, &[(BOOK_COVER, relative)]);
                 }
             }
-            Picked::NoteImage(note, file) if current(&note) => {
+            Picked::Attachment(note, file) if current(&note) => {
                 self.insert_media(root, &[Source::Path(&file)], None);
             }
             Picked::Book(note, file) => {
@@ -114,7 +126,7 @@ impl App {
             Picked::Exported(written) => self.pdf_written(root, written),
             #[cfg(any(target_os = "android", test))]
             Picked::Shared(title, text, files) => return self.save_shared(root, title.as_deref(), &text, &files),
-            Picked::PageCover(..) | Picked::BookCover(..) | Picked::NoteImage(..) | Picked::Pdf(..) => {}
+            Picked::PageCover(..) | Picked::BookCover(..) | Picked::Attachment(..) | Picked::Pdf(..) => {}
         }
         false
     }

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use aquilum_core::bases::Elsewhere;
 use aquilum_core::files::gate;
 use aquilum_core::history::Source;
-use aquilum_core::search::paths::{is_markdown, is_plain_text};
+use aquilum_core::search::paths::is_note;
 use aquilum_core::search::wiki::target::split;
 use masonry::app::RenderRoot;
 
@@ -42,10 +42,9 @@ impl App {
             Some(Elsewhere::Twins(_) | Elsewhere::Unknown(_)) => None,
         };
         if let Some((base, inner)) = &place {
-            let attachment = crate::vault_files::resolve(Some(base.as_path()), split(inner).note).filter(|file| file.is_file() && !is_markdown(file) && !is_plain_text(file));
-            if let Some(file) = attachment {
-                system::open(&file.to_string_lossy());
-                return false;
+            let document = self.note.as_ref().map_or(base.as_path(), |note| &note.path);
+            if let Some(file) = crate::vault_files::find(base, document, split(inner).note).filter(|file| !is_note(file)) {
+                return self.open_at(root, file, new_tab, None);
             }
             if split(inner).note.is_empty() && *base != home {
                 return self.switch_workspace(root, base.clone()).title;

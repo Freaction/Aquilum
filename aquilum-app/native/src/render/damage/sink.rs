@@ -41,9 +41,9 @@ impl PaintSink for Tracker {
         let isolated = group.mask.is_some() || !group.filters.is_empty();
         if isolated {
             let area = level.clip.intersect(rect);
-            self.forced = Some(self.forced.map_or(area, |f| f.union(area)));
-            if let Some(region) = level.region {
-                self.regions[region].blocked = true;
+            self.forced.push(area);
+            if let Some(i) = level.region {
+                self.regions[i].above.push(area);
             }
         }
         self.push(h.finish(), rect, isolated || group.composite.alpha < 1.0 || group.composite.blend != BlendMode::default(), false);
@@ -60,7 +60,7 @@ impl PaintSink for Tracker {
         }
         let level = self.top();
         let mut h = H::new(1);
-        h.affine(Affine::translate((0.0, self.lift(level.region))) * draw.transform);
+        h.affine(Affine::translate(self.lift(level.region)) * draw.transform);
         h.geometry(&draw.shape);
         h.brush(&draw.brush, draw.brush_transform);
         h.composite(draw.composite);
@@ -102,14 +102,10 @@ impl PaintSink for Tracker {
         }
         let steady = self.steady(&draw.shape, draw.transform, &draw.brush, 0.0);
         let opaque = matches!(draw.brush, BrushRef::Solid(c) if c.components[3] >= 1.0) && draw.composite.alpha >= 1.0 && draw.composite.blend == BlendMode::default();
-        if let (true, false, Some((y0, y1))) = (opaque, level.faded, steady) {
+        if let (true, false, Some(inner)) = (opaque, level.faded, steady) {
             let cover = bounds.intersect(level.clip);
             for region in self.regions.iter_mut().filter(|r| !r.started) {
-                let vp = region.viewport;
-                let middle = (vp.y0 + vp.y1) / 2.0;
-                if cover.x0 <= vp.x0 + 0.5 && cover.x1 + 0.5 >= vp.x1 && y0 <= middle && y1 >= middle {
-                    region.occlude(y0, y1);
-                }
+                region.occlude(cover, inner);
             }
         }
         self.add(h, bounds, steady, Self::solid_key(&draw));
@@ -121,7 +117,7 @@ impl PaintSink for Tracker {
             return;
         }
         let mut h = H::new(2);
-        h.affine(Affine::translate((0.0, self.lift(self.top().region))) * draw.transform);
+        h.affine(Affine::translate(self.lift(self.top().region)) * draw.transform);
         h.geometry(&draw.shape);
         h.brush(&draw.brush, draw.brush_transform);
         h.composite(draw.composite);
@@ -139,7 +135,7 @@ impl PaintSink for Tracker {
     fn blurred_rounded_rect(&mut self, draw: BlurredRoundedRect) {
         self.call(draw.composite);
         let mut h = H::new(4);
-        h.affine(Affine::translate((0.0, self.lift(self.top().region))) * draw.transform);
+        h.affine(Affine::translate(self.lift(self.top().region)) * draw.transform);
         h.rect(draw.rect);
         h.f64(draw.radius);
         h.f64(draw.std_dev);

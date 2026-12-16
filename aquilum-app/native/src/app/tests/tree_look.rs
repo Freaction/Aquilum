@@ -62,3 +62,17 @@ fn the_guide_of_an_open_folder_runs_through_the_gaps_between_rows() {
         assert_ne!(pixels[row + x], pixels[row + x + 4], "линия рвётся в зазоре на y {y}");
     }
 }
+
+#[test]
+fn an_empty_tab_has_the_background_of_a_note() {
+    let mut h = Harness::new();
+    let note = h.write_note("Заметка.md", "");
+    h.open(note);
+    let sample = |h: &mut Harness| pixels(h)[H as usize * 3 / 4 * W as usize + W as usize / 2] & 0xff_ffff;
+    let page = sample(&mut h);
+    h.app.new_tab(&mut h.root);
+    for _ in 0..3 {
+        h.step();
+    }
+    assert_eq!(format!("{:06x}", sample(&mut h)), format!("{page:06x}"), "пустая вкладка другого цвета");
+}

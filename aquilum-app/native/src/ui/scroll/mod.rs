@@ -1,5 +1,6 @@
 mod area;
 pub mod bar;
+mod drag;
 mod glide;
 mod input;
 mod pan;
@@ -9,7 +10,35 @@ mod widget;
 mod tests;
 
 pub use area::ScrollArea;
+pub use drag::{Drag, Motion};
 pub use pan::{HScroll, Pan};
+
+use masonry::kurbo::{Axis, Rect, Vec2};
+
+#[derive(Default)]
+pub(super) struct Viewport(Option<u64>);
+
+impl Viewport {
+    pub(super) fn publish(&mut self, id: u64, bounds: Rect, axis: Axis, offset: f64) {
+        crate::render::scroll::publish(id, bounds, axis, offset);
+        self.0 = Some(id);
+    }
+
+    fn translation(&mut self, ctx: &masonry::core::ComposeCtx<'_>, rect: Rect, axis: Axis, offset: f64) -> Vec2 {
+        let scale = ctx.scale_factor();
+        let offset = (offset * scale).round() / scale;
+        self.publish(ctx.widget_id().to_raw(), ctx.window_transform().transform_rect_bbox(rect), axis, offset);
+        axis.pack_vec2(-offset, 0.0)
+    }
+}
+
+impl Drop for Viewport {
+    fn drop(&mut self) {
+        if let Some(id) = self.0 {
+            crate::render::scroll::forget(id);
+        }
+    }
+}
 
 pub const PAGE: f64 = 0.875;
 

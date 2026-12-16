@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use aquilum_core::recent::Recent;
 
 use super::Inner;
+use crate::vault_files::{find, indexed};
 use crate::ui::editor::resolve::{Fetch, Media};
 
 const RECENT: usize = 24;
@@ -51,22 +52,6 @@ pub(super) fn remember(key: String, media: &Media) {
     LOADED.lock().unwrap_or_else(|e| e.into_inner()).put(key, (path, media.video), 0);
 }
 
-pub(super) fn locate(inner: &Inner, source: &str) -> Option<PathBuf> {
-    let source = source.trim();
-    let source = source.strip_prefix("file:///").or_else(|| source.strip_prefix("file://")).unwrap_or(source);
-    let decoded = crate::paths::percent_decode(source);
-    let path = Path::new(&decoded);
-    if path.is_absolute() {
-        return path.is_file().then(|| path.to_path_buf());
-    }
-    let mut bases = std::iter::once(inner.root.as_path()).chain(inner.document.ancestors().skip(1).take_while(|d| d.starts_with(&inner.root)));
-    bases.find_map(|base| Some(crate::paths::join(base, &decoded)).filter(|p| p.is_file()))
-}
-
-fn indexed(inner: &Inner, name: &str) -> Option<PathBuf> {
-    aquilum_core::files::attachments::resolve_attachments_impl(&inner.root, inner.document.parent().unwrap_or(&inner.root), vec![name.to_owned()]).into_iter().next().flatten().map(|p| inner.root.join(p)).filter(|p| p.is_file())
-}
-
 fn download(inner: &Inner, url: &str) -> Option<PathBuf> {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::hash::DefaultHasher::new();
@@ -111,9 +96,9 @@ pub(super) fn load(inner: &Inner, source: &str, wiki: bool) -> Fetch<Media> {
         }
         download(inner, source)
     } else if wiki {
-        indexed(inner, source)
+        indexed(&inner.root, &inner.document, source)
     } else {
-        locate(inner, source).or_else(|| indexed(inner, &crate::paths::percent_decode(source.trim())))
+        find(&inner.root, &inner.document, source)
     };
     let Some(path) = path else { return Fetch::Missing(source.to_owned()) };
     let picture = if video { crate::images::poster(&path) } else { crate::images::picture(&path) };

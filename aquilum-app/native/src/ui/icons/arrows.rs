@@ -18,6 +18,7 @@ pub const ARROW_LEFT: Icon = Icon::named("arrow-left");
 pub const ARROW_RIGHT: Icon = Icon::named("arrow-right");
 pub const ARROW_UP_RIGHT: Icon = Icon::named("arrow-up-right");
 pub const UNFOLD_VERTICAL: Icon = Icon::named("unfold-vertical");
+pub const UNFOLD_HORIZONTAL: Icon = Icon::named("unfold-horizontal");
 pub const MOVE_HORIZONTAL: Icon = Icon::named("move-horizontal");
 pub const MOVE_DIAGONAL: Icon = Icon::named("move-diagonal-2");
 pub const SHUFFLE: Icon = Icon::named("shuffle");

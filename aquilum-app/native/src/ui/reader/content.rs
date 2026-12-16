@@ -32,13 +32,13 @@ impl Content {
     pub fn next(&mut self) -> bool {
         match self {
             Self::Flow(s) => s.next(),
-            Self::Pdf(s) => s.turn(true),
+            Self::Pdf(s) => s.step(true),
         }
     }
     pub fn prev(&mut self) -> bool {
         match self {
             Self::Flow(s) => s.prev(),
-            Self::Pdf(s) => s.turn(false),
+            Self::Pdf(s) => s.step(false),
         }
     }
     pub fn needs_layout(&self) -> bool {
@@ -47,7 +47,7 @@ impl Content {
     pub fn ensure(&mut self, view: Size, settings: &Settings, dpi: f64, fcx: &mut FontContext, lcx: &mut LayoutContext<BrushIndex>) {
         match self {
             Self::Flow(s) => s.ensure(view, settings, fcx, lcx),
-            Self::Pdf(s) => s.ensure(view, dpi),
+            Self::Pdf(s) => s.ensure(view, settings.scrolled, dpi),
         }
     }
     pub fn scroll_by(&mut self, delta: f64) -> bool {

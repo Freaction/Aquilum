@@ -28,6 +28,10 @@ pub use offscreen::offscreen;
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 pub use pixels::from_bgrx;
 pub use pixels::{brush, from_rgba, unpremultiply};
+#[cfg(test)]
+pub fn pixels_alive(id: u64) -> bool {
+    pixels::lookup(id).is_some()
+}
 pub use renderer::Renderer;
 pub use surface::Surfaces;
 #[cfg(not(target_os = "android"))]

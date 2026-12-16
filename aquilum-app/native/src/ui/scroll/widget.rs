@@ -137,15 +137,10 @@ impl<W: Widget> Widget for ScrollArea<W> {
 
     fn compose(&mut self, ctx: &mut ComposeCtx<'_>) {
         self.clamp();
-        let scale = ctx.scale_factor();
-        let offset = (self.offset * scale).round() / scale;
-        let shift = self.shift(offset);
+        let shift = self.published.translation(ctx, self.viewport.to_rect(), self.axis, self.offset);
         ctx.set_animated_child_scroll_translation(&mut self.child, shift);
         if self.axis == Axis::Vertical {
             aq_trace::counter("прокрутка: смещение", self.offset);
-            let id = ctx.widget_id().to_raw();
-            crate::render::scroll::publish(id, ctx.window_transform().transform_rect_bbox(self.viewport.to_rect()), offset);
-            self.published = Some(id);
         }
     }
 

@@ -55,6 +55,18 @@ fn pdf_progress_survives_close_reopen_and_application_restart() {
 }
 
 #[test]
+fn a_hidden_window_keeps_no_pdf_frames_until_it_is_drawn_again() {
+    let mut h = Harness::new();
+    let (file, _) = pdf_note(&h);
+    open_book(&mut h, &file, None);
+    wait_pdf(&mut h);
+    h.app.forget(crate::app::Moment::Hide, &mut h.root);
+    assert!(reading(&h, ReaderView::pdf_released), "hiding the window renders the PDF again");
+    let _ = h.root.redraw();
+    wait_pdf(&mut h);
+}
+
+#[test]
 fn pdf_can_resume_without_a_book_note_and_zoom_does_not_scale_the_interface() {
     let mut h = Harness::new();
     let (file, _) = pdf_note(&h);

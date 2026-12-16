@@ -144,10 +144,12 @@ pub fn markdown_files(root: &Path) -> impl Iterator<Item = PathBuf> {
         .map(DirEntry::into_path)
 }
 
+pub fn has_extension(path: &Path, known: &[&str]) -> bool {
+    path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| known.iter().any(|known| extension.eq_ignore_ascii_case(known)))
+}
+
 pub fn is_markdown(path: &Path) -> bool {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
+    has_extension(path, &["md"])
 }
 
 pub fn is_note(path: &Path) -> bool {
@@ -155,9 +157,7 @@ pub fn is_note(path: &Path) -> bool {
 }
 
 pub fn is_plain_text(path: &Path) -> bool {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("txt"))
+    has_extension(path, &["txt"])
 }
 
 pub fn is_hidden_name(name: &OsStr) -> bool {

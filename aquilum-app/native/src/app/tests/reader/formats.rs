@@ -7,7 +7,7 @@ fn position(h: &Harness) -> (u32, String, f64) {
 
 #[test]
 fn every_book_format_saves_and_resumes_after_application_restart() {
-    for extension in crate::app::book::BOOK_EXTENSIONS {
+    for &extension in crate::app::book::BOOK_EXTENSIONS {
         let mut h = Harness::new();
         let file = h.vault.path().join(format!("book.{extension}"));
         std::fs::write(&file, crate::reader::tests::sample_book(extension)).unwrap();

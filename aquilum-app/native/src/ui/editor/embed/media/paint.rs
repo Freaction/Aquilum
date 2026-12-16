@@ -3,7 +3,7 @@ use masonry::kurbo::{Affine, BezPath, Circle, Rect, RoundedRect, Stroke, Vec2};
 use masonry::parley::Alignment;
 use masonry::peniko::Color;
 
-use super::{BAR_PAD, HANDLE, MediaHit, MediaOverlay, MediaView, PLAY, zoom_button};
+use super::{HANDLE, MediaHit, MediaOverlay, MediaView, PLAY};
 use crate::ui::icons::{self, Icon};
 use crate::ui::menu::box_shadow;
 use crate::ui::theme;
@@ -150,10 +150,4 @@ fn paint_button(painter: &mut Painter<'_>, rect: Rect, icon: Icon, active: bool)
     let tm = theme::current();
     let color = if active { tm.icon_primary } else { tm.icon_secondary };
     paint_glyph(painter, rect, icon, active.then_some(tm.bg_surface_overlay), color, ICON, ICON_STROKE);
-}
-
-pub fn paint_zoom(painter: &mut Painter<'_>, frame: Rect, active: bool) {
-    let button = zoom_button(frame);
-    paint_bar(painter, button.inset(BAR_PAD));
-    paint_button(painter, button, icons::MAXIMIZE, active);
 }

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use masonry::app::RenderRoot;
-use masonry::core::{ErasedAction, NewWidget, Widget};
+use masonry::core::{ErasedAction, NewWidget, Widget, WidgetId};
 use uuid::Uuid;
 
 use crate::app::{App, Outcome};
@@ -9,22 +9,23 @@ use crate::tabs::Book;
 use crate::ui::Page;
 use crate::ui::handle::Handle;
 use crate::ui::note::bar::Bar;
-use crate::ui::viewer::{Viewer, ViewerAction};
-use crate::ui::widgets::Slot;
+use crate::ui::viewer::{CONTROLS, Viewer, ViewerAction};
+use crate::ui::widgets::{Pressed, Slot};
 
 pub(in crate::app) struct MediaTab {
     pub(super) tab: Uuid,
     pub(super) file: PathBuf,
     pub(in crate::app) view: Handle<Viewer>,
+    pub(in crate::app) controls: Vec<WidgetId>,
     pub(in crate::app) bar: Bar,
 }
 
 impl App {
     pub(super) fn show_media(&mut self, root: &mut RenderRoot, tab: Uuid, book: &Book) -> bool {
-        let view = Viewer::tab(book.file.clone());
+        let (view, controls) = Viewer::tab(book.file.clone());
         let handle = Handle::of(&view);
         let Some(bar) = self.reader_page(root, view, &book.label(), "fileTree.fileActions") else { return false };
-        self.viewer = Some(MediaTab { tab, file: book.file.clone(), view: handle, bar });
+        self.viewer = Some(MediaTab { tab, file: book.file.clone(), view: handle, controls, bar });
         true
     }
 
@@ -38,9 +39,13 @@ impl App {
         Some(bar)
     }
 
-    pub(super) fn on_media_action(&mut self, root: &mut RenderRoot, action: &ErasedAction) -> Outcome {
+    pub(super) fn on_media_action(&mut self, root: &mut RenderRoot, id: WidgetId, action: &ErasedAction) -> Outcome {
         if let Some(ViewerAction::Full(request)) = action.downcast_ref::<ViewerAction>() {
             self.on_editor_request(root, request.clone());
+        }
+        let control = self.viewer.as_ref().and_then(|shown| shown.controls.iter().position(|&control| control == id));
+        if let Some(index) = control.filter(|_| action.downcast_ref::<Pressed>().is_some()) {
+            self.reader_zoom(root, CONTROLS[index]);
         }
         Outcome::default()
     }

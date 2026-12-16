@@ -43,8 +43,8 @@ pub fn indented(line: &str) -> bool {
 pub fn callout(line: &str, marker: usize) -> Option<Block> {
     let found = syntax::callout(line, marker)?;
     let kind = match found.name.as_str() {
+        _ if found.is_card() => Callout::Book,
         "quote" => Callout::Quote,
-        "book" => Callout::Book,
         name => Callout::Typed(panel::kind(name)),
     };
     Some(Block::Callout { range: found.range, kind })

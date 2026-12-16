@@ -30,6 +30,7 @@
     "selectAllMatches": "Выделить все совпадения",
     "closeSearch": "Закрыть поиск",
     "insertBook": "Вставить книгу",
+    "insertDocument": "Вставить документ",
     "insertTable": "Вставить таблицу",
     "insertFrontmatter": "Вставить метаданные",
     "commands": "Команды",
@@ -793,7 +794,8 @@
     "copying": "Копируем файлы в базу"
   },
   "reader": {
-    "pdf": {"previousPage": "Предыдущая страница", "nextPage": "Следующая страница", "zoomOut": "Уменьшить", "zoomIn": "Увеличить", "fitWidth": "По ширине", "fitPage": "Страница целиком", "error": "Не удалось открыть PDF"},
+    "pdf": {"ribbon": "Лента", "previousPage": "Предыдущая страница", "nextPage": "Следующая страница", "zoomOut": "Уменьшить", "zoomIn": "Увеличить", "fitWidth": "По ширине", "fitPage": "Страница целиком", "error": "Не удалось открыть PDF"},
+    "actualSize": "Вернуть 100%",
     "title": "Читалка",
     "book": "Книга",
     "settings": "Настройки чтения",
@@ -856,6 +858,8 @@
     "removePageCover": "Удалить обложку страницы",
     "coverActions": "Действия с обложкой",
     "read": "Читать",
+    "open": "Открыть",
+    "note": "Заметка",
     "upload": "Загрузить книгу",
     "coverAria": "Обложка книги",
     "uploadBookCover": "Загрузить обложку книги",

@@ -20,6 +20,7 @@ impl App {
             Request::TableMenu { at, commands } => self.open_table_menu(root, at, commands),
             Request::Suggest(view) => self.show_suggest(root, view),
             Request::Commands { editor, caret, slash } => self.open_commands(root, editor, caret, slash),
+            Request::Read { file, page: None } => return self.open_in(root, file, true),
             Request::Read { file, page } => self.open_reader(root, super::reader::Opening { file, page, quote: None }),
             Request::ToggleTask { target, line } => self.toggle_task_in_file(root, &target, line),
             Request::View(image, path) => self.open_viewer(root, Viewer::image(image, path)),

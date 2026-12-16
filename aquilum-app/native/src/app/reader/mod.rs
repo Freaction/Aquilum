@@ -143,11 +143,11 @@ impl App {
     }
 
     pub(super) fn owns_reader_widget(&self, id: WidgetId) -> bool {
-        self.viewer.as_ref().is_some_and(|shown| id == shown.view.id()) || self.reader.as_ref().is_some_and(|state| id == state.view.id() || state.ids.contains(id))
+        self.viewer.as_ref().is_some_and(|shown| id == shown.view.id() || shown.controls.contains(&id)) || self.reader.as_ref().is_some_and(|state| id == state.view.id() || state.ids.contains(id))
     }
 
     pub(super) fn on_reader_action(&mut self, root: &mut RenderRoot, id: WidgetId, action: &ErasedAction) -> Outcome {
-        let Some(state) = &self.reader else { return self.on_media_action(root, action) };
+        let Some(state) = &self.reader else { return self.on_media_action(root, id, action) };
         let pressed = action.downcast_ref::<Pressed>().is_some();
         match action.downcast_ref::<ReaderAction>() {
             Some(ReaderAction::QuoteRef(cfi)) => {
@@ -172,6 +172,10 @@ impl App {
                 }
             }
             None if pressed && state.ids.pdf.contains(&id) => {
+                if state.ids.pdf.last() == Some(&id) {
+                    self.switch_flow(root);
+                    return Outcome::default();
+                }
                 let index = state.ids.pdf.iter().position(|&control| control == id).unwrap_or_default();
                 state.view.edit(root, |mut v| ReaderView::pdf_control(&mut v, index));
             }

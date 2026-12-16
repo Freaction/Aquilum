@@ -23,7 +23,7 @@ pub struct Book {
 
 impl Book {
     pub fn label(&self) -> String {
-        crate::reader::title(&self.file).or_else(|| self.file.file_stem().map(|stem| stem.to_string_lossy().into_owned())).unwrap_or_else(|| crate::i18n::t("reader.book"))
+        crate::reader::label(&self.file).unwrap_or_else(|| crate::i18n::t("reader.book"))
     }
 
     pub fn rename(&mut self, from: &Path, to: &Path) -> bool {

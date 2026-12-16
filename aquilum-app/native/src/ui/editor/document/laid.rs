@@ -25,7 +25,7 @@ impl Laid {
 
 impl Document {
     pub(super) fn context<'a>(&'a self, fonts: &'a Fonts) -> markdown::Context<'a> {
-        markdown::Context { fonts, unresolved: &self.unresolved.0, resolver: self.resolver.as_deref(), inside: false, gutter: 0, print: self.print }
+        markdown::Context { fonts, unresolved: &self.unresolved.0, resolver: self.resolver.as_deref(), inside: false, cards: false, gutter: 0, print: self.print }
     }
 
     pub(super) fn local_selection(&self, line: usize, selection: Option<&Range<usize>>) -> Option<Range<usize>> {
@@ -61,7 +61,7 @@ impl Document {
         };
         let inside = self.inside(line);
         let gutter = self.digits(line);
-        let context = self.markdown.as_ref().map(|fonts| markdown::Context { inside, gutter, ..self.context(fonts) });
+        let context = self.markdown.as_ref().map(|fonts| markdown::Context { inside, cards: inside && self.cards(line).is_some(), gutter, ..self.context(fonts) });
         let (frame, block) = (self.view(line), &self.blocks.get(line).1);
         let markdown = context.as_ref().map(|context| (context, &frame, block, self.local_selection(line, selection)));
         let (layout, decor) = text::build(fcx, lcx, styles, &text, underline, self.width, markdown, self.masked);

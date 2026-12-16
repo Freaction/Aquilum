@@ -30,6 +30,7 @@ pub struct Context<'a> {
     pub unresolved: &'a Unresolved,
     pub resolver: Option<&'a dyn Resolver>,
     pub inside: bool,
+    pub cards: bool,
     pub gutter: usize,
     pub print: bool,
 }
@@ -42,13 +43,13 @@ fn indent(builder: &mut RangedBuilder<'_, BrushIndex>, frame: &Frame, by: f64, d
     }
 }
 
-fn style_frame(builder: &mut RangedBuilder<'_, BrushIndex>, frame: &Frame, text: &str, fonts: &Fonts, decor: &mut Decor) {
+fn style_frame(builder: &mut RangedBuilder<'_, BrushIndex>, frame: &Frame, text: &str, context: &Context, decor: &mut Decor) {
     let cut = frame.cut(text);
     hide(builder, 0..cut, 0.0);
-    decor.x = frame.origin(text, fonts);
+    decor.x = frame.origin(text, context.fonts);
     decor.pad.1 = f64::from(frame.closes) * PAD;
     if frame.quote > frame.panel {
-        push(builder, StyleProperty::Brush(if decor.shown(Part::Quote, cut..frame.marker) { SYNTAX } else { HIDDEN }), cut..frame.marker);
+        push(builder, StyleProperty::Brush(if decor.shown(Part::Quote, cut..frame.marker) || context.cards { SYNTAX } else { HIDDEN }), cut..frame.marker);
         decor.hang = Some(frame.lead);
     }
     hide(builder, frame.marker..frame.lead, 0.0);
@@ -60,7 +61,7 @@ pub fn style(builder: &mut RangedBuilder<'_, BrushIndex>, frame: &Frame, block: 
     for (i, _) in text.match_indices('\t') {
         hide(builder, i..i + 1, fonts.ch * TAB_SIZE);
     }
-    style_frame(builder, frame, text, fonts, &mut decor);
+    style_frame(builder, frame, text, context, &mut decor);
     let spaces = text.len() - text.trim_start().len();
     let content = block.content(frame).max(spaces).min(text.len());
     let empty = text[content..].trim().is_empty();
@@ -92,10 +93,9 @@ pub fn style(builder: &mut RangedBuilder<'_, BrushIndex>, frame: &Frame, block: 
         Block::Item(item) => style_item(builder, item, frame, fonts, &mut decor),
         Block::Callout { range, kind } => match (kind, decor.shown(Part::CalloutName, range.clone())) {
             (Callout::Typed(index), _) if frame.panels > 0 => style_callout(builder, frame, text, range, KINDS[usize::from(*index)].tone, fonts, &mut decor),
-            (Callout::Typed(_), _) => push(builder, StyleProperty::Brush(SYNTAX), range.clone()),
+            (Callout::Typed(_) | Callout::Book, _) => push(builder, StyleProperty::Brush(SYNTAX), range.clone()),
             (_, true) => push(builder, StyleProperty::Brush(SYNTAX), range.clone()),
             (Callout::Quote, false) => hide(builder, range.clone(), 0.0),
-            _ => {}
         },
         Block::Code { first, last, fence, lang } => {
             style_code(builder, frame, text, (*first, *last, *fence, *lang), context, &mut decor);

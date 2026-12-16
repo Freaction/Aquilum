@@ -20,19 +20,30 @@ impl TableView {
         let bottom = TOP + self.ys[n];
         let stroke = Stroke::new(size::BORDER_1);
         let hover = |hit: Hit| (overlay.hover == Some(hit)).then_some(tm.bg_surface_hover);
-        painter.push_fill_clip(self.viewport() + Vec2::new(x, y));
+        let viewport = self.viewport() + Vec2::new(x, y);
+        let mut visible = viewport.inflate(2.0, 2.0);
+        if let Some((top, bottom)) = overlay.shown {
+            visible.y0 = visible.y0.max(top - 2.0);
+            visible.y1 = visible.y1.min(bottom + 2.0);
+        }
+        painter.push_fill_clip(viewport);
         if !overlay.print {
             for (c, label) in self.columns.iter().enumerate() {
                 let rect = Rect::new(tx + self.xs[c], PAD_Y, tx + self.xs[c + 1], PAD_Y + STRIP) + Vec2::new(x, y);
-                header(painter, rect, label, hover(Hit::Column(c)), palette);
+                if visible.overlaps(rect) {
+                    header(painter, rect, label, hover(Hit::Column(c)), palette);
+                }
             }
         }
         let mut seen = 0;
         for cell in &self.cells {
             let r = Rect::new(tx + cell.rect.x0, TOP + cell.rect.y0, tx + cell.rect.x1, TOP + cell.rect.y1);
             let px = Rect::new(x + r.x0.round() + 0.5, y + r.y0.round() + 0.5, x + r.x1.round() + 0.5, y + r.y1.round() + 0.5);
+            let found = overlay.search.as_ref().map(|search| search.ranges(self.model.value(cell.row, cell.col), &mut seen)).unwrap_or_default();
+            if !visible.overlaps(px) {
+                continue;
+            }
             painter.stroke(px, &stroke, tm.editor_table_border).draw();
-            let found: Vec<_> = overlay.search.iter().flat_map(|search| search.ranges(self.model.value(cell.row, cell.col), &mut seen)).collect();
             if overlay.editing != Some((cell.row, cell.col)) {
                 let sheet = Sheet { doc: &cell.doc, shift: Vec2::new(x, y) + self.cell_origin(cell, s).to_vec2(), width: cell.rect.width() - 2.0 * size::EDITOR_TABLE_CELL_PADDING, shown: (f64::NEG_INFINITY, f64::INFINITY), chrome: &() };
                 sheet.paint(painter, palette, found.into_iter(), tm.search_match_bg);
@@ -48,7 +59,9 @@ impl TableView {
             painter.with_fill_clip(Rect::new(x, y + TOP, x + self.corner, y + bottom), |painter| {
                 for (r, label) in self.numbers.iter().enumerate() {
                     let rect = Rect::new(0.0, TOP + self.ys[r], self.corner, TOP + self.ys[r + 1]) + Vec2::new(x, y);
-                    header(painter, rect, label, hover(Hit::Row(r)), palette);
+                    if rect.y0 < visible.y1 && rect.y1 > visible.y0 {
+                        header(painter, rect, label, hover(Hit::Row(r)), palette);
+                    }
                 }
             });
         }

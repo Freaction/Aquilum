@@ -39,7 +39,7 @@ fn typing_markdown_never_breaks_layout() {
     let styles = StyleSet::new(16.0);
     let fonts = Fonts { ch: 8.0, ..Fonts::new(16.0, Default::default()) };
     let unresolved = Unresolved::new();
-    let context = markdown::Context { fonts: &fonts, unresolved: &unresolved, resolver: None, inside: false, gutter: 0, print: false };
+    let context = markdown::Context { fonts: &fonts, unresolved: &unresolved, resolver: None, inside: false, cards: false, gutter: 0, print: false };
     for line in TYPED.lines() {
         for end in line.char_indices().map(|(i, _)| i).chain([line.len()]) {
             let text = &line[..end];

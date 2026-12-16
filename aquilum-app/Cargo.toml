@@ -3,6 +3,30 @@ members = ["core", "native", "android", "health"]
 default-members = ["core", "native", "health"]
 resolver = "2"
 
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.dev.package.aq_trace]
+opt-level = 2
+debug = false
+
+[profile.dev.package.glifo]
+opt-level = 2
+debug = false
+
+[profile.dev.package.hayro]
+opt-level = 2
+debug = false
+
+[profile.dev.package.mermaid-rs-renderer]
+opt-level = 2
+debug = false
+
+[profile.dev.package.vello_cpu]
+opt-level = 2
+debug = false
+
 [profile.dev.build-override]
 opt-level = 2
 

@@ -7,7 +7,11 @@ use super::text::{decode, numeric_entities, parse_xml};
 
 const HEAD: u64 = 64 * 1024;
 
-pub fn title(path: &Path) -> Option<String> {
+pub fn label(path: &Path) -> Option<String> {
+    title(path).or_else(|| path.file_stem().map(|stem| stem.to_string_lossy().into_owned()))
+}
+
+fn title(path: &Path) -> Option<String> {
     static KNOWN: OnceLock<Mutex<HashMap<PathBuf, Option<String>>>> = OnceLock::new();
     let known = KNOWN.get_or_init(Mutex::default);
     if let Some(found) = known.lock().ok()?.get(path) {

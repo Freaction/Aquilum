@@ -48,6 +48,7 @@ impl TextEditor {
             overlay.bar_active |= overlay.hover == Some(super::super::table::Hit::Thumb);
             overlay.scroll_x = self.embed_scroll_x(p.start);
             overlay.print = self.doc.print;
+            overlay.shown = (!overlay.print).then_some(self.painted);
             overlay.search = self.block_search(p.start..self.doc.folded_end(i));
             let media = self.media_overlay(p.start);
             if media.video.is_none() {

@@ -3,7 +3,10 @@ mod import;
 
 use std::path::Path;
 
+pub(super) use aquilum_core::files::attachments::BOOK_EXTENSIONS;
 use aquilum_core::history::Source;
+use aquilum_core::search::paths::has_extension;
+use aquilum_core::search::wiki::target::ATTACHMENTS;
 use masonry::app::RenderRoot;
 use masonry::core::{ErasedAction, WidgetId};
 use masonry::kurbo::Rect;
@@ -16,12 +19,14 @@ use crate::ui::book::{CoverAction, ThumbAction};
 use crate::ui::menu::{Entry, Menu};
 use crate::ui::widgets::Pressed;
 
-pub(super) use import::{Picked, synthetic_pages};
-
-pub(super) const BOOK_EXTENSIONS: [&str; 7] = ["epub", "fb2", "mobi", "azw3", "azw", "prc", "pdf"];
+pub(super) use import::{Picked, synthetic_pages, synthetic_total};
 
 pub(in crate::app) fn is_book(path: &Path) -> bool {
-    path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| BOOK_EXTENSIONS.iter().any(|known| extension.eq_ignore_ascii_case(known)))
+    has_extension(path, BOOK_EXTENSIONS)
+}
+
+pub(in crate::app) fn is_document(path: &Path) -> bool {
+    has_extension(path, ATTACHMENTS) && crate::images::file_kind(path).is_none()
 }
 
 #[derive(Clone, Copy, PartialEq)]

@@ -10,17 +10,18 @@ impl ReaderView {
     }
 
     fn build(session: Content, settings: Settings, total: u32, can_quote: bool, active: Option<String>) -> (NewWidget<Self>, ReaderIds) {
-        let pdf_controls: Vec<_> = if session.pdf().is_some() {
-            [(icons::CHEVRON_LEFT, "previousPage"), (icons::CHEVRON_RIGHT, "nextPage"), (icons::MINUS, "zoomOut"), (icons::PLUS, "zoomIn"), (icons::MOVE_HORIZONTAL, "fitWidth"), (icons::FILE, "fitPage")]
-                .into_iter().map(|(icon, key)| NewWidget::new(IconButton::new(icon, t(&format!("reader.pdf.{key}"))))).collect()
-        } else { Vec::new() };
+        let pdf_bar = if session.pdf().is_some() {
+            let ribbon = NewWidget::new(IconButton::mode(icons::GALLERY_VERTICAL, t("reader.pdf.ribbon"), settings.scrolled));
+            ControlBar::new([(icons::CHEVRON_LEFT, "previousPage"), (icons::CHEVRON_RIGHT, "nextPage"), (icons::ZOOM_OUT, "zoomOut"), (icons::ZOOM_IN, "zoomIn"), (icons::UNFOLD_HORIZONTAL, "fitWidth"), (icons::FULLSCREEN, "fitPage")]
+                .into_iter().map(|(icon, key)| NewWidget::new(IconButton::new(icon, t(&format!("reader.pdf.{key}"))))).chain([ribbon]))
+        } else { ControlBar::default() };
         let quote_button = can_quote.then(|| NewWidget::new(TextButton::new(t("reader.quote"), Variant::Primary).size(ControlSize::S)));
-        let ids = ReaderIds { quote: quote_button.as_ref().map(NewWidget::id), pdf: pdf_controls.iter().map(NewWidget::id).collect() };
+        let ids = ReaderIds { quote: quote_button.as_ref().map(NewWidget::id), pdf: pdf_bar.ids() };
         let view = ReaderView {
             session,
-            pdf_controls: pdf_controls.into_iter().map(NewWidget::to_pod).collect(),
-            pdf_drag: None,
-            pdf_bar: Rect::ZERO,
+            pdf_drag: Default::default(),
+            pdf_bar,
+            pdf_viewport: Default::default(),
             settings,
             total: total.max(1),
             fraction: 0.0,
@@ -54,6 +55,9 @@ impl ReaderView {
 
     pub fn set_settings(this: &mut WidgetMut<'_, Self>, settings: Settings) {
         if this.widget.settings != settings {
+            if let Some(ribbon) = this.widget.pdf_bar.last() {
+                IconButton::set_pressed(&mut this.ctx.get_mut(ribbon), settings.scrolled);
+            }
             this.widget.settings = settings;
             this.widget.report = true;
             this.ctx.request_layout();
