@@ -3,11 +3,16 @@ use std::time::Duration;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gesture {
     LongPress,
+    SwipeLeft,
+    SwipeRight,
     MouseBack,
     MouseForward,
 }
 
 pub const TOUCH_SLOP: f64 = 8.0;
+pub const SWIPE_DISTANCE: f64 = 72.0;
+pub const SWIPE_SLOPE: f64 = 0.4;
+pub const SWIPE_TIME: Duration = Duration::from_millis(500);
 pub const TAP_TIMEOUT: Duration = Duration::from_millis(100);
 pub const LONG_PRESS: Duration = Duration::from_millis(400);
 pub const DOUBLE_TAP: Duration = Duration::from_millis(300);

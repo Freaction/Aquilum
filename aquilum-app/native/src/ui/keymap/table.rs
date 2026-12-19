@@ -36,6 +36,8 @@ pub const BINDINGS: &[Binding] = &[
     bind(Scope::Global, Back, "back", &[named(K::ArrowLeft).alt().only(Os::Other), letter('[').action().only(Os::Mac)]).hidden(&[named(K::BrowserBack)]).on(&[Gesture::MouseBack]),
     bind(Scope::Global, Forward, "forward", &[named(K::ArrowRight).alt().only(Os::Other), letter(']').action().only(Os::Mac)]).hidden(&[named(K::BrowserForward)]).on(&[Gesture::MouseForward]),
     bind(Scope::Global, ContextMenu, "contextMenu", &[]).on(&[Gesture::LongPress]),
+    bind(Scope::Global, SlideLeft, "slideLeft", &[]).on(&[Gesture::SwipeLeft]),
+    bind(Scope::Global, SlideRight, "slideRight", &[]).on(&[Gesture::SwipeRight]),
     bind(Scope::Global, QuickOpen, "globalSearch", &[letter('o').action()]),
     bind(Scope::Global, FilterFiles, "filterFiles", &[letter('e').action().shift()]),
     bind(Scope::Global, Templates, "newFromTemplate", &[letter('u').action()]),

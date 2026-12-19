@@ -1,10 +1,13 @@
 mod detector;
 mod scale;
+mod sweep;
+#[cfg(test)]
+mod sweep_tests;
 #[cfg(test)]
 mod tests;
 
 use masonry::core::pointer::PointerButtons;
-use masonry::kurbo::Point;
+use masonry::kurbo::{Point, Vec2};
 use winit::dpi::PhysicalPosition;
 use winit::event::FingerId;
 
@@ -57,6 +60,13 @@ impl Host {
         if self.touch.held() {
             self.touch_move(point(position), PointerButton::Primary.into());
         }
+        if let Some((at, delta)) = self.touch.asks() {
+            let taken = self.touch_scroll(at, delta);
+            self.touch.answer(taken);
+        }
+        if let Some(right) = self.touch.swiped() {
+            self.run_gesture(if right { Gesture::SwipeRight } else { Gesture::SwipeLeft }, point(position));
+        }
     }
 
     pub(super) fn touch_left(&mut self, finger: FingerId) {
@@ -82,9 +92,7 @@ impl Host {
     pub(super) fn touch_frame(&mut self, event_loop: &dyn ActiveEventLoop, vblank: Instant) {
         let frame = self.touch.frame(vblank);
         if let Some((at, delta)) = frame.scroll {
-            let state = self.touch_state(at);
-            let delta = ScrollDelta::PixelDelta(PhysicalPosition::new(delta.x, delta.y));
-            self.pointer_event(PointerEvent::Scroll(PointerScrollEvent { pointer: TOUCH, delta, state }));
+            self.touch_scroll(at, delta);
         }
         if let Some((at, delta)) = frame.pinch {
             let state = self.touch_state(at);
@@ -94,6 +102,12 @@ impl Host {
             self.pointer_event(PointerEvent::Leave(TOUCH));
             self.handle_signals(event_loop);
         }
+    }
+
+    fn touch_scroll(&mut self, at: Point, delta: Vec2) -> bool {
+        let state = self.touch_state(at);
+        let delta = ScrollDelta::PixelDelta(PhysicalPosition::new(delta.x, delta.y));
+        self.pointer_event(PointerEvent::Scroll(PointerScrollEvent { pointer: TOUCH, delta, state }))
     }
 
     pub(super) fn touch_click(&mut self, at: Point, button: PointerButton, count: u8) {

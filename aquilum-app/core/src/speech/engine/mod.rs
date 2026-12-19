@@ -3,7 +3,8 @@ mod fine;
 mod offline;
 mod resample;
 
-use super::catalog::{ENGINE, ENGINE_FOLDER, FINAL};
+use super::catalog::{ECHO, ECHO_NEEDED, ENGINE, ENGINE_FOLDER, FINAL};
+use super::dtln::Models;
 use api::Api;
 use offline::{Str, Transducer};
 use serde::Deserialize;
@@ -34,6 +35,10 @@ impl Engine {
     }
 }
 
+pub(super) fn echo(root: &Path) -> Option<Models> {
+    let engine = ENGINE.as_ref().filter(|_| ECHO_NEEDED)?;
+    Models::load(&root.join(ENGINE_FOLDER).join(engine.runtime.name), &root.join(ECHO.folder))
+}
 
 struct Files(Vec<CString>);
 

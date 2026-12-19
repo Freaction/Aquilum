@@ -4,6 +4,7 @@ use crate::dictation::Chosen;
 use crate::i18n::t;
 use crate::ui::menu::Menu;
 use crate::ui::settings::schema::DictationState;
+use aquilum_core::speech::Tier;
 use masonry::app::RenderRoot;
 use masonry::core::WidgetId;
 
@@ -18,6 +19,7 @@ impl App {
             installed: self.dictation.installed(),
             progress: self.dictation.progress(),
             disk: self.dictation.disk(),
+            missing: self.dictation.missing(Tier::from_key(&self.workspace.core.settings.get_config().dictation.model)),
             devices: self.dictation.audio_devices(),
         }
     }

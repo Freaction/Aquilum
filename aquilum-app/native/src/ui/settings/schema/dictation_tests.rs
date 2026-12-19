@@ -3,7 +3,7 @@ use super::*;
 fn state(installed: Option<Tier>) -> DictationState {
     let inputs = vec![AudioDevice { id: "wasapi:usb".to_owned(), name: "USB".to_owned() }];
     let outputs = vec![AudioDevice { id: "wasapi:speakers".to_owned(), name: "Динамики".to_owned() }, AudioDevice { id: "wasapi:bt".to_owned(), name: "Наушники".to_owned() }];
-    DictationState { installed, progress: Progress::Idle, disk: 283_157_379, devices: AudioDevices { inputs, outputs } }
+    DictationState { installed, progress: Progress::Idle, disk: 283_157_379, missing: 298_000_000, devices: AudioDevices { inputs, outputs } }
 }
 
 fn actions(row: &Row) -> Vec<Action> {
@@ -65,6 +65,23 @@ fn computer_sound_listens_to_every_output_unless_one_is_chosen() {
     assert_eq!(selected, 0);
     config.dictation.playback = "wasapi:bt".to_owned();
     assert!(matches!(playback(&config).map(|row| row.control), Some(Control::Dropdown { selected: 2, .. })));
+}
+
+#[test]
+fn the_offer_names_only_the_bytes_still_missing() {
+    let _lock = crate::i18n::locked("ru");
+    let config = AppConfig::default();
+    let mut ctx = Context::new(1.0);
+    for (installed, missing) in [(None, 7_289_725), (Some(Tier::Light), 7_289_725), (None, 298_000_000)] {
+        ctx.dictation = Some(DictationState { missing, ..state(installed) });
+        let text = dictation(&config, &ctx).remove(0).rows[1].description.clone().unwrap();
+        assert!(text.contains(&format_size(missing)), "{text}");
+    }
+    let mut light = AppConfig::default();
+    light.dictation.model = Tier::Light.key().to_owned();
+    ctx.dictation = Some(DictationState { missing: 0, ..state(Some(Tier::Accurate)) });
+    let text = dictation(&light, &ctx).remove(0).rows[1].description.clone().unwrap();
+    assert!(!text.contains(&t_with("settings.dictation.toDownload", &[("size", &format_size(0))])), "{text}");
 }
 
 #[test]

@@ -92,6 +92,7 @@ impl ReaderView {
                     self.moved(ctx, changed);
                     return;
                 }
+                ctx.set_handled();
                 let (now, from) = (std::time::Instant::now(), (ctx.local_position(state.position), crate::ui::scroll::contact()));
                 let ongoing = self.swipe.filter(|&(at, _, start)| start == from && now.saturating_duration_since(at) < keymap::gesture::PAGE_GESTURE_GAP);
                 let turned = ongoing.is_some_and(|(_, turned, _)| turned);

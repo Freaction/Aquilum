@@ -32,6 +32,7 @@ mod text_files;
 mod tree_files;
 mod tree_menu;
 mod tree_filter;
+mod swipe;
 mod tree_focus;
 mod tree_look;
 mod tree_pins;

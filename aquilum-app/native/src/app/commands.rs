@@ -42,6 +42,10 @@ impl App {
                 self.open_find(root);
                 done
             }
+            Command::SlideLeft | Command::SlideRight => {
+                self.slide(root, command == Command::SlideRight);
+                done
+            }
             Command::FocusMode => {
                 self.toggle_focus_mode(root);
                 done

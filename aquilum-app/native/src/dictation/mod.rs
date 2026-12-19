@@ -76,6 +76,10 @@ impl Dictation {
         speech::disk_bytes(&self.root)
     }
 
+    pub fn missing(&self, tier: Tier) -> u64 {
+        speech::missing_bytes(&self.root, tier)
+    }
+
     pub fn start(&mut self, sources: Vec<Source>, chosen: Chosen, terms: Vec<String>) {
         let round = self.turn(Phase::Loading);
         if !self.worker.as_ref().is_some_and(Worker::alive) {

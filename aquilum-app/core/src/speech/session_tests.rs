@@ -175,3 +175,20 @@ fn no_phrase_loses_its_first_or_last_word() {
         assert!(text.contains(edge), "нет «{edge}»: {text}");
     }
 }
+
+#[test]
+#[ignore = "requires AQUILUM_SPEECH_ROOT with the accurate tier and AQUILUM_FAST_WAV (16 kHz mono, 16-bit): fast speech with short pauses"]
+fn fast_speech_in_noise_keeps_every_phrase() {
+    let mut seed = 7_u32;
+    let input: Vec<f32> = samples(&std::fs::read(std::env::var("AQUILUM_FAST_WAV").unwrap()).unwrap()).iter().map(|sample| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        sample + ((seed >> 8) as f32 / (1 << 24) as f32 - 0.5) * 0.006
+    }).collect();
+    let mut session = Session::open(std::path::Path::new(&std::env::var("AQUILUM_SPEECH_ROOT").unwrap()), false).unwrap();
+    session.start(&[vec![16_000], vec![16_000]]).unwrap();
+    session.cancel_echo(0, 1);
+    let text = paced(&mut session, &[&input, &vec![0.0; input.len()]], 1_600).into_iter().filter_map(|(_, update)| match update { Update::Final(text) => Some(text), _ => None }).collect::<Vec<_>>().join(" ").to_lowercase();
+    for kept in ["добрый день", "быстро говорю", "github", "google drive", "синхронизировалось", "подожди", "нормально работать", "говорю целыми предложениями", "фраза не потерялась", "дедлайн в пятницу", "вперемешку", "путь к файлу", "процессор на компьютере", "зависание", "причина потерь"] {
+        assert!(text.contains(kept), "нет «{kept}»: {text}");
+    }
+}

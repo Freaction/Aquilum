@@ -1,10 +1,11 @@
 use super::draft::Draft;
+use super::dtln::Models;
 use super::echo::Echo;
 use super::engine::{Engine, Resample};
 use super::finals::Finals;
 use super::mix::{Lane, RATE, TURN};
 use super::track::Track;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const STEP: usize = RATE as usize / 10;
@@ -20,6 +21,8 @@ pub struct Session {
     tracks: Vec<Track>,
     fine: Option<Finals>,
     echo: Option<Echo>,
+    models: Option<Models>,
+    root: PathBuf,
 }
 
 impl Session {
@@ -27,7 +30,7 @@ impl Session {
         let engine = Engine::load(root)?;
         let fine = engine.fine(root, RATE as i32).map(Finals::start).transpose()?;
         let draft = Draft::open(root, english).ok_or("draft model is missing")?;
-        Ok(Session { engine, tracks: vec![Track::new(draft)], fine, echo: None })
+        Ok(Session { engine, tracks: vec![Track::new(draft)], fine, echo: None, models: None, root: root.to_path_buf() })
     }
 
     pub fn set_terms(&mut self, terms: &[String]) {
@@ -50,6 +53,7 @@ impl Session {
     pub fn cancel_echo(&mut self, microphone: usize, speakers: usize) {
         let channels = self.tracks.len();
         self.echo = (microphone < channels && speakers < channels && microphone != speakers).then(|| Echo::new(microphone, speakers));
+        if self.echo.is_some() && self.models.is_none() { self.models = super::engine::echo(&self.root); }
     }
 
     pub fn retune(&mut self, channel: usize, feed: usize, rate: u32) -> Result<(), String> {
@@ -78,7 +82,7 @@ impl Session {
         let mut pulled: Vec<Vec<f32>> = self.tracks.iter_mut().map(|track| track.lane.pull(elapsed, alone)).collect();
         let length = pulled[0].len();
         if let Some(echo) = &mut self.echo {
-            pulled[echo.microphone] = echo.cancel(&pulled[echo.microphone], &pulled[echo.speakers]);
+            pulled[echo.microphone] = echo.cancel(&pulled[echo.microphone], &pulled[echo.speakers], &mut self.models);
         }
         for from in (0..length).step_by(STEP) {
             for (channel, (track, samples)) in self.tracks.iter_mut().zip(&pulled).enumerate() {
@@ -96,7 +100,7 @@ impl Session {
     }
 
     pub fn finish(&mut self, out: &mut Vec<(usize, Update)>) {
-        let mut leftover = self.echo.take().map(|echo| (echo.microphone, echo.rest()));
+        let mut leftover = self.echo.take().map(|echo| (echo.microphone, echo.rest(&mut self.models)));
         for (channel, track) in self.tracks.iter_mut().enumerate() {
             let mut samples = leftover.take_if(|(microphone, _)| *microphone == channel).map(|(_, rest)| rest).unwrap_or_default();
             samples.extend(track.lane.rest());

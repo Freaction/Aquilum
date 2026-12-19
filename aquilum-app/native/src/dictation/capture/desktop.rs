@@ -135,6 +135,10 @@ pub(in crate::dictation) fn present() -> AudioDevices {
 }
 
 #[cfg(test)]
+#[path = "echo_tests.rs"]
+mod echo_tests;
+
+#[cfg(test)]
 mod tests {
     use super::{Feed, Signal, Source};
 

@@ -172,6 +172,8 @@ fn a_picture_in_a_tab_zooms_under_the_pointer_moves_and_drops_the_large_buffer_o
     assert_eq!(wait(&mut h, id, |size| size == (2400, 300)), Some((2400, 300)), "увеличенная картинка осталась мутной при ширине {zoomed:?}");
     let large = seen(&h, id, |viewer| viewer.shown().unwrap().image.data.id());
     let at = h.root.get_widget(id).unwrap().ctx().bounding_box().center();
+    h.pointer_move(at.x, at.y);
+    assert!(!crate::ui::keymap::pointer::drags(h.root.cursor_icon()), "палец берёт картинку как ползунок, без инерции");
     h.scroll((at.x, at.y), 1.0, (-40.0, 0.0));
     h.deliver();
     let moved = seen(&h, id, Viewer::place);

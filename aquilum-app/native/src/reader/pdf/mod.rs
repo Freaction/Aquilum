@@ -175,6 +175,10 @@ impl Session {
         self.position.y = y - sheets.top(self.position.page, self.ribbon);
     }
 
+    pub fn wide(&self) -> bool {
+        self.surface().width > self.size.width / self.scale() + 1e-6
+    }
+
     pub fn scroll_offset(&self) -> f64 {
         -self.view().snapped().origin.y
     }

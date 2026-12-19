@@ -1,4 +1,4 @@
-use super::catalog::{Engine, Model, Tier, DRAFT, ENGINE, ENGINE_FOLDER, FINAL, VAD};
+use super::catalog::{Engine, Model, Tier, DRAFT, ECHO, ENGINE, ENGINE_FOLDER, FINAL, VAD};
 use super::fetch::fetch;
 use super::unpack::unpack;
 use crate::web_agent::{agent, TRANSFER_TIMEOUT};
@@ -67,7 +67,7 @@ pub fn tidy(root: &Path) {
         let _ = remove_folder(root);
         return;
     }
-    let kept = |name: &std::ffi::OsStr| name == ENGINE_FOLDER || [&DRAFT, &VAD, &FINAL].into_iter().any(|model| name == model.folder && model_ready(root, model));
+    let kept = |name: &std::ffi::OsStr| name == ENGINE_FOLDER || [&DRAFT, &VAD, &FINAL, &ECHO].into_iter().any(|model| name == model.folder && model_ready(root, model));
     for entry in fs::read_dir(root).into_iter().flatten().flatten().filter(|entry| !kept(&entry.file_name())) {
         let _ = remove_folder(&entry.path());
     }

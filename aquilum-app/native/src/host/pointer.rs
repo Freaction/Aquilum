@@ -84,10 +84,8 @@ impl Host {
         }
     }
 
-    pub(super) fn pointer_event(&mut self, event: PointerEvent) {
-        if let Some(root) = &mut self.root {
-            self.app.pointer_event(root, event);
-        }
+    pub(super) fn pointer_event(&mut self, event: PointerEvent) -> bool {
+        self.root.as_mut().is_some_and(|root| self.app.pointer_event(root, event))
     }
 
     pub(super) fn pointer_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {

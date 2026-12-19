@@ -143,7 +143,8 @@ impl Viewer {
         }
         let before = (self.zoom, self.shift);
         let bar = self.bar.rect;
-        match self.drag.motion(ctx, event, self.size.height, |p| !bar.contains(p)) {
+        let wide = self.placed().is_some_and(|place| place.width() > self.size.width);
+        match self.drag.motion(ctx, event, self.size.height, wide, |p| !bar.contains(p)) {
             Some(Motion::Zoom(factor, at)) => self.zoom(factor, at),
             Some(Motion::Pan(delta)) => {
                 self.shift += delta;

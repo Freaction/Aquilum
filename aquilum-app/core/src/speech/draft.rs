@@ -2,6 +2,7 @@ use super::catalog::{Model, DRAFT, VAD};
 use flate2::read::GzDecoder;
 use std::fs::File;
 use std::io::Read;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tinyasr::{Event, Files, Models, Options, Session, Word, SAMPLE_RATE};
@@ -28,18 +29,16 @@ impl Draft {
         Draft::new(Arc::clone(&self.models), self.language)
     }
 
-    pub(super) fn accept(&mut self, samples: &[f32], behind: bool) -> (bool, Vec<(String, usize)>) {
+    pub(super) fn accept(&mut self, samples: &[f32], behind: bool) -> (bool, Vec<(String, Range<usize>)>) {
         self.fed += samples.len();
         self.session.set_behind(behind || lean());
         let events = self.session.push(samples);
         self.take(events)
     }
 
-    pub(super) fn finish(&mut self) -> Vec<(String, usize)> {
+    pub(super) fn finish(&mut self) -> Vec<(String, Range<usize>)> {
         let events = self.session.finish();
-        let mut phrases = self.take(events).1;
-        if let Some(last) = phrases.last_mut() { last.1 = self.fed; }
-        phrases
+        self.take(events).1
     }
 
     pub(super) fn restart(&mut self) {
@@ -54,7 +53,7 @@ impl Draft {
         joined(&self.open)
     }
 
-    fn take(&mut self, events: Vec<Event>) -> (bool, Vec<(String, usize)>) {
+    fn take(&mut self, events: Vec<Event>) -> (bool, Vec<(String, Range<usize>)>) {
         let (mut changed, mut phrases) = (false, Vec::new());
         for event in events {
             match event {
@@ -67,11 +66,11 @@ impl Draft {
     }
 }
 
-fn cuts(phrases: &[Vec<Word>], open: &[Word], fed: usize) -> Vec<(String, usize)> {
+fn cuts(phrases: &[Vec<Word>], open: &[Word], fed: usize) -> Vec<(String, Range<usize>)> {
     let starts = phrases.iter().skip(1).map(Vec::as_slice).chain([open]).map(|words| words.first().map_or(fed, |word| sample(word.start)));
     phrases.iter().zip(starts).map(|(words, next)| {
         let end = words.last().map_or(0, |word| sample(word.end)).min(fed);
-        (joined(words), end + (next.clamp(end, fed) - end) / 2)
+        (joined(words), end..next.clamp(end, fed))
     }).collect()
 }
 

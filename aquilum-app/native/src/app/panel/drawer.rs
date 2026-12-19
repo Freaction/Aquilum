@@ -42,6 +42,15 @@ impl App {
         self.set_drawer(root, drawer);
     }
 
+    pub(in crate::app) fn slide(&mut self, root: &mut RenderRoot, right: bool) {
+        let side = if right { Side::Sidebar } else { Side::Panel };
+        let open = self.interface.screen().drawer;
+        if open != Some(side) {
+            self.set_drawer(root, open.is_none().then_some(side));
+            self.request_panel(root);
+        }
+    }
+
     pub(in crate::app) fn on_drawer_action(&mut self, root: &mut RenderRoot, id: WidgetId, action: &ErasedAction) -> bool {
         let Some(chrome) = &self.chrome else { return false };
         if action.downcast_ref::<Pressed>().is_none() {

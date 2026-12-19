@@ -26,7 +26,7 @@ impl Tier {
 
     pub(super) fn models(self) -> Vec<&'static Model> {
         let accurate = (self == Tier::Accurate).then_some(&FINAL);
-        [&DRAFT, &VAD].into_iter().chain(accurate).collect()
+        [&DRAFT, &VAD].into_iter().chain(accurate).chain(ECHO_NEEDED.then_some(&ECHO)).collect()
     }
 }
 
@@ -77,6 +77,17 @@ impl Engine {
         [&self.runtime, &self.library]
     }
 }
+
+pub(super) const ECHO_NEEDED: bool = !cfg!(target_os = "android");
+
+pub(super) const ECHO: Model = Model {
+    folder: "echo",
+    source: "https://huggingface.co/Dmitriy-yiu/dtln-aec-128-onnx/resolve/021164b32ef3a21a1b4c09b1004cdbba9c7ccc7d",
+    files: &[
+        Item { name: "model_128_1.onnx", sha256: "a060e46a6bebed03d6360262d814851dc6c2806cec7c1b6a388e617cae7c082c", bytes: 2_004_506 },
+        Item { name: "model_128_2.onnx", sha256: "6b6e312f701a3fad2aac2981ca1ed978d25dffa0bc8da9f33235a2e91f56705a", bytes: 5_285_219 },
+    ],
+};
 
 pub(super) const ENGINE_FOLDER: &str = "engine";
 

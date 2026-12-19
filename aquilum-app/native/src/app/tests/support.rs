@@ -90,9 +90,9 @@ impl Harness {
         })
     }
 
-    pub(super) fn scroll(&mut self, at: (f64, f64), scale: f64, delta: (f64, f64)) {
+    pub(super) fn scroll(&mut self, at: (f64, f64), scale: f64, delta: (f64, f64)) -> bool {
         let state = pointer_at(at.0, at.1, scale);
-        self.root.handle_pointer_event(PointerEvent::Scroll(PointerScrollEvent { pointer: MOUSE, delta: ScrollDelta::PixelDelta(PhysicalPosition::new(delta.0, delta.1)), state }));
+        self.root.handle_pointer_event(PointerEvent::Scroll(PointerScrollEvent { pointer: MOUSE, delta: ScrollDelta::PixelDelta(PhysicalPosition::new(delta.0, delta.1)), state })).is_handled()
     }
 
     pub(super) fn pointer_move(&mut self, x: f64, y: f64) {

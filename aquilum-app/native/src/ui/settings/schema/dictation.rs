@@ -7,6 +7,7 @@ pub struct DictationState {
     pub installed: Option<Tier>,
     pub progress: Progress,
     pub disk: u64,
+    pub missing: u64,
     pub devices: AudioDevices,
 }
 
@@ -65,12 +66,19 @@ fn files(state: &DictationState, tier: Tier) -> Row {
         }
         Progress::Failed(message) => (message.clone(), vec![download("settings.dictation.retry")]),
         Progress::Idle => match state.installed {
-            None => (t_with("settings.dictation.notInstalled", &[("target", &target)]), vec![download("settings.dictation.download")]),
+            None => (fetch(t_with("settings.dictation.notInstalled", &[("target", &target)]), state.missing), vec![download("settings.dictation.download")]),
             Some(installed) if installed == tier => (installed_text(&disk), vec![remove()]),
-            Some(_) => (t_with("settings.dictation.other", &[("size", &disk), ("target", &target)]), vec![download("settings.dictation.apply"), remove()]),
+            Some(_) => (fetch(t_with("settings.dictation.other", &[("size", &disk), ("target", &target)]), state.missing), vec![download("settings.dictation.apply"), remove()]),
         },
     };
     info(t("settings.dictation.models"), Some(description), Control::Buttons(buttons))
+}
+
+fn fetch(text: String, missing: u64) -> String {
+    if missing == 0 {
+        return text;
+    }
+    format!("{text} {}", t_with("settings.dictation.toDownload", &[("size", &format_size(missing))]))
 }
 
 fn installed_text(disk: &str) -> String {

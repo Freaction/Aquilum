@@ -111,3 +111,14 @@ fn real_pdf_partial_redraw_matches_full_redraw_during_zoom_and_pan() {
         }
     }
 }
+
+#[test]
+fn a_finger_on_a_pdf_page_scrolls_with_inertia_instead_of_dragging() {
+    let mut h = Harness::new();
+    let (file, page) = pdf_note(&h);
+    open_book(&mut h, &file, Some(&page));
+    wait_pdf(&mut h);
+    h.pointer_move(450.0, 250.0);
+    let cursor = h.root.cursor_icon();
+    assert!(!crate::ui::keymap::pointer::drags(cursor), "курсор {cursor:?} отдаёт страницу пальцу как ползунок, и после отрыва она встаёт");
+}

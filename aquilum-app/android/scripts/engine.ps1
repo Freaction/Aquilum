@@ -16,6 +16,9 @@ foreach ($source in @(('onnxruntime', 'microsoft/onnxruntime', 'v1.28.2'), ('she
         git clone --quiet --depth 1 --branch $source[2] "https://github.com/$($source[1])" "$Work\$($source[0])"
         Assert-Step "clone $($source[0])"
     }
+    git -C "$Work\$($source[0])" fetch --quiet --depth 1 origin "refs/tags/$($source[2]):refs/tags/$($source[2])"
+    git -C "$Work\$($source[0])" checkout --quiet $source[2]
+    Assert-Step "checkout $($source[0])"
 }
 if (-not (Test-Path "$Work\venv")) {
     python -m venv "$Work\venv"

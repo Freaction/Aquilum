@@ -101,7 +101,7 @@ impl App {
         Outcome { title, ..Outcome::default() }
     }
 
-    pub fn pointer_event(&mut self, root: &mut RenderRoot, event: masonry::core::PointerEvent) {
+    pub fn pointer_event(&mut self, root: &mut RenderRoot, event: masonry::core::PointerEvent) -> bool {
         let mut menu = None;
         if let masonry::core::PointerEvent::Down(press) = &event {
             let at = press.state.position.to_logical::<f64>(press.state.scale_factor);
@@ -109,10 +109,11 @@ impl App {
             self.tree.press_outside(root, at);
             menu = self.tree.empty_menu(root, at).filter(|_| crate::ui::keymap::pointer::context(press.button));
         }
-        root.handle_pointer_event(event);
+        let handled = root.handle_pointer_event(event).is_handled();
         if let Some(TreeAction::ContextMenu { targets, clicked, folder, at }) = menu {
             self.open_file_menu(root, targets, clicked, folder, at, None);
         }
+        handled
     }
 
     pub(super) fn undo_files(&mut self) -> bool {

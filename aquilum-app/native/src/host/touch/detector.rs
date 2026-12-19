@@ -1,10 +1,13 @@
+mod motion;
+
 use std::time::Instant;
 
 use masonry::kurbo::{Point, Vec2};
 
 use super::scale::Scale;
+use super::sweep::Sweep;
 use crate::fling::{Fling, Trail};
-use crate::ui::keymap::gesture::{DOUBLE_TAP, DOUBLE_TAP_SLOP, FLING_BURST_FRAME, FLING_MAX_VELOCITY, FLING_MIN_VELOCITY, LONG_PRESS, TAP_TIMEOUT, TOUCH_RESAMPLE, TOUCH_SLOP};
+use crate::ui::keymap::gesture::{DOUBLE_TAP, DOUBLE_TAP_SLOP, LONG_PRESS, TAP_TIMEOUT, TOUCH_RESAMPLE};
 
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Phase {
@@ -39,12 +42,14 @@ pub struct Touch {
     fling: Option<Fling>,
     tap: Option<(Instant, Point, u8)>,
     settled: bool,
+    sweep: Sweep,
 }
 
 impl Touch {
     pub fn down(&mut self, finger: usize, position: Point, at: Instant, dp: f64) {
         self.fingers.retain(|&(id, _)| id != finger);
         self.fingers.push((finger, position));
+        self.sweep = Sweep::Off;
         if self.fingers.len() > 1 {
             if self.phase != Phase::Scrolling {
                 self.applied = self.travel;
@@ -61,7 +66,10 @@ impl Touch {
             self.settled = false;
             let repeated = self.tap.take().filter(|&(up, from, _)| at.saturating_duration_since(up) <= DOUBLE_TAP && (position - from).hypot() < DOUBLE_TAP_SLOP * dp);
             self.phase = match (self.fling.take(), repeated) {
-                (Some(_), _) => Phase::Scrolling,
+                (Some(_), _) => {
+                    self.sweep = Sweep::Waiting(at);
+                    Phase::Scrolling
+                }
                 (None, Some((_, _, count))) => Phase::Pressed(at, count.saturating_add(1)),
                 (None, None) => Phase::Pressed(at, 1),
             };
@@ -76,16 +84,17 @@ impl Touch {
         let step = focus - std::mem::replace(&mut self.focus, focus);
         self.travel += step;
         match self.phase {
-            Phase::Pressed(..) => {
-                let offset = focus - self.down;
-                let slop = TOUCH_SLOP * self.dp;
-                if offset.hypot() > slop {
+            Phase::Pressed(pressed, _) => {
+                if self.slipped(pressed) {
                     self.phase = Phase::Scrolling;
-                    self.applied = self.travel - offset * (1.0 - slop / offset.hypot());
                     self.begin_scroll(at);
                 }
             }
             Phase::Scrolling => {
+                if let Sweep::Waiting(pressed) = self.sweep {
+                    self.slipped(pressed);
+                }
+                self.follow(at);
                 if self.scroll_anchor.is_none() {
                     self.begin_scroll(at);
                 } else {
@@ -110,6 +119,7 @@ impl Touch {
                 self.tap = Some((at, self.down, count));
                 Some((self.down, count))
             }
+            Phase::Scrolling if self.sweep != Sweep::Off => None,
             Phase::Scrolling => {
                 self.scroll += self.travel - std::mem::replace(&mut self.applied, self.travel);
                 self.fling = self.release(at);
@@ -163,7 +173,7 @@ impl Touch {
 
     pub fn frame(&mut self, at: Instant) -> Frame {
         let mut scroll = std::mem::take(&mut self.scroll);
-        if let Some((x, y)) = self.trail.at(at - TOUCH_RESAMPLE).filter(|_| self.phase == Phase::Scrolling) {
+        if let Some((x, y)) = self.trail.at(at - TOUCH_RESAMPLE).filter(|_| self.phase == Phase::Scrolling && self.sweep == Sweep::Off) {
             scroll += Vec2::new(x, y) - std::mem::replace(&mut self.applied, Vec2::new(x, y));
         }
         if let Some(step) = self.fling.as_mut().map(|fling| fling.advance(at)) {
@@ -176,31 +186,6 @@ impl Touch {
         Frame { scroll: (scroll != Vec2::ZERO).then_some((self.down, scroll)), pinch: (zoom != 0.0).then_some((self.focus, zoom.exp_m1())) }
     }
 
-    fn release(&mut self, at: Instant) -> Option<Fling> {
-        let (max, min) = (FLING_MAX_VELOCITY * self.dp, FLING_MIN_VELOCITY * self.dp);
-        let (vx, vy) = self.trail.velocity(at).or_else(|| self.collapsed_flick_velocity(at))?;
-        let velocity = (vx.clamp(-max, max), vy.clamp(-max, max));
-        (velocity.0.abs() > min || velocity.1.abs() > min).then(|| Fling::spline(at, velocity, self.dp))
-    }
-
-    fn begin_scroll(&mut self, at: Instant) {
-        self.scroll_anchor = Some((at, self.travel.x, self.travel.y));
-        self.scroll_moves = 1;
-        self.trail.clear();
-        self.trail.push(at, self.travel.x, self.travel.y);
-    }
-
-    fn collapsed_flick_velocity(&self, at: Instant) -> Option<(f64, f64)> {
-        if self.trail.len() != 1 || !self.trail.fresh(at) {
-            return None;
-        }
-        let (t0, x0, y0) = self.scroll_anchor?;
-        let wall = at.saturating_duration_since(t0);
-        let from_moves = FLING_BURST_FRAME * self.scroll_moves.max(1);
-        let dt = wall.max(from_moves).as_secs_f64();
-        Some(((self.travel.x - x0) / dt, (self.travel.y - y0) / dt))
-    }
-
     fn lift(&mut self, finger: usize) -> bool {
         let count = self.fingers.len();
         self.fingers.retain(|&(id, _)| id != finger);
@@ -209,20 +194,5 @@ impl Touch {
             self.regroup();
         }
         lifted
-    }
-
-    fn regroup(&mut self) {
-        self.focus = self.centroid();
-        self.scale.regroup(self.span(), self.dp);
-    }
-
-    fn centroid(&self) -> Point {
-        let sum = self.fingers.iter().fold(Vec2::ZERO, |sum, &(_, p)| sum + p.to_vec2());
-        (sum / self.fingers.len() as f64).to_point()
-    }
-
-    fn span(&self) -> f64 {
-        let deviation = self.fingers.iter().fold(Vec2::ZERO, |sum, &(_, p)| sum + Vec2::new((p.x - self.focus.x).abs(), (p.y - self.focus.y).abs()));
-        (deviation * 2.0 / self.fingers.len() as f64).hypot()
     }
 }

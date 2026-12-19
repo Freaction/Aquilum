@@ -12,7 +12,7 @@ pub enum Motion {
 pub struct Drag(Option<Point>);
 
 impl Drag {
-    pub fn motion(&mut self, ctx: &mut EventCtx<'_>, event: &PointerEvent, page: f64, free: impl Fn(Point) -> bool) -> Option<Motion> {
+    pub fn motion(&mut self, ctx: &mut EventCtx<'_>, event: &PointerEvent, page: f64, wide: bool, free: impl Fn(Point) -> bool) -> Option<Motion> {
         let motion = match event {
             PointerEvent::Gesture(event) => {
                 let PointerGesture::Pinch(delta) = event.gesture else { return None };
@@ -25,6 +25,8 @@ impl Drag {
                 let delta = super::pixels(delta, ctx.scale_factor(), page);
                 if pointer::zoom(state.modifiers) {
                     Motion::Zoom((delta.y * gesture::PINCH_ZOOM).exp(), at)
+                } else if delta.y == 0.0 && !wide {
+                    return None;
                 } else {
                     self.0 = None;
                     Motion::Pan(delta)

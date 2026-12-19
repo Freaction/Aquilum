@@ -77,6 +77,8 @@ pub enum Command {
     Back,
     Forward,
     ContextMenu,
+    SlideLeft,
+    SlideRight,
     QuickOpen,
     FilterFiles,
     Templates,

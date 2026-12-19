@@ -116,7 +116,7 @@ impl ReaderView {
     pub(super) fn pdf_pointer(&mut self, ctx: &mut EventCtx<'_>, event: &PointerEvent) {
         let Content::Pdf(pdf) = &mut self.session else { return };
         let (body, bar) = (self.body, self.pdf_bar.rect);
-        let changed = match self.pdf_drag.motion(ctx, event, body.height(), |p| body.contains(p) && !bar.contains(p)) {
+        let changed = match self.pdf_drag.motion(ctx, event, body.height(), pdf.wide(), |p| body.contains(p) && !bar.contains(p)) {
             Some(Motion::Zoom(factor, at)) => pdf.zoom(factor, at - body.origin().to_vec2()),
             Some(Motion::Pan(delta)) => pdf.pan(delta),
             None => return,

@@ -102,9 +102,9 @@ impl Host {
                 self.text_event(TextEvent::Ime(ime));
             }
             WindowEvent::PointerEntered { kind: winit::event::PointerKind::Touch(_), .. } => {}
-            WindowEvent::PointerEntered { .. } => self.pointer_event(PointerEvent::Enter(PRIMARY_MOUSE)),
+            WindowEvent::PointerEntered { .. } => { self.pointer_event(PointerEvent::Enter(PRIMARY_MOUSE)); }
             WindowEvent::PointerLeft { kind: winit::event::PointerKind::Touch(finger), .. } => self.touch_left(finger),
-            WindowEvent::PointerLeft { .. } => self.pointer_event(PointerEvent::Leave(PRIMARY_MOUSE)),
+            WindowEvent::PointerLeft { .. } => { self.pointer_event(PointerEvent::Leave(PRIMARY_MOUSE)); }
             WindowEvent::PointerMoved { source: winit::event::PointerSource::Touch { finger_id, .. }, position, .. } => self.touch_moved(finger_id, position),
             WindowEvent::PointerMoved { position, .. } => self.pointer_moved(position),
             WindowEvent::PointerButton { button: winit::event::ButtonSource::Touch { finger_id, .. }, state, position, .. } => self.touch_button(finger_id, state, position),
