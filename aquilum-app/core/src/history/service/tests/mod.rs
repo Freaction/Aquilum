@@ -63,6 +63,19 @@ fn text_of(dir: &Path, id: &str) -> String {
     collect(&rebuild(dir, id).unwrap())
 }
 
+#[test]
+fn an_old_edit_is_not_remembered_for_the_whole_session() {
+    let fixture = Fixture::new();
+    let history = fixture.service();
+    let now = std::time::SystemTime::now();
+    let ago = |seconds| now.checked_sub(std::time::Duration::from_secs(seconds));
+    history.lock().notes.extend([("старая".to_owned(), ago(3600)), ("недавняя".to_owned(), ago(5)), ("пустая".to_owned(), None)]);
+    fixture.save(&history, &fixture.vault.join("a.md"), "текст", Source::Me);
+    let mut kept = history.lock().notes.keys().filter(|key| !key.ends_with("a.md")).cloned().collect::<Vec<_>>();
+    kept.sort();
+    assert_eq!(kept, ["недавняя"]);
+}
+
 fn write<'a>(text: &'a &'a str, source: Source, hash: &'a str, name: Option<&'a str>) -> NoteWrite<'a> {
     NoteWrite { text, hash, source, name, change: None, original: None }
 }

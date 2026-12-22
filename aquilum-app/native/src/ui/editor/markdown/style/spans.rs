@@ -10,6 +10,7 @@ use super::super::{Boxed, Decor, Link};
 use super::Context;
 use super::super::reveal::Part;
 use super::builder::{hide, push};
+use crate::spelling;
 use crate::ui::palette;
 
 fn picture(builder: &mut RangedBuilder<'_, BrushIndex>, source: &str, at: usize, shown: bool, resolver: &dyn Resolver, room: f64, decor: &mut Decor) {
@@ -29,6 +30,7 @@ fn picture(builder: &mut RangedBuilder<'_, BrushIndex>, source: &str, at: usize,
 
 pub(super) fn style_spans(builder: &mut RangedBuilder<'_, BrushIndex>, text: &str, content: usize, context: &Context, room: f64, decor: &mut Decor) {
     let (fonts, unresolved) = (context.fonts, context.unresolved);
+    let mut silent = Vec::new();
     let tags: Vec<_> = hashtags(&text[content..]).into_iter().map(|tag| tag.start + content..tag.end + content).collect();
     for pair in tags.windows(2) {
         let gap = pair[0].end..pair[1].start;
@@ -41,6 +43,7 @@ pub(super) fn style_spans(builder: &mut RangedBuilder<'_, BrushIndex>, text: &st
         }
     }
     for tag in tags {
+        silent.push(tag.clone());
         if !decor.shown(Part::Tag, tag.clone()) {
             let slot = fonts.smart.tags.then(|| palette::tag(text[tag.start + 1..tag.end].split('/').next().unwrap_or_default()));
             push(builder, StyleProperty::Brush(slot.map_or(ACCENT, tag_brush)), tag.clone());
@@ -53,6 +56,12 @@ pub(super) fn style_spans(builder: &mut RangedBuilder<'_, BrushIndex>, text: &st
         let whole = span.whole.start + content..span.whole.end + content;
         let inner = span.inner.start + content..span.inner.end + content;
         let shown = decor.shown(Part::Inline, whole.clone());
+        let named = span.target.as_ref().is_some_and(|(target, wiki)| *wiki || *target == text[inner.clone()]);
+        if named || matches!(span.kind, Kind::Code | Kind::Math | Kind::Image | Kind::Footnote | Kind::BlockId | Kind::Reader) {
+            silent.push(whole.clone());
+        } else {
+            silent.extend([whole.start..inner.start, inner.end..whole.end]);
+        }
         if span.kind == Kind::Image {
             let shown = shown || links.iter().any(|link| link.start <= whole.start && whole.end <= link.end && decor.shown(Part::Inline, link.clone()));
             if let Some(resolver) = context.resolver {
@@ -126,5 +135,9 @@ pub(super) fn style_spans(builder: &mut RangedBuilder<'_, BrushIndex>, text: &st
                 push(builder, StyleProperty::UnderlineBrush(Some(brush)), inner);
             }
         }
+    }
+    if fonts.smart.spelling && context.resolver.is_some() && !context.print {
+        let words = spelling::words(&text[content..]).map(|(word, plain)| (word.start + content..word.end + content, plain));
+        decor.words = words.filter(|(word, _)| !silent.iter().any(|quiet| quiet.start < word.end && word.start < quiet.end)).collect();
     }
 }

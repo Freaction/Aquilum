@@ -29,12 +29,12 @@ pub(super) fn status(text: &str, tone: Tone) -> NewWidget<Label> {
     selectable(text, paint, None, LEADING)
 }
 
-fn text_field(value: &str, centered: bool) -> NewWidget<TextEditor> {
-    let mut field = TextEditor::single_line(value).styled(|| style::ui_text(size::INPUT_CONTENT_HEIGHT as f32));
-    if centered {
-        field = field.centered();
-    }
-    NewWidget::new(field).with_class(style::FIELD)
+fn text_field(value: &str) -> TextEditor {
+    TextEditor::single_line(value).styled(|| style::ui_text(size::INPUT_CONTENT_HEIGHT as f32))
+}
+
+fn field(editor: TextEditor) -> NewWidget<TextEditor> {
+    NewWidget::new(editor).with_class(style::FIELD)
 }
 
 fn plain_input(
@@ -57,7 +57,7 @@ fn plain_input(
 }
 
 fn stepper_input(bindings: &mut HashMap<WidgetId, Binding>, setter: Option<schema::Setter>, number: &schema::Number) -> NewWidget<dyn Widget> {
-    let field = text_field(&schema::format_number(number.value), true);
+    let field = field(text_field(&schema::format_number(number.value)).centered());
     let field_id = field.id();
     let step = |icon, label: &str, enabled: bool| NewWidget::new(IconButton::new(icon, t(label)).inline()).disabled(!enabled);
     let minus = step(icons::MINUS, "common.decrease", number.value > number.min);
@@ -76,7 +76,7 @@ fn stepper_input(bindings: &mut HashMap<WidgetId, Binding>, setter: Option<schem
 }
 
 fn color_input(bindings: &mut HashMap<WidgetId, Binding>, setter: Option<schema::Setter>, hex: &str) -> NewWidget<dyn Widget> {
-    let field = text_field(&hex.to_uppercase(), false);
+    let field = field(text_field(&hex.to_uppercase()));
     let swatch = Swatch::new();
     if let Some(setter) = setter {
         bindings.insert(field.id(), Binding::Text { setter, commit: false, value: hex.to_owned() });
@@ -117,15 +117,21 @@ fn buttons_row(buttons: &[schema::Button], syncing: bool, bindings: &mut HashMap
     NewWidget::new(flex).with_props(PropertySet::new().with(Gap::new(Length::px(size::GAP_MD)))).erased()
 }
 
+fn switch(on: bool, row: &Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<Switch> {
+    let widget = Switch::new(on, &row.label);
+    if let Some(setter) = row.setter {
+        bindings.insert(widget.id(), Binding::Switch(setter));
+    }
+    widget
+}
+
 pub(super) fn control_widget(row: &Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<dyn Widget> {
     let setter = row.setter;
     match &row.control {
-        Control::Switch(on) => {
-            let widget = Switch::new(*on, &row.label);
-            if let Some(setter) = setter {
-                bindings.insert(widget.id(), Binding::Switch(setter));
-            }
-            widget.erased()
+        Control::Switch(on) => switch(*on, row, bindings).erased(),
+        Control::Switched(on, buttons) => {
+            let pair = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(buttons_row(buttons, false, bindings)).with_fixed(switch(*on, row, bindings));
+            NewWidget::new(pair).with_props(PropertySet::new().with(Gap::new(Length::px(size::GAP_LG)))).erased()
         }
         Control::Locked(on) => Switch::locked(*on, &row.label).erased(),
         Control::Buttons(buttons) => buttons_row(buttons, false, bindings),
@@ -147,13 +153,23 @@ pub(super) fn control_widget(row: &Row, bindings: &mut HashMap<WidgetId, Binding
         }
         Control::Number(number) if number.stepper => stepper_input(bindings, setter, number),
         Control::Number(number) => {
-            let field = text_field(&schema::format_number(number.value), false);
+            let field = field(text_field(&schema::format_number(number.value)));
             let binding = setter.map(|setter| Binding::Number { setter, number: number.clone(), minus: None, plus: None });
             plain_input(bindings, field, binding, number.commit, false)
         }
         Control::Text { value, commit, secret } => {
             let binding = setter.map(|setter| Binding::Text { setter, commit: *commit, value: value.clone() });
-            plain_input(bindings, text_field(value, false), binding, *commit, *secret)
+            plain_input(bindings, field(text_field(value)), binding, *commit, *secret)
+        }
+        Control::Area { name, value, height } => {
+            let field = field(text_field(value).wrapping());
+            let (id, handle) = (field.id(), Handle::of(&field));
+            let input = InputBox::area(field, *height);
+            if let Some(setter) = setter {
+                bindings.insert(id, Binding::Text { setter, commit: true, value: value.clone() });
+                bindings.insert(input.id(), Binding::Area(handle, name));
+            }
+            input.erased()
         }
         Control::Color(hex) => color_input(bindings, setter, hex),
         Control::Kbd(keys) => Keys::new(Keycaps::new(keys), PLAIN).erased(),

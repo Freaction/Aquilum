@@ -33,6 +33,7 @@ pub struct Decor {
     pub marks: Vec<Range<usize>>,
     pub tags: Vec<(Range<usize>, Option<usize>)>,
     pub links: Vec<Link>,
+    pub words: Vec<(Range<usize>, String)>,
     pub selection: Option<Range<usize>>,
     pub reveals: Vec<(Reveal, Range<usize>)>,
     pub boxes: Vec<Boxed>,

@@ -318,9 +318,29 @@ fn a_held_finger_drags_instead_of_scrolling() {
     let (mut touch, start) = (Touch::default(), Instant::now());
     touch.down(1, Point::new(100.0, 100.0), start, DP);
     assert_eq!(touch.settle(ms(start, 100)), Some(Point::new(100.0, 100.0)));
-    touch.hold();
+    touch.hold(Vec2::ZERO);
     touch.moved(1, Point::new(100.0, 300.0), ms(start, 50));
     assert!(near(scrolled(&mut touch, ms(start, 58)), Vec2::ZERO), "удержание не прокручивает");
     assert_eq!(touch.up(1, Point::new(100.0, 300.0), ms(start, 80)), None);
     assert!(!touch.held(), "отрыв снимает удержание");
+}
+
+#[test]
+fn a_border_taken_from_the_side_keeps_its_distance_to_the_finger() {
+    let (mut touch, start) = (Touch::default(), Instant::now());
+    touch.down(1, Point::new(100.0, 100.0), start, 1.0);
+    assert_eq!(touch.carries(Point::new(100.0, 100.0)), None, "палец ещё ничего не держит");
+    touch.moved(1, Point::new(112.0, 101.0), ms(start, 20));
+    let (at, _) = touch.asks().expect("движение вбок спрашивает, кому оно");
+    assert_eq!(at, Point::new(100.0, 100.0));
+    touch.hold(Point::new(85.0, 100.0) - Point::new(112.0, 101.0));
+    touch.answer(true);
+    for x in [130.0, 90.0, 400.0] {
+        touch.moved(1, Point::new(x, 140.0), ms(start, 40));
+        assert_eq!(touch.carries(Point::new(x, 140.0)), Some(Point::new(x - 27.0, 139.0)), "{x}");
+        assert_eq!((touch.asks(), touch.swiped()), (None, None), "{x}: ширина панели превратилась в жест");
+        assert!(near(scrolled(&mut touch, ms(start, 60)), Vec2::ZERO), "{x}: страница поехала вместе с границей");
+    }
+    assert_eq!(touch.up(1, Point::new(400.0, 140.0), ms(start, 80)), None);
+    assert_eq!(touch.carries(Point::new(400.0, 140.0)), None, "граница отпущена");
 }

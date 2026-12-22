@@ -45,12 +45,15 @@ impl App {
                 _ => return (effect, menu),
             };
             effect = self.field_changed(root, bindings, id, text, entered);
-        } else if action.downcast_ref::<Committed>().is_some()
-            && let Some(Binding::Commit(field)) = bindings.get(&id)
-        {
-            let field = *field;
-            if let Some(text) = field.get(root).map(|f| f.inner().text()) {
-                effect = self.field_changed(root, bindings, field.id(), &text, true);
+        } else if let Some(action) = action.downcast_ref::<FieldAction>() {
+            match (action, bindings.get(&id)) {
+                (FieldAction::Committed, Some(&(Binding::Commit(field) | Binding::Area(field, _)))) => {
+                    if let Some(text) = field.get(root).map(|f| f.inner().text()) {
+                        effect = self.field_changed(root, bindings, field.id(), &text, true);
+                    }
+                }
+                (FieldAction::Stretched(height), Some(Binding::Area(_, name))) => self.interface.set_height(name, *height),
+                _ => {}
             }
         }
         (effect, menu)
@@ -69,8 +72,11 @@ impl App {
                 if *commit != entered || value == text {
                     return Effect::None;
                 }
-                text.clone_into(value);
+                let before = std::mem::replace(value, text.to_owned());
                 let setter = *setter;
+                if let Setter::Words = setter {
+                    return self.learn(crate::spelling::listed(&before), crate::spelling::listed(text));
+                }
                 self.typing = Some((setter, text.to_owned(), caret(root, id)));
                 self.apply(setter, Value::Text(text.to_owned()))
             }
@@ -164,7 +170,7 @@ pub(super) fn same_setter(a: Setter, b: Setter) -> bool {
     match (a, b) {
         (Setter::Config(x), Setter::Config(y)) => std::ptr::fn_addr_eq(x, y),
         (Setter::VaultSync(x), Setter::VaultSync(y)) => std::ptr::fn_addr_eq(x, y),
-        (Setter::SignIn(x), Setter::SignIn(y)) => x == y,
+        (Setter::SignIn(x), Setter::SignIn(y)) | (Setter::Dictionary(x), Setter::Dictionary(y)) => x == y,
         (Setter::Scale, Setter::Scale) | (Setter::HomePage, Setter::HomePage) | (Setter::Autostart, Setter::Autostart) => true,
         _ => false,
     }

@@ -17,6 +17,7 @@ impl App {
         let workspace_wake = Arc::clone(&workspace.wake);
         let data_dir = workspace.data_dir.clone();
         let auto_update = workspace.core.settings.get_config().updates.auto;
+        let spelling = crate::spelling::Spelling::new(Arc::clone(&workspace.core), Arc::clone(&workspace.wake));
         let mut app = App {
             workspace,
             tree,
@@ -47,6 +48,7 @@ impl App {
             panel_tx,
             panel_rx,
             panel_body: None,
+            cleaned_ms: 0,
             retention_done: Arc::default(),
             chores: Vec::new(),
             controls: None,
@@ -66,6 +68,8 @@ impl App {
             view_due: None,
             restore: None,
             embeds: None,
+            spelling,
+            dictionaries: Default::default(),
             navigation,
             renaming_to: None,
             hero_shown: None,
@@ -102,15 +106,8 @@ impl App {
         } else if auto_update {
             app.updater.install();
         }
-        let remote = app.workspace.data_dir.join("remote");
-        app.own(jobs::detach("очистка временных файлов", move || {
-            embeds::prune_remote(&remote);
-            if crate::updater::available() {
-                aquilum_core::files::remove_matching(&std::env::temp_dir(), |name| name.starts_with(crate::updater::UPDATE_DIR));
-            }
-        }));
         app.refresh_home();
-        app.cleanup_retention();
+        app.clean_up();
         app
     }
 }

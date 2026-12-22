@@ -18,6 +18,9 @@ const CODE_PAD_Y: f64 = 2.0;
 const CODE_RADIUS: f64 = 2.0;
 const MARK_PAD_X: f64 = 1.0;
 const MARK_ALPHA: f32 = 0.2;
+const WAVE_STEP: f64 = 3.0;
+const WAVE_HEIGHT: f64 = 2.0;
+const WAVE_DROP: f64 = 3.5;
 
 pub fn range_rects(layout: &Layout<BrushIndex>, from: usize, to: usize) -> Vec<(Rect, usize)> {
     let selection = Selection::new(Cursor::from_byte_index(layout, from, Affinity::Downstream), Cursor::from_byte_index(layout, to, Affinity::Upstream));
@@ -44,6 +47,22 @@ fn fill_range(painter: &mut Painter<'_, impl PaintSink + ?Sized>, layout: &Layou
         let shape = RoundedRect::new(bounds.x0 - pad_x, top, bounds.x1 + pad_x, bottom, CODE_RADIUS) + origin;
         painter.fill(shape, color).draw();
     }
+}
+
+pub fn paint_wave(painter: &mut Painter<'_, impl PaintSink + ?Sized>, layout: &Layout<BrushIndex>, word: &std::ops::Range<usize>, origin: Vec2) {
+    let mut wave = BezPath::new();
+    for (bounds, _) in range_rects(layout, word.start, word.end) {
+        let Some(line) = line_at(layout, bounds.center().y) else { continue };
+        let at = |x: f64, y: f64| origin.to_point() + Vec2::new(x, f64::from(line.baseline) + WAVE_DROP + y);
+        let steps = (bounds.width() / WAVE_STEP).round().max(1.0);
+        let step = bounds.width() / steps;
+        wave.move_to(at(bounds.x0, 0.0));
+        for i in 0..steps as u32 {
+            let x = bounds.x0 + step * f64::from(i);
+            wave.quad_to(at(x + step / 2.0, if i % 2 == 0 { -WAVE_HEIGHT } else { WAVE_HEIGHT }), at(x + step, 0.0));
+        }
+    }
+    painter.stroke(&wave, &Stroke::new(1.0), theme::current().text_danger).draw();
 }
 
 pub fn tag_chips(layout: &Layout<BrushIndex>, decor: &Decor, origin: Vec2) -> Vec<(RoundedRect, Option<usize>)> {

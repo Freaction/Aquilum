@@ -7,6 +7,18 @@ use crate::fling::Fling;
 use crate::ui::keymap::gesture::{FLING_BURST_FRAME, FLING_MAX_VELOCITY, FLING_MIN_VELOCITY, TOUCH_SLOP};
 
 impl Touch {
+    pub fn hold(&mut self, offset: Vec2) {
+        (self.phase, self.offset) = (Phase::Held, offset);
+    }
+
+    pub fn held(&self) -> bool {
+        self.phase == Phase::Held
+    }
+
+    pub fn carries(&self, finger: Point) -> Option<Point> {
+        self.held().then_some(finger + self.offset)
+    }
+
     pub fn asks(&mut self) -> Option<(Point, Vec2)> {
         matches!(self.sweep, Sweep::Asking(_)).then(|| {
             let step = self.travel - std::mem::replace(&mut self.applied, self.travel);

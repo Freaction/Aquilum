@@ -41,6 +41,7 @@ pub enum Binding {
     Text { setter: Setter, commit: bool, value: String },
     Color(Setter),
     Commit(Handle<TextEditor>),
+    Area(Handle<TextEditor>, &'static str),
     Button(Action),
     Group,
 }
@@ -90,14 +91,13 @@ impl SettingsDialog {
     }
 }
 
-fn card_size(room: Size) -> Size {
-    let window = Size::new(room.width + size::SPACE_32, room.height + size::SPACE_32);
+fn card_size(window: Size) -> Size {
     if WidthClass::of(window.width) == WidthClass::Compact {
         return window;
     }
     Size::new(
-        room.width.min(window.width * 0.9).min(size::SETTINGS_MAX_WIDTH),
-        (window.height * 0.85).min(size::SETTINGS_MAX_HEIGHT).min(room.height),
+        (window.width - size::SPACE_32).min(window.width * 0.9).min(size::SETTINGS_MAX_WIDTH),
+        (window.height * 0.85).min(size::SETTINGS_MAX_HEIGHT).min(window.height - size::SPACE_32),
     )
 }
 

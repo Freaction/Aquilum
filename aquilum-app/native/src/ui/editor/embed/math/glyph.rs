@@ -7,6 +7,10 @@ use skrifa::{FontRef, MetadataProvider};
 
 static KATEX: LazyLock<Mutex<HashMap<FontId, Option<FontData>>>> = LazyLock::new(Mutex::default);
 
+pub fn trim() {
+    KATEX.lock().unwrap_or_else(PoisonError::into_inner).clear();
+}
+
 pub(super) fn glyph(font: &str, code: u32) -> Option<(FontData, u32)> {
     let ch = char::from_u32(code)?;
     let katex = FontId::parse(font).and_then(|id| {

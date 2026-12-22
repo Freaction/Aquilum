@@ -1,10 +1,12 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Instant;
 
 use aquilum_core::mcp::McpStatus;
 use aquilum_core::settings::models::{AppConfig, SyncSettings};
 use aquilum_core::sync::{Cloud, Deletions, Large, Size, SyncStatus};
-use super::Number;
+use super::{Button, Number};
+use crate::spelling::Listed;
 use crate::ui::icons::logos::Logo;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -25,6 +27,8 @@ pub enum Setter {
     Microphone,
     Playback,
     SignIn(usize),
+    Dictionary(usize),
+    Words,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -59,12 +63,15 @@ pub struct Context {
     pub sync_large: Vec<Large>,
     pub sync_size: Size,
     pub dictation: Option<super::DictationState>,
+    pub dictionaries: (Vec<Listed>, Option<String>),
+    pub words: Vec<String>,
+    pub heights: BTreeMap<String, f64>,
 }
 
 impl Context {
     #[cfg(test)]
     pub fn new(scale: f64) -> Self {
-        Context { workspace: None, scale, compact: false, home_page: String::new(), mcp: None, copied: None, trash_page: 0, autostart: None, update: None, clouds: Cloud::ALL.iter().map(|&cloud| CloudState { cloud, status: SyncStatus::Off(None), due: None, last: None, backup: false }).collect(), sign_in: None, vault_sync: None, sync_large: Vec::new(), sync_size: Size::default(), dictation: None }
+        Context { workspace: None, scale, compact: false, home_page: String::new(), mcp: None, copied: None, trash_page: 0, autostart: None, update: None, clouds: Cloud::ALL.iter().map(|&cloud| CloudState { cloud, status: SyncStatus::Off(None), due: None, last: None, backup: false }).collect(), sign_in: None, vault_sync: None, sync_large: Vec::new(), sync_size: Size::default(), dictation: None, dictionaries: Default::default(), words: Vec::new(), heights: BTreeMap::new() }
     }
 }
 
@@ -94,6 +101,8 @@ pub enum Action {
     DictationDownload,
     DictationCancel,
     DictationRemove,
+    PickDictionary,
+    RemoveDictionary(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -109,46 +118,6 @@ impl Wipe {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Button {
-    pub label: String,
-    pub action: Action,
-    pub enabled: bool,
-    pub icon: Option<ButtonIcon>,
-    pub primary: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ButtonIcon {
-    Folder,
-    Trash,
-    Upload,
-    Copy,
-    Copied,
-    More,
-}
-
-impl Button {
-    pub(super) fn new(label: String, action: Action) -> Self {
-        Button { label, action, enabled: true, icon: None, primary: false }
-    }
-
-    pub(super) fn primary(mut self) -> Self {
-        self.primary = true;
-        self
-    }
-
-    pub(super) fn icon(mut self, icon: ButtonIcon) -> Self {
-        self.icon = Some(icon);
-        self
-    }
-
-    pub(super) fn enabled(mut self, enabled: bool) -> Self {
-        self.enabled = enabled;
-        self
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tone {
     Muted,
@@ -160,11 +129,13 @@ pub enum Tone {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Control {
     Switch(bool),
+    Switched(bool, Vec<Button>),
     Locked(bool),
     Segmented { options: Vec<String>, selected: usize },
     Dropdown { options: Vec<String>, selected: usize },
     Number(Number),
     Text { value: String, commit: bool, secret: bool },
+    Area { name: &'static str, value: String, height: Option<f64> },
     Color(String),
     Kbd(String),
     Buttons(Vec<Button>),

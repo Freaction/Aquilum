@@ -60,6 +60,10 @@ pub fn import(core: &Core, workspace: &Path, beside: Option<&Path>, source: Sour
         Source::Path(path) => gate::copy(core, path, target),
         Source::Bytes(bytes, _) => gate::create_binary(core, target, bytes).map(drop),
     })?;
+    #[cfg(target_os = "android")]
+    if let Source::Path(path) = source {
+        crate::android::documents::release(path);
+    }
     Ok(crate::paths::relative(workspace, &target).unwrap_or_default())
 }
 

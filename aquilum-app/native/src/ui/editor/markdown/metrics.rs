@@ -30,11 +30,12 @@ pub struct Smart {
     pub numbers: bool,
     pub wrap: bool,
     pub matches: bool,
+    pub spelling: bool,
 }
 
 impl Default for Smart {
     fn default() -> Self {
-        Self { links: true, dashes: true, callouts: true, tags: true, numbers: true, wrap: false, matches: false }
+        Self { links: true, dashes: true, callouts: true, tags: true, numbers: true, wrap: false, matches: false, spelling: true }
     }
 }
 
@@ -49,6 +50,7 @@ impl Smart {
             numbers: editor.code_line_numbers,
             wrap: editor.code_wrap,
             matches: editor.selection_matches,
+            spelling: config.spelling.check,
         }
     }
 }

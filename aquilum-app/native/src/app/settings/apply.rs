@@ -1,4 +1,10 @@
+use std::sync::Arc;
+
+use aquilum_core::settings::models::AppConfig;
+
 use super::*;
+use crate::app::book::Picked;
+use crate::spelling::{Listed, Spelling};
 
 impl App {
     pub(in crate::app) fn apply(&mut self, setter: Setter, value: Value) -> Effect {
@@ -29,6 +35,17 @@ impl App {
                 }
                 Effect::None
             }
+            Setter::Dictionary(at) => {
+                let (Value::Bool(on), Some(listed)) = (value, self.dictionaries.0.get_mut(at)) else { return Effect::None };
+                listed.on = on;
+                let id = listed.id();
+                let mut config = self.workspace.core.settings.get_config();
+                config.spelling.dictionaries.insert(id, on);
+                self.save_config(config);
+                self.look_up_dictionaries();
+                Effect::None
+            }
+            Setter::Words => Effect::None,
             Setter::VaultSync(set) => {
                 let Some(root) = self.tree.root().map(Path::to_path_buf) else { return Effect::None };
                 self.update_sync(&root, |sync| set(sync, &value));
@@ -51,6 +68,7 @@ impl App {
                 let analysis_changed = before.analysis != after.analysis || before.search != after.search;
                 let methods_toggled = crate::links::Method::enabled(&before).is_empty() != crate::links::Method::enabled(&after).is_empty();
                 let smart = crate::ui::editor::Smart::from_config(&after);
+                let check_changed = before.spelling.check != after.spelling.check;
                 let smart_changed = smart != crate::ui::editor::Smart::from_config(&before);
                 crate::ui::motion::set(after.ui.animations);
                 let rows_changed = before.ui.animations != after.ui.animations
@@ -61,15 +79,17 @@ impl App {
                     || before.dictation.model != after.dictation.model
                     || mcp_changed
                     || retention;
-                if let Err(error) = core.settings.update_config(after) {
-                    report!("настройки не сохранены: {error}");
+                if !self.save_config(after) {
                     return Effect::None;
                 }
                 if mcp_changed {
                     core.apply_mcp_settings();
                 }
+                if check_changed {
+                    self.look_up_dictionaries();
+                }
                 if retention {
-                    self.cleanup_retention();
+                    self.clean_up();
                 }
                 if language_changed || methods_toggled {
                     Effect::Everything
@@ -87,6 +107,37 @@ impl App {
                     Effect::None
                 }
             }
+        }
+    }
+
+    pub(super) fn save_config(&self, config: AppConfig) -> bool {
+        self.workspace.core.settings.update_config(config).map_err(|error| report!("настройки не сохранены: {error}")).is_ok()
+    }
+
+    pub(in crate::app) fn look_up_dictionaries(&self) {
+        self.respell(|_| Some(Ok(())));
+    }
+
+    pub(in crate::app) fn learn(&self, before: Vec<String>, after: Vec<String>) -> Effect {
+        let Some(root) = self.tree.root() else { return Effect::None };
+        self.spelling.learn(root, before, after);
+        Effect::Smart(crate::ui::editor::Smart::from_config(&self.workspace.core.settings.get_config()))
+    }
+
+    pub(in crate::app) fn respell(&self, change: impl FnOnce(&Spelling) -> Option<Result<(), String>> + Send + 'static) {
+        let spelling = Arc::clone(&self.spelling);
+        self.pick(move || {
+            let failed = change(&spelling)?.err();
+            let (listed, changed) = spelling.refresh();
+            Some(Picked::Dictionaries((listed, failed), changed))
+        });
+    }
+
+    pub(in crate::app) fn respelled(&mut self, root: &mut RenderRoot, dictionaries: (Vec<Listed>, Option<String>), changed: bool) {
+        let typing = matches!(&self.popup, Some(Popup::Settings { dialog, .. }) if root.focused_widget().is_some_and(|id| matches!(dialog.bindings.get(&id), Some(Binding::Text { .. }))));
+        let shown = std::mem::replace(&mut self.dictionaries, dictionaries);
+        if (changed || shown != self.dictionaries) && !typing {
+            self.refresh_section(root, Section::Spelling);
         }
     }
 

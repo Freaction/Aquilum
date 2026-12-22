@@ -1,8 +1,11 @@
 use masonry::app::RenderRoot;
 use masonry::core::{ErasedAction, WidgetId};
+use masonry::kurbo::Point;
 
 use super::App;
 use crate::interface::{Side, drawer_width};
+use crate::system::DESKTOP;
+use crate::ui::keymap::gesture::SASH_REACH;
 use crate::ui::tokens::size;
 use crate::ui::widgets::{Collapse, RAIL_WIDTH, SashAction};
 
@@ -11,6 +14,7 @@ const EDITOR_MIN: f64 = 300.0;
 
 fn default(side: Side) -> f64 {
     match side {
+        _ if !DESKTOP => MIN,
         Side::Sidebar => size::SIDEBAR_WIDTH + size::BORDER_1,
         Side::Panel => size::BACKLINKS_WIDTH,
     }
@@ -54,6 +58,14 @@ impl App {
         for side in [Side::Sidebar, Side::Panel] {
             self.set_panel_width(root, side, self.panel_width(side));
         }
+    }
+
+    pub fn sash_near(&self, root: &RenderRoot, at: Point, scale: f64) -> Option<Point> {
+        let chrome = self.chrome.as_ref().filter(|_| !self.compact())?;
+        let away = |x: f64| (x - at.x / scale).abs();
+        let shown = [chrome.sidebar_sash, chrome.panel_parts.sash].into_iter().filter_map(|id| root.get_widget(id)).filter(|sash| !sash.ctx().is_stashed());
+        let edge = shown.map(|sash| sash.ctx().bounding_box().center().x).filter(|&x| away(x) <= SASH_REACH).min_by(|&a, &b| away(a).total_cmp(&away(b)))?;
+        Some(Point::new(edge * scale, at.y))
     }
 
     pub(in crate::app) fn on_sash(&mut self, root: &mut RenderRoot, id: WidgetId, action: &ErasedAction) -> bool {

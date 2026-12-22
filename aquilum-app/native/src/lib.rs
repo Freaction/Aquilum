@@ -51,6 +51,7 @@ mod render;
 #[cfg(not(feature = "installed"))]
 mod replay;
 mod session;
+mod spelling;
 mod state_file;
 mod system;
 mod tabs;
@@ -86,7 +87,7 @@ mod workspace;
 mod external_api;
 
 #[cfg(target_os = "android")]
-pub use android::{documents::deliver as android_document, ime::action as android_ime_action, ime::image as android_ime_image, ime::quick_note as android_quick_note, ime::received as android_ime_state, ime::share as android_share, ime::started as android_sharing, link as android_link, main as android_main, recording::deliver as android_microphone, recording::heard as android_sound, recording::playing as android_playback};
+pub use android::{documents::deliver as android_document, ime::action as android_ime_action, ime::image as android_ime_image, ime::quick_note as android_quick_note, ime::received as android_ime_state, ime::share as android_share, ime::started as android_sharing, ime::words_checked_again as android_spelling, link as android_link, main as android_main, recording::deliver as android_microphone, recording::heard as android_sound, recording::playing as android_playback};
 #[cfg(target_os = "android")]
 pub use external_api::call as external_api_call;
 #[cfg(target_os = "android")]

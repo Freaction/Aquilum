@@ -1,4 +1,6 @@
 mod glyph;
+
+pub use glyph::trim;
 #[cfg(test)]
 mod tests;
 

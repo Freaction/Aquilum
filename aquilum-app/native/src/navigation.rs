@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -21,7 +21,7 @@ pub struct Navigation {
     index: Option<usize>,
 }
 
-fn load_all(file: &Path) -> HashMap<String, Stored> {
+fn load_all(file: &Path) -> BTreeMap<String, Stored> {
     crate::state_file::load(file).unwrap_or_default()
 }
 
@@ -75,6 +75,13 @@ impl Navigation {
         if moved {
             self.save();
         }
+    }
+
+    pub fn settle(&self, from: &Path, to: Option<&Path>) {
+        crate::disk::wait();
+        let mut all = load_all(&self.file);
+        crate::state_file::settle(&mut all, from, to);
+        crate::state_file::save(&self.file, &all, "историю переходов");
     }
 
     pub fn can_back(&self) -> bool {

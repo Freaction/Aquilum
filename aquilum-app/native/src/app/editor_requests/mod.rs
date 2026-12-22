@@ -1,7 +1,8 @@
+mod command;
 pub mod menu;
 pub mod suggest;
 
-pub use menu::EditorCommand;
+pub use command::EditorCommand;
 
 use masonry::app::RenderRoot;
 use masonry::core::WidgetId;

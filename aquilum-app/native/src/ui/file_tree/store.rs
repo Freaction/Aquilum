@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::model::{Decor, Sort};
+use crate::state_file::settle;
 use aquilum_core::search::paths::identity;
 
 pub(super) struct ExpandedStore {
@@ -59,11 +60,12 @@ impl ExpandedStore {
     }
 
     pub(super) fn set_decor(&mut self, root: &Path, decor: Decor, entries: &[(PathBuf, &str)]) {
-        let relative = entries
+        let relative: BTreeMap<_, _> = entries
             .iter()
             .filter_map(|(path, name)| Some((path.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/"), (*name).to_owned())))
             .collect();
         self.decor[decor as usize].insert(identity(root), relative);
+        self.decor[decor as usize].retain(|_, names| !names.is_empty());
         self.save();
     }
 
@@ -83,6 +85,16 @@ impl ExpandedStore {
             .map(|p| p.to_string_lossy().replace('\\', "/"))
             .collect();
         self.workspaces.insert(identity(root), relative);
+        self.save();
+    }
+
+    pub(super) fn settle(&mut self, from: &Path, to: Option<&Path>, decor: bool) {
+        settle(&mut self.workspaces, from, to);
+        settle(&mut self.sorts, from, to);
+        settle(&mut self.offsets, from, to);
+        if decor {
+            self.decor.iter_mut().for_each(|decor| settle(decor, from, to));
+        }
         self.save();
     }
 

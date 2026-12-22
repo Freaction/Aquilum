@@ -25,6 +25,24 @@ impl App {
                 self.refresh_dictation_controls(root);
                 Effect::Content
             }
+            Action::PickDictionary => {
+                if let Some(workspace) = workspace {
+                    self.respell(move |spelling| Some(spelling.import(&workspace, &crate::native_dialog::pick_file("Hunspell", crate::spelling::EXTENSIONS)?)));
+                }
+                Effect::None
+            }
+            Action::RemoveDictionary(name) => {
+                self.dictionaries.0.retain(|listed| listed.id() != name);
+                let mut config = self.workspace.core.settings.get_config();
+                if config.spelling.dictionaries.remove(&name).is_some() {
+                    self.save_config(config);
+                }
+                self.respell(move |spelling| {
+                    spelling.remove(&name);
+                    Some(Ok(()))
+                });
+                Effect::Content
+            }
             Action::OpenTrash => {
                 if let Some(workspace) = workspace {
                     match ensure_trash_impl(&workspace) {

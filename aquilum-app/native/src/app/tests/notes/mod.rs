@@ -13,6 +13,8 @@ mod page;
 mod place;
 mod saving;
 mod slash;
+mod spelling;
+mod dictionaries;
 mod suggest;
 mod title;
 mod reading_undo;

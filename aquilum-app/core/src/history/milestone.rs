@@ -133,7 +133,7 @@ pub fn plan(device: &str, incoming: &Incoming, recorded: &Recorded<'_>, now: Sys
     }
     let can_coalesce = latest.is_some_and(|latest| {
         mine(latest)
-            && recorded.last_edit.is_some_and(|edit| elapsed(edit, now) < IDLE)
+            && recorded.last_edit.is_some_and(|edit| ongoing(edit, now))
             && elapsed(store::system_time_from_ms(latest.at_ms), now) < CAP
             && incoming.small
             && incoming.fits_latest
@@ -142,6 +142,10 @@ pub fn plan(device: &str, incoming: &Incoming, recorded: &Recorded<'_>, now: Sys
         Some(latest) if can_coalesce => MilestonePlan::UpdateLatest { id: latest.id.clone() },
         _ => MilestonePlan::CreateNew { keep_original: latest.is_none() && incoming.original_differs },
     }
+}
+
+pub fn ongoing(edit: SystemTime, now: SystemTime) -> bool {
+    elapsed(edit, now) < IDLE
 }
 
 fn elapsed(from: SystemTime, to: SystemTime) -> Duration {

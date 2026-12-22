@@ -14,6 +14,7 @@ pub const COPY: Icon = Icon::named("copy");
 pub const SCISSORS: Icon = Icon::named("scissors");
 pub const CLIPBOARD: Icon = Icon::named("clipboard");
 pub const PENCIL: Icon = Icon::named("pencil");
+pub const SPELL_CHECK: Icon = Icon::named("spell-check");
 pub const SQUARE_PEN: Icon = Icon::named("square-pen");
 pub const TAG: Icon = Icon::named("tag");
 pub const INFO: Icon = Icon::named("info");

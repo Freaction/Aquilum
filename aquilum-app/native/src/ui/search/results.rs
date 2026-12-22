@@ -8,9 +8,13 @@ use masonry::widgets::Flex;
 
 use super::card::{CardKind, ResultCard};
 use crate::i18n::t;
+use crate::system::DESKTOP;
+use crate::ui::dialog;
 use crate::ui::icons::Icon;
 use crate::ui::tokens::{number, size};
 use crate::ui::widgets::{IconView, Keycaps, Keys, Label, Leading, MaxWidth, PLAIN, Paint, Scale, spaced};
+
+const ENOUGH: f64 = 560.0;
 
 pub fn empty_state(icon: Icon, title: &str, description: &str) -> NewWidget<Flex> {
     empty_state_with(icon, title, Some(description), None)
@@ -76,9 +80,13 @@ pub fn template_footer() -> NewWidget<Flex> {
     hints(&[(arrows(), t("search.navigate")), (key(Command::ListOpen), t("search.open")), (keymap::label(Scope::Dialog, Command::Close), t("templateDialog.close"))])
 }
 
-pub fn card_size(room: Size) -> Size {
-    let window_height = room.height + size::SPACE_32;
-    Size::new(room.width.min(size::SEARCH_WIDTH), (window_height * 0.7).min(room.height))
+pub fn card(head: NewWidget<impl Widget + ?Sized>, body: NewWidget<impl Widget + ?Sized>, footer: fn() -> NewWidget<Flex>) -> NewWidget<Flex> {
+    if DESKTOP { dialog::card(head, body, footer()) } else { NewWidget::new(dialog::ruled(head).with(body, 1.0)) }
+}
+
+pub fn card_size(window: Size) -> Size {
+    let height = (window.height * 0.7).max(ENOUGH).min(window.height - size::SPACE_16);
+    Size::new((window.width - size::SPACE_32).min(size::SEARCH_WIDTH), height)
 }
 
 pub fn results_list(cards: Vec<NewWidget<ResultCard>>) -> (NewWidget<Flex>, Vec<WidgetId>) {

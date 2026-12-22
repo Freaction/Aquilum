@@ -12,25 +12,16 @@ use crate::frontmatter::{self, AUTHOR, BOOK_COVER, BOOK_FILE, PAGES};
 use crate::ui::editor::resolve::{Book, Fetch};
 
 pub(super) fn drain(inner: &Inner) {
-    loop {
-        let batch = {
-            let mut queue = inner.book_queue.lock().unwrap_or_else(|e| e.into_inner());
-            if queue.pending.is_empty() {
-                queue.running = false;
-                return;
-            }
-            std::mem::take(&mut queue.pending)
-        };
-        let targets: Vec<String> = batch.iter().map(|(target, _)| target.clone()).collect();
+    while let Some(targets) = inner.asked_books.take() {
         let (workspace, document) = (inner.workspace(), inner.source());
         let found = inner.core.resolve_wiki_links(&workspace, &document, &targets);
         let waiting = matches!(found, Err(SearchError::Unavailable { .. }));
         let mut paths: Vec<Option<PathBuf>> = found.map(|r| r.paths.into_iter().map(|p| p.map(PathBuf::from)).collect()).unwrap_or_default();
         paths.resize(targets.len(), None);
         let mut changed = false;
-        for ((target, epoch), path) in batch.into_iter().zip(paths) {
+        for (target, path) in targets.into_iter().zip(paths) {
             let book = if waiting { Fetch::Pending } else { load(inner, &target, path) };
-            changed |= settle(&inner.books, &target, epoch, book);
+            changed |= settle(&inner.books, &target, book);
         }
         inner.touch(changed);
     }
@@ -116,7 +107,7 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        let embeds = Embeds::new(Arc::clone(&core), vault.path().to_path_buf(), document, data.path().join("cache"), Arc::new(|| {}));
+        let embeds = Embeds::new(Arc::clone(&core), vault.path().to_path_buf(), document, data.path().join("cache"), crate::spelling::Spelling::new(Arc::clone(&core), Arc::new(|| {})), Arc::new(|| {}));
         let mut book = None;
         for _ in 0..300 {
             embeds.book("📖 Книга");

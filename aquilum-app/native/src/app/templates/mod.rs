@@ -15,7 +15,7 @@ use masonry::widgets::Flex;
 use super::{App, Outcome, Popup};
 use crate::i18n::t;
 use crate::placeholders::apply_placeholders;
-use crate::ui::dialog::{CardSize, card};
+use crate::ui::dialog::CardSize;
 use crate::ui::editor::TextEditor;
 use crate::ui::handle::Handle;
 use crate::ui::scroll::ScrollArea;
@@ -48,7 +48,7 @@ impl App {
         let search_box = search::find_box(t("templateDialog.find"));
         let body = Slot::fit(NewWidget::new(Flex::column()).erased());
         let body_handle = Handle::of(&body);
-        let card = card(search_box.widget, body, search::template_footer());
+        let card = search::card(search_box.widget, body, search::template_footer);
         let layer = super::search::show_layer(root, card, &t("templateDialog.title"), CardSize::Anchored(search::card_size), search_box.field.id());
 
         let templates = self.scan_templates();
@@ -66,6 +66,7 @@ impl App {
             cards: Vec::new(),
             create_button: None,
         }));
+        self.fit_lookup(root);
         self.render_templates(root);
     }
 

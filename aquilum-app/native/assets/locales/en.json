@@ -37,6 +37,7 @@
     "suggestions": "Suggestions",
     "findCommand": "Find a command",
     "uploadImage": "Upload image",
+    "learnWord": "Add to dictionary",
     "table": {
       "menuAria": "Table actions",
       "copy": "Copy table",
@@ -200,6 +201,7 @@
     "nav": {
       "ui": "Interface",
       "editor": "Editor",
+      "spelling": "Spelling",
       "reader": "Reader",
       "data": "Data",
       "analysis": "Analysis",
@@ -265,6 +267,26 @@
       "linkSuggestHint": "A list of notes as you type; the chosen one is inserted as [[Note]]",
       "minChars": "Minimum characters",
       "minCharsHint": "How many letters bring up the list"
+    },
+    "spelling": {
+      "title": "Checking",
+      "dictionaries": "Dictionaries",
+      "check": "Underline mistakes",
+      "checkHint": "The word menu suggests replacements",
+      "system": "From the system, {{name}}",
+      "uploaded": "Uploaded by you, file {{name}}",
+      "none": "No dictionaries yet",
+      "noneHint": "The system offers no languages, upload a dictionary file",
+      "own": "Other languages",
+      "ownHint": "Add the language in system settings or upload a dictionary: .oxt from LibreOffice, or .dic together with .aff. It syncs with the vault",
+      "ownHintPhone": "Add the language to your phone keyboard or upload a dictionary: .oxt from LibreOffice, or .dic together with .aff. It syncs with the vault",
+      "find": "Find",
+      "add": "Upload",
+      "missing": "The file {{name}}.{{part}} is missing, upload it too",
+      "empty": "there is no dictionary inside",
+      "failed": "{{file}} was not loaded: {{reason}}",
+      "words": "Your words",
+      "wordsHint": "Separated by commas. Words added from the menu appear here too"
     },
     "reader": {
       "lineHeight": "Line height",

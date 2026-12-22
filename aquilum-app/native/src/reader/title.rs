@@ -1,24 +1,30 @@
-use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, PoisonError};
+
+use aquilum_core::recent::Recent;
 
 use super::text::{decode, numeric_entities, parse_xml};
 
 const HEAD: u64 = 64 * 1024;
+const RECENT: usize = 256;
+
+static KNOWN: Mutex<Recent<PathBuf, Option<String>>> = Mutex::new(Recent::new(RECENT, usize::MAX));
+
+pub fn forget_titles(gone: impl Fn(&Path) -> bool) {
+    KNOWN.lock().unwrap_or_else(PoisonError::into_inner).retain(|path, _| !gone(path));
+}
 
 pub fn label(path: &Path) -> Option<String> {
     title(path).or_else(|| path.file_stem().map(|stem| stem.to_string_lossy().into_owned()))
 }
 
 fn title(path: &Path) -> Option<String> {
-    static KNOWN: OnceLock<Mutex<HashMap<PathBuf, Option<String>>>> = OnceLock::new();
-    let known = KNOWN.get_or_init(Mutex::default);
-    if let Some(found) = known.lock().ok()?.get(path) {
+    if let Some(found) = KNOWN.lock().unwrap_or_else(PoisonError::into_inner).get(path) {
         return found.clone();
     }
     let found = read(path).map(|raw| raw.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|title| !title.is_empty());
-    known.lock().ok()?.insert(path.to_path_buf(), found.clone());
+    KNOWN.lock().unwrap_or_else(PoisonError::into_inner).put(path.to_path_buf(), found.clone(), 0);
     found
 }
 
@@ -57,6 +63,19 @@ fn mobi(data: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_replaced_book_gives_its_new_title_once_its_file_is_forgotten() {
+        let dir = crate::test_dir::tempdir();
+        let path = dir.path().join("книга.fb2");
+        let write = |title: &str| std::fs::write(&path, format!("<FictionBook><description><title-info><book-title>{title}</book-title></title-info></description></FictionBook>")).unwrap();
+        write("Первая");
+        assert_eq!(title(&path).as_deref(), Some("Первая"));
+        write("Вторая");
+        assert_eq!(title(&path).as_deref(), Some("Первая"), "название читается один раз");
+        forget_titles(|touched| touched == path);
+        assert_eq!(title(&path).as_deref(), Some("Вторая"));
+    }
 
     #[test]
     fn every_format_gives_its_own_title() {

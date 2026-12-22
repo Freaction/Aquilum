@@ -17,6 +17,7 @@ use crate::native_dialog::Destination;
 use crate::ui::editor::resolve::Resolver;
 use crate::ui::editor::{Smart, TextEditor};
 use crate::ui::icons;
+use crate::spelling::Spelling;
 use crate::ui::progress::Task;
 use crate::ui::tokens::size;
 use crate::ui::{style, theme};
@@ -32,7 +33,7 @@ pub(in crate::app) fn loading(core: &Arc<Core>, root: &Path, note: PathBuf, data
     let wake = move || {
         let _ = changed.send(());
     };
-    (Embeds::new(Arc::clone(core), root.to_path_buf(), note, data_dir.join("remote"), Arc::new(wake)), changes)
+    (Embeds::new(Arc::clone(core), root.to_path_buf(), note, data_dir.join("remote"), Spelling::new(Arc::clone(core), Arc::new(|| {})), Arc::new(wake)), changes)
 }
 
 fn stem(note: &Path) -> String {

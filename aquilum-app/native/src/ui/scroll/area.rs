@@ -1,5 +1,5 @@
 use masonry::core::{LayoutCtx, NewWidget, Widget, WidgetMut, WidgetPod};
-use masonry::kurbo::{Axis, Size};
+use masonry::kurbo::{Axis, Rect, Size};
 use masonry::layout::{LenDef, Length, SizeDef};
 
 use super::Scrolled;
@@ -16,6 +16,7 @@ pub struct ScrollArea<W: Widget> {
     pub(super) viewport: Size,
     pub(super) overflow: bool,
     pub(super) fill: bool,
+    pub(super) cut: f64,
     pub(super) announce: bool,
     pub(super) bar: Scrollbar,
     pub(super) published: super::Viewport,
@@ -49,6 +50,7 @@ impl<W: Widget> ScrollArea<W> {
             viewport: Size::ZERO,
             overflow: false,
             fill: false,
+            cut: 0.0,
             announce: false,
             bar: Scrollbar::new(axis),
             published: super::Viewport::default(),
@@ -67,6 +69,11 @@ impl<W: Widget> ScrollArea<W> {
 
     pub fn fill(mut self, fill: bool) -> Self {
         self.fill = fill;
+        self
+    }
+
+    pub fn cut(mut self, cut: f64) -> Self {
+        self.cut = cut;
         self
     }
 
@@ -142,8 +149,12 @@ impl<W: Widget> ScrollArea<W> {
         (self.content - self.view()).max(0.0)
     }
 
+    pub(super) fn track(&self) -> Rect {
+        Scrollbar::edge(self.axis, self.viewport - self.axis.pack_size(self.cut, 0.0))
+    }
+
     pub(super) fn span(&self) -> Span {
-        Span { track: Scrollbar::edge(self.axis, self.viewport), viewport: self.view(), content: self.content, offset: self.offset }
+        Span { track: self.track(), viewport: self.view(), content: self.content, offset: self.offset }
     }
 
     pub(super) fn clamp(&mut self) {

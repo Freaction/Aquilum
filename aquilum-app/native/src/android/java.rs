@@ -82,6 +82,16 @@ pub fn ask_text(method: &JNIStr, text: &str) -> Option<String> {
     .flatten()
 }
 
+pub fn ask_texts(method: &JNIStr, [first, second]: [&str; 2]) -> Option<String> {
+    call(|env, activity| {
+        let first = JString::from_str(env, first)?;
+        let second = JString::from_str(env, second)?;
+        let value = env.call_method(activity, method, jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"), &[JValue::Object(&first), JValue::Object(&second)])?.l()?;
+        string(env, value)
+    })
+    .flatten()
+}
+
 pub fn ask_int(method: &JNIStr, [first, second]: [&str; 2]) -> Option<i32> {
     call(|env, activity| {
         let first = JString::from_str(env, first)?;

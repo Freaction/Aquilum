@@ -93,6 +93,10 @@ thread_local! {
     static LAID: RefCell<VecDeque<(u64, Option<Rc<Laid>>)>> = const { RefCell::new(VecDeque::new()) };
 }
 
+pub fn trim() {
+    LAID.with_borrow_mut(VecDeque::clear);
+}
+
 fn lines(source: &str) -> Vec<&str> {
     let mut front = false;
     source

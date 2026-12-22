@@ -78,6 +78,9 @@ impl App {
         self.interface.set_settings_section(section.key());
         let config = self.workspace.core.settings.get_config();
         let ctx = self.settings_context(section, None, 0);
+        if section == Section::Spelling {
+            self.look_up_dictionaries();
+        }
         let (content, bindings) = settings::content(&config, &ctx, section);
         dialog.bindings = bindings;
         dialog.content.edit(root, |mut area| {

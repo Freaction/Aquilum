@@ -1,19 +1,29 @@
+use std::path::PathBuf;
+
 use super::*;
+use crate::marks::{folder, gather, keep, own, read};
+use crate::spelling::Word;
 
 const VIDEO: &str = "0123456789abcdef0123456789abcdef";
 const OTHER: &str = "fedcba9876543210fedcba9876543210";
 
 fn at(root: &Path, key: &str) -> Option<f64> {
-    newest(&devices(&[root.to_path_buf()]), key).map(|mark| mark.at)
+    gather::<Position>(&[root.to_path_buf()]).remove(key).map(|mark| mark.value.at)
 }
 
 fn device_file(root: &Path, name: &str, json: &str) {
-    fs::create_dir_all(folder(root)).unwrap();
-    fs::write(folder(root).join(name), json.replace("VIDEO", VIDEO).replace("OTHER", OTHER)).unwrap();
+    let folder = folder::<Position>(root);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(name), json.replace("VIDEO", VIDEO).replace("OTHER", OTHER)).unwrap();
 }
 
 fn remember_in(root: &Path, key: &str, at: f64, now: u64) {
-    remember(&[root.to_path_buf()], "mine", key, at, None, now).unwrap();
+    remember(&[root.to_path_buf()], key, Position { at, place: None }, now);
+}
+
+fn remember(roots: &[PathBuf], key: &str, value: Position, saved: u64) {
+    let mark = Mark { saved, value }.after(gather(roots).get(key));
+    keep(&roots[0], "mine", Marks::from([(key.to_owned(), mark)])).unwrap();
 }
 
 #[test]
@@ -46,13 +56,13 @@ fn remembering_keeps_the_rest_outranks_a_clock_that_runs_ahead_and_drops_path_ke
     device_file(root, "ahead.json", r#"{"VIDEO": {"at": 812.7, "saved": 5000}}"#);
     device_file(root, "mine.json", r#"{"видео/старое.mp4": {"at": 40.0, "saved": 10}}"#);
     remember_in(root, OTHER, 30.0, 1000);
-    remember(&[root.to_path_buf()], "mine", VIDEO, 900.0, Some("epubcfi(/6/2)".into()), 1000).unwrap();
+    remember(&[root.to_path_buf()], VIDEO, Position { at: 900.0, place: Some("epubcfi(/6/2)".into()) }, 1000);
     assert_eq!(at(root, VIDEO), Some(900.0), "записанное после прочитанного новее, даже если часы отстают");
     assert_eq!(at(root, OTHER), Some(30.0));
-    let own = read(&folder(root).join("mine.json")).unwrap();
-    assert_eq!(own.keys().collect::<Vec<_>>(), [VIDEO, OTHER], "запись старого вида по пути осталась бы мусором навсегда");
-    assert_eq!(own[VIDEO], Mark { at: 900.0, saved: 5001, place: Some("epubcfi(/6/2)".into()) });
-    assert_eq!(read(&folder(root).join("ahead.json")).unwrap()[VIDEO].at, 812.7, "чужой файл не трогается");
+    let mine = read::<Position>(&own::<Position>(root, "mine")).unwrap();
+    assert_eq!(mine.keys().collect::<Vec<_>>(), [VIDEO, OTHER], "запись старого вида по пути осталась бы мусором навсегда");
+    assert_eq!(mine[VIDEO], Mark { saved: 5001, value: Position { at: 900.0, place: Some("epubcfi(/6/2)".into()) } });
+    assert_eq!(read::<Position>(&own::<Position>(root, "ahead")).unwrap()[VIDEO].value.at, 812.7, "чужой файл не трогается");
 }
 
 #[test]
@@ -62,8 +72,8 @@ fn a_broken_own_file_starts_over_and_an_unreadable_one_stops_the_write() {
     device_file(root, "mine.json", "{обрыв");
     remember_in(root, VIDEO, 10.0, 1000);
     assert_eq!(at(root, VIDEO), Some(10.0));
-    fs::create_dir_all(folder(root).join("locked.json")).unwrap();
-    assert!(read(&folder(root).join("locked.json")).is_err(), "файл не прочитался — записи об остальных файлах не затираются");
+    fs::create_dir_all(own::<Position>(root, "locked")).unwrap();
+    assert!(read::<Position>(&own::<Position>(root, "locked")).is_err(), "файл не прочитался — записи об остальных файлах не затираются");
 }
 
 #[test]
@@ -111,10 +121,10 @@ fn a_place_is_found_in_another_vault_of_this_device_but_written_only_here() {
     let (here, there) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let roots = [here.path().to_path_buf(), there.path().to_path_buf()];
     device_file(there.path(), "phone.json", r#"{"VIDEO": {"at": 0.4, "saved": 3000, "place": "epubcfi(/6/8!/4/2)"}}"#);
-    assert_eq!(newest(&devices(&roots), VIDEO).and_then(|mark| mark.place).as_deref(), Some("epubcfi(/6/8!/4/2)"));
-    remember(&roots, "mine", VIDEO, 0.5, None, 1000).unwrap();
-    assert_eq!(read(&own(here.path(), "mine")).unwrap()[VIDEO].saved, 3001, "новая запись старше найденной в другой базе");
-    assert!(!own(there.path(), "mine").exists(), "чужая база не меняется");
+    assert_eq!(gather::<Position>(&roots).remove(VIDEO).and_then(|mark| mark.value.place).as_deref(), Some("epubcfi(/6/8!/4/2)"));
+    remember(&roots, VIDEO, Position { at: 0.5, place: None }, 1000);
+    assert_eq!(read::<Position>(&own::<Position>(here.path(), "mine")).unwrap()[VIDEO].saved, 3001, "новая запись старше найденной в другой базе");
+    assert!(!own::<Position>(there.path(), "mine").exists(), "чужая база не меняется");
 }
 
 #[test]
@@ -131,4 +141,26 @@ fn the_core_looks_into_every_vault_it_knows() {
     core.remember_position(&there, VIDEO, 0.7, Some("epubcfi(/6/4)".into()), false).unwrap();
     assert_eq!(core.last_position(&here, VIDEO), Some((0.7, Some("epubcfi(/6/4)".into()))), "книга, перенесённая в другую базу, начала бы сначала");
     core.shutdown();
+}
+
+#[test]
+fn learned_words_meet_from_all_devices_and_the_last_decision_wins() {
+    let vault = tempfile::tempdir().unwrap();
+    let roots = [vault.path().to_path_buf()];
+    let decide = |device: &str, words: &[&str], known: bool, saved: u64| {
+        let marks: Marks<Word> = gather(&roots);
+        let fresh = words.iter().map(|word| ((*word).to_owned(), Mark { saved, value: Word { known } }.after(marks.get(*word)))).collect();
+        keep(&roots[0], device, fresh).unwrap();
+    };
+    let known = || gather::<Word>(&roots).into_iter().filter(|(_, mark)| mark.value.known).map(|(word, _)| word).collect::<Vec<_>>();
+    decide("laptop", &["аквилум", "вики", ""], true, 1000);
+    decide("phone", &["вики", "Тест"], true, 900);
+    assert_eq!(known(), ["Тест", "аквилум", "вики"], "слова двух устройств складываются, пустое не хранится");
+    decide("phone", &["вики"], false, 500);
+    assert_eq!(known(), ["Тест", "аквилум"], "удаление с отставшими часами новее того, что устройство видело");
+    decide("laptop", &["вики"], true, 100);
+    assert_eq!(known(), ["Тест", "аквилум", "вики"]);
+    let before = fs::metadata(own::<Word>(&roots[0], "laptop")).unwrap().modified().unwrap();
+    keep(&roots[0], "laptop", gather::<Word>(&roots).into_iter().filter(|(word, _)| word == "вики").collect()).unwrap();
+    assert_eq!(fs::metadata(own::<Word>(&roots[0], "laptop")).unwrap().modified().unwrap(), before, "то же самое файл не переписывает");
 }

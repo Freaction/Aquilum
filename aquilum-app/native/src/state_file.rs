@@ -1,7 +1,10 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+
+use aquilum_core::search::paths::identity;
 
 pub fn load<T: DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
@@ -11,6 +14,12 @@ pub fn save<T: Serialize>(path: &Path, value: &T, what: &str) {
     let Ok(json) = serde_json::to_string(value) else { return };
     if let Err(error) = aquilum_core::files::document::write_content_atomic(path, &json, None) {
         report!("не удалось сохранить {what}: {error}");
+    }
+}
+
+pub fn settle<T>(vaults: &mut BTreeMap<String, T>, from: &Path, to: Option<&Path>) {
+    if let (Some(kept), Some(to)) = (vaults.remove(&identity(from)), to) {
+        vaults.insert(identity(to), kept);
     }
 }
 

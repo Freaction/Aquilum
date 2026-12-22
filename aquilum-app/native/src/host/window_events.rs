@@ -84,6 +84,7 @@ impl Host {
             WindowEvent::Focused(focused) => {
                 if focused {
                     window.request_user_attention(None);
+                    self.app.window_focused();
                 } else {
                     self.app.window_unfocused();
                 }

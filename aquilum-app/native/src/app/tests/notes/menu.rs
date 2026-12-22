@@ -23,12 +23,12 @@ pub(super) fn press(h: &mut Harness, at: Point, button: PointerButton, count: u8
 }
 
 pub(super) fn menu(h: &Harness) -> Option<(Rect, Vec<EditorCommand>)> {
-    let (layer, _, commands) = h.app.editor_menu?;
-    Some((h.root.get_widget(layer)?.ctx().bounding_box(), commands.to_vec()))
+    let (layer, _, commands) = h.app.editor_menu.as_ref()?;
+    Some((h.root.get_widget(*layer)?.ctx().bounding_box(), commands.clone()))
 }
 
 pub(super) fn choose(h: &mut Harness, item: usize) {
-    let (layer, ..) = h.app.editor_menu.expect("меню открыто");
+    let layer = h.app.editor_menu.as_ref().expect("меню открыто").0;
     let mut list = h.root.get_widget(layer).unwrap();
     while list.children().len() == 1 {
         list = list.children()[0];

@@ -5,6 +5,7 @@ use crate::ui::widgets::RAIL_WIDTH;
 
 const MEDIUM: f64 = 600.0;
 const EXPANDED: f64 = 840.0;
+const DRAWER_MIN: f64 = 280.0;
 const DRAWER_MAX: f64 = 360.0;
 const DRAWER_GAP: f64 = 56.0;
 
@@ -28,7 +29,7 @@ impl WidthClass {
 }
 
 pub fn drawer_width(room: f64, side: Side) -> f64 {
-    let whole = (room - DRAWER_GAP).min(DRAWER_MAX);
+    let whole = Some(room - DRAWER_GAP).filter(|&width| width >= DRAWER_MIN).unwrap_or(room).min(DRAWER_MAX);
     let rail = if side == Side::Sidebar { RAIL_WIDTH } else { 0.0 };
     (whole - rail).max(0.0)
 }

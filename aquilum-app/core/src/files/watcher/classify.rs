@@ -1,5 +1,6 @@
 use super::batch::{WatchBatch, WatchScope};
 use crate::search::paths::{is_hidden, is_markdown, is_plain_text};
+use crate::spelling;
 use notify::event::ModifyKind;
 use notify::{Event, EventKind};
 use std::path::Path;
@@ -11,7 +12,7 @@ pub fn classify(result: notify::Result<Event>, root: &Path) -> Option<WatchBatch
     if matches!(event.kind, EventKind::Access(_)) {
         return None;
     }
-    let paths = event.paths.into_iter().filter(|path| !is_hidden(root, path)).collect::<Vec<_>>();
+    let paths = event.paths.into_iter().filter(|path| !is_hidden(root, path) || spelling::holds(path)).collect::<Vec<_>>();
     let notes = paths.iter().any(|path| is_markdown(path) || is_plain_text(path));
     let scope = match (is_structural(&event.kind), notes) {
         _ if paths.is_empty() => return None,
@@ -84,6 +85,9 @@ mod tests {
         assert_eq!(image.scope, WatchScope::Listing);
         assert!(classify(event(EventKind::Create(CreateKind::File), &["/база/.aquilum/история"]), root).is_none());
         assert!(classify(written(&["/база/картинка.png"]), root).is_none());
+        let words = classify(event(EventKind::Create(CreateKind::File), &["/база/.aquilum/spelling/phone.json"]), root).unwrap();
+        assert_eq!(words.scope, WatchScope::Listing, "слова с другого устройства подхватываются сразу");
+        assert!(classify(event(EventKind::Create(CreateKind::File), &["/база/.aquilum/progress/phone.json"]), root).is_none());
     }
 
     #[test]

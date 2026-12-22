@@ -11,12 +11,14 @@ use crate::i18n::{self, plural, t, t_with};
 use crate::interface::{MAX_SCALE, MIN_SCALE, SCALE_STEP};
 
 mod appearance;
+mod button;
 mod data;
 mod dictation;
 mod mcp;
 mod number;
 mod trouble;
 mod section;
+mod spelling;
 mod support;
 pub mod sync;
 mod system;
@@ -25,6 +27,7 @@ mod tests;
 mod trash;
 mod types;
 
+pub use button::{Button, ButtonIcon};
 pub use data::templates_path;
 pub use dictation::DictationState;
 pub use mcp::new_token;
@@ -41,6 +44,7 @@ use dictation::*;
 use mcp::*;
 use sync::*;
 pub use support::READER_FLOWS;
+use spelling::*;
 use support::*;
 use system::*;
 use trash::*;
@@ -49,6 +53,7 @@ pub fn blocks(section: Section, config: &AppConfig, ctx: &Context) -> Vec<Block>
     match section {
         Section::Ui => ui(config, ctx),
         Section::Editor => editor(config),
+        Section::Spelling => spelling(config, ctx),
         Section::Reader => reader(config),
         Section::Data => [templates(config, ctx), files(config)].into_iter().flatten().collect(),
         Section::Analysis => analysis(config),

@@ -5,6 +5,7 @@ mod screen;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,7 @@ struct State {
     wide: bool,
     graph: GraphPrefs,
     dismissed_update: Option<String>,
+    heights: BTreeMap<String, f64>,
 }
 
 impl Default for State {
@@ -61,6 +63,7 @@ impl Default for State {
             wide: false,
             graph: GraphPrefs::default(),
             dismissed_update: None,
+            heights: BTreeMap::new(),
         }
     }
 }
@@ -175,6 +178,15 @@ impl Interface {
             Side::Sidebar => &mut widths.sidebar,
             Side::Panel => &mut widths.panel,
         } = width;
+        self.save();
+    }
+
+    pub fn heights(&self) -> &BTreeMap<String, f64> {
+        &self.state.heights
+    }
+
+    pub fn set_height(&mut self, name: &str, height: f64) {
+        self.state.heights.insert(name.to_owned(), height);
         self.save();
     }
 

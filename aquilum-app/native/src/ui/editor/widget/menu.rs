@@ -58,6 +58,13 @@ impl TextEditor {
         }
     }
 
+    pub fn reopen_menu(this: &mut WidgetMut<'_, Self>) {
+        if let Menu::Shown(_, menu, None) = this.widget.menu {
+            this.ctx.submit_action::<TextAction>(TextAction::Menu(None));
+            this.ctx.submit_action::<TextAction>(TextAction::Menu(Some(menu)));
+        }
+    }
+
     pub fn menu_closed(this: &mut WidgetMut<'_, Self>) {
         this.widget.close_menu(|_| {});
     }

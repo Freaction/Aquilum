@@ -63,7 +63,7 @@ impl App {
     fn resolver(&mut self, path: Option<&Path>) -> Option<std::sync::Arc<dyn crate::ui::editor::resolve::Resolver>> {
         let (path, root) = (path?, self.tree.root()?.to_path_buf());
         if self.embeds.as_ref().is_none_or(|e| e.document() != path || e.root() != root) {
-            self.embeds = Some(super::embeds::Embeds::new(std::sync::Arc::clone(&self.workspace.core), root, path.to_path_buf(), self.workspace.data_dir.join("remote"), std::sync::Arc::clone(&self.workspace.wake)));
+            self.embeds = Some(super::embeds::Embeds::new(std::sync::Arc::clone(&self.workspace.core), root, path.to_path_buf(), self.workspace.data_dir.join("remote"), std::sync::Arc::clone(&self.spelling), std::sync::Arc::clone(&self.workspace.wake)));
         }
         self.embeds.clone().map(|e| std::sync::Arc::new(e) as std::sync::Arc<dyn crate::ui::editor::resolve::Resolver>)
     }

@@ -49,6 +49,10 @@ impl Zip {
         Some(Zip { data, entries })
     }
 
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.entries.keys().map(String::as_str)
+    }
+
     pub fn size(&self, name: &str) -> Option<usize> {
         self.entries.get(name).map(|e| e.size)
     }

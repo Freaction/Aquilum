@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::sync::atomic::Ordering;
 
-use super::{Embeds, Entry, MEDIA, QUERIES, book, claim, dataview, links, media, refresh_after};
+use super::{Embeds, Entry, MEDIA, QUERIES, book, claim, dataview, links, media};
 use crate::ui::editor::resolve::{Book, Fetch, Grid, Media, Request, Resolver, Unresolved};
 use crate::video::Memory;
 
@@ -11,11 +11,10 @@ const SUGGESTIONS: usize = 12;
 
 impl Resolver for Embeds {
     fn dataview(&self, query: &str) -> (Fetch<Grid>, u64) {
-        let text = query.to_owned();
-        self.fetch(&QUERIES, |i| &i.grids, query, move |inner| {
-            let (result, refresh) = dataview::run(inner, &text);
+        self.fetch(&QUERIES, |i| &i.grids, query, |inner, query| {
+            let (result, refresh) = dataview::run(inner, query);
             if let Some(seconds) = refresh {
-                refresh_after(inner, text, seconds);
+                dataview::refresh_after(inner, query.to_owned(), seconds);
             }
             result
         })
@@ -33,23 +32,18 @@ impl Resolver for Embeds {
                 entries.insert(key.clone(), Entry { value: Fetch::Ready(media), epoch, running: false, stamp, used: true, next: None });
             }
         }
-        let asked = key.clone();
-        self.fetch(&MEDIA, |i| &i.media, &key, move |inner| {
-            let fetched = media::load(inner, &asked[if wiki { 2 } else { 0 }..], wiki);
+        self.fetch(&MEDIA, |i| &i.media, &key, move |inner, key| {
+            let fetched = media::load(inner, &key[if wiki { 2 } else { 0 }..], wiki);
             if let Fetch::Ready(media) = &fetched {
-                media::remember(inner.shared(&asked), media);
+                media::remember(inner.shared(key), media);
             }
             fetched
         })
     }
 
     fn book(&self, target: &str) -> (Fetch<Book>, u64) {
-        let (value, stamp, epoch) = claim(&self.0.books, target);
-        let Some(epoch) = epoch else { return (value, stamp) };
-        let mut queue = self.0.book_queue.lock().unwrap_or_else(|e| e.into_inner());
-        queue.pending.push((target.to_owned(), epoch));
-        if !queue.running {
-            queue.running = true;
+        let (value, stamp, fresh) = claim(&self.0.books, target);
+        if fresh && self.0.asked_books.add(target) {
             let inner = Arc::clone(&self.0);
             QUERIES.push(move || book::drain(&inner));
         }
@@ -59,7 +53,7 @@ impl Resolver for Embeds {
     fn suggest(&self, query: &str) -> Option<Vec<String>> {
         let (text, key) = (query.to_owned(), query.to_lowercase());
         self.0.suggestions.entries.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| *k == key);
-        let (fetched, _) = self.fetch(&QUERIES, |i| &i.suggestions, &key, move |inner| {
+        let (fetched, _) = self.fetch(&QUERIES, |i| &i.suggestions, &key, move |inner, _| {
             Fetch::Ready(inner.core.suggest_notes(&inner.workspace(), &text, SUGGESTIONS).unwrap_or_default())
         });
         match fetched {
@@ -74,6 +68,10 @@ impl Resolver for Embeds {
 
     fn resolve(&self, targets: Vec<String>) {
         links::resolve(&self.0, targets);
+    }
+
+    fn misspelled(&self, word: &str) -> bool {
+        self.0.spelling.misspelled(word)
     }
 
     fn suggest_min(&self) -> Option<usize> {

@@ -13,7 +13,7 @@ fn image_note(h: &Harness) -> std::path::PathBuf {
 fn wait_cached(h: &mut Harness) {
     wait_until(100, 10, || {
         h.step();
-        cached(h) == 2
+        cached(h) == 2 && !h.app.embeds.as_ref().unwrap().busy()
     });
 }
 
@@ -60,6 +60,28 @@ fn a_changed_picture_stays_until_its_new_version_loads() {
 }
 
 #[test]
+fn an_app_open_for_days_cleans_the_disk_once_a_day() {
+    let mut h = Harness::new();
+    let remote = h.app.workspace.data_dir.join("remote");
+    std::fs::create_dir_all(&remote).unwrap();
+    let (old, fresh) = (remote.join("old.png"), remote.join("fresh.png"));
+    let days = |days: u64| std::time::Duration::from_secs(days * 24 * 60 * 60);
+    let settle = |h: &mut Harness| {
+        h.app.forget(crate::app::Moment::Hide, &mut h.root);
+        h.app.chores.drain(..).for_each(|chore| chore.join().unwrap());
+    };
+    settle(&mut h);
+    std::fs::write(&old, "").unwrap();
+    std::fs::write(&fresh, "").unwrap();
+    std::fs::File::options().write(true).open(&old).unwrap().set_modified(std::time::SystemTime::now() - days(31)).unwrap();
+    settle(&mut h);
+    assert!(old.exists(), "в тот же день диск не перечитывается");
+    h.app.cleaned_ms -= days(1).as_millis() as i64;
+    settle(&mut h);
+    assert!(!old.exists() && fresh.exists(), "просроченная картинка осталась или ушла свежая");
+}
+
+#[test]
 fn leaving_the_note_lets_go_of_its_embeds() {
     let mut h = Harness::new();
     let note = image_note(&h);
@@ -69,7 +91,7 @@ fn leaving_the_note_lets_go_of_its_embeds() {
     let alive = h.app.embeds.as_ref().unwrap().watch();
     let _ = h.app.new_tab(&mut h.root);
     let _ = h.root.redraw();
-    assert!(!alive(), "вставки ушедшей заметки остались в памяти");
+    assert!(wait_until(100, 10, || !alive()), "вставки ушедшей заметки остались в памяти");
 }
 
 #[test]

@@ -172,6 +172,14 @@ impl FileTree {
         }
     }
 
+    pub fn settle(&mut self, from: &Path, to: Option<&Path>, decor: bool) {
+        self.keep_offset();
+        self.store.settle(from, to, decor);
+        if self.model.root().is_some_and(|root| aquilum_core::search::paths::identity(root) == aquilum_core::search::paths::identity(from)) {
+            self.offset = 0.0;
+        }
+    }
+
     pub fn keep_offset(&mut self) {
         if let Some(root) = self.model.root().filter(|_| !self.model.filtering()).map(Path::to_path_buf) {
             self.store.set_offset(&root, self.offset);

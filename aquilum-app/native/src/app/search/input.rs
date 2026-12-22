@@ -71,6 +71,9 @@ impl App {
             self.query_changed(root, String::new());
             return Outcome::default();
         }
+        if state.create == Some(id) && action.downcast_ref::<Pressed>().is_some() {
+            return self.create_from_query(root);
+        }
         let Some(index) = state.cards.iter().position(|card| *card == id) else { return Outcome::default() };
         match action.downcast_ref::<CardAction>() {
             Some(CardAction::Hover) => {

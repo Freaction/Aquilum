@@ -43,6 +43,7 @@ pub struct Touch {
     tap: Option<(Instant, Point, u8)>,
     settled: bool,
     sweep: Sweep,
+    offset: Vec2,
 }
 
 impl Touch {
@@ -131,14 +132,6 @@ impl Touch {
 
     pub fn pressed(&self) -> bool {
         matches!(self.phase, Phase::Pressed(..))
-    }
-
-    pub fn hold(&mut self) {
-        self.phase = Phase::Held;
-    }
-
-    pub fn held(&self) -> bool {
-        self.phase == Phase::Held
     }
 
     pub fn cancel(&mut self, finger: usize) {

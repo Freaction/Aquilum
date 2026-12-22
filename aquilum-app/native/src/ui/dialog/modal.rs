@@ -1,13 +1,13 @@
 use masonry::accesskit::Role;
 use masonry::core::{NewWidget, WidgetMut};
-use masonry::kurbo::{Point, Rect, Size};
+use masonry::kurbo::{Insets, Point, Rect, Size};
 
 use super::{CardSize, Modal};
 use crate::ui::widgets::{Intro, NORMAL};
 
 impl Modal {
     pub fn new(card: NewWidget<masonry::widgets::Flex>, title: &str, size: CardSize, role: Role, enter_confirms: bool) -> NewWidget<Self> {
-        NewWidget::new(Modal { card: card.to_pod(), title: title.to_owned(), size, role, enter_confirms, card_rect: Rect::ZERO, intro: Intro::new(NORMAL), closing: false, id: Default::default() })
+        NewWidget::new(Modal { card: card.to_pod(), title: title.to_owned(), size, role, enter_confirms, card_rect: Rect::ZERO, insets: Insets::ZERO, intro: Intro::new(NORMAL), closing: false, id: Default::default() })
     }
 
     pub fn close(this: &mut WidgetMut<'_, Self>) {
@@ -20,6 +20,13 @@ impl Modal {
         this.ctx.request_paint_only();
     }
 
+    pub fn set_insets(this: &mut WidgetMut<'_, Self>, insets: Insets) {
+        if this.widget.insets != insets {
+            this.widget.insets = insets;
+            this.ctx.request_layout();
+        }
+    }
+
     pub fn set_card(this: &mut WidgetMut<'_, Self>, card: NewWidget<masonry::widgets::Flex>, title: &str) {
         this.ctx.remove_child(std::mem::replace(&mut this.widget.card, card.to_pod()));
         this.widget.title = title.to_owned();
@@ -29,8 +36,8 @@ impl Modal {
         this.ctx.request_accessibility_update();
     }
 
-    pub(super) fn centered(window: Size, card: Size) -> Rect {
-        let origin = Point::new(((window.width - card.width) / 2.0).round(), ((window.height - card.height) / 2.0).round());
+    pub(super) fn centered(area: Rect, card: Size) -> Rect {
+        let origin = Point::new((area.center().x - card.width / 2.0).round(), (area.center().y - card.height / 2.0).round());
         Rect::from_origin_size(origin, card)
     }
 }

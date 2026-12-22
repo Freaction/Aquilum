@@ -56,6 +56,10 @@ thread_local! {
     static OUTLINES: RefCell<HashMap<Key, Rc<Outline>>> = RefCell::new(HashMap::new());
 }
 
+pub fn trim() {
+    OUTLINES.with_borrow_mut(HashMap::clear);
+}
+
 pub fn names() -> Vec<&'static str> {
     lucide::names().collect()
 }

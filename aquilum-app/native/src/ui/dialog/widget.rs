@@ -11,6 +11,7 @@ use masonry::layout::{LenReq, Length};
 use super::{CardSize, DialogAnswer, Modal};
 use crate::ui::keymap::{self, Command, Scope};
 use crate::ui::tokens::size;
+use crate::ui::widgets::inside;
 
 impl Widget for Modal {
     type Action = DialogAnswer;
@@ -63,27 +64,29 @@ impl Widget for Modal {
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
-        let room = Size::new((size.width - size::SPACE_16 * 2.0).max(0.0), (size.height - size::SPACE_16 * 2.0).max(0.0));
+        let area = inside(size, self.insets);
+        let sized = |of: fn(Size) -> Size| of(area.size()).max(Size::ZERO);
         let fit = |ctx: &mut LayoutCtx<'_>, card: &mut WidgetPod<Flex>, frame: Size| {
             let height = ctx.compute_length(card, LenReq::MaxContent.into(), size.into(), Axis::Vertical, Some(Length::px(frame.width))).get();
             Size::new(frame.width, height.min(frame.height))
         };
         let (card, anchor) = match self.size {
             CardSize::Fit(max) => {
+                let room = (area.size() - Size::new(size::SPACE_32, size::SPACE_32)).max(Size::ZERO);
                 let card = fit(ctx, &mut self.card, Size::new(room.width.min(max), room.height));
                 (card, card)
             }
             CardSize::Window(of) => {
-                let card = of(room);
+                let card = sized(of);
                 (card, card)
             }
             CardSize::Anchored(of) => {
-                let frame = of(room);
+                let frame = sized(of);
                 (fit(ctx, &mut self.card, frame), frame)
             }
         };
         ctx.run_layout(&mut self.card, card);
-        self.card_rect = Rect::from_origin_size(Self::centered(size, anchor).origin(), card);
+        self.card_rect = Rect::from_origin_size(Self::centered(area, anchor).origin(), card);
         let fullscreen = self.card_rect.width() >= size.width - 1.0 && self.card_rect.height() >= size.height - 1.0;
         if fullscreen && self.intro.running() {
             self.intro.finish();

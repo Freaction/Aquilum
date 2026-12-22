@@ -5,7 +5,7 @@ mod widget;
 
 use masonry::accesskit::Role;
 use masonry::core::{NewWidget, Widget, WidgetId, WidgetPod};
-use masonry::kurbo::{Rect, Size};
+use masonry::kurbo::{Insets, Rect, Size};
 use masonry::properties::types::CrossAxisAlignment;
 use masonry::widgets::Flex;
 
@@ -37,6 +37,7 @@ pub struct Modal {
     role: Role,
     enter_confirms: bool,
     card_rect: Rect,
+    insets: Insets,
     intro: Intro,
     closing: bool,
     id: crate::render::fade::LayerId,

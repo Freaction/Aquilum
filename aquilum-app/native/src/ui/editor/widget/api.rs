@@ -84,6 +84,9 @@ impl TextEditor {
     pub fn refresh_embeds(this: &mut WidgetMut<'_, Self>) {
         let id = this.ctx.widget_id();
         this.widget.poll_suggest(id);
+        if let Some(cell) = &mut this.widget.cell {
+            Self::repaint(&mut this.ctx.get_mut(cell));
+        }
         Self::repaint(this);
     }
 

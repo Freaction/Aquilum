@@ -61,4 +61,15 @@ impl TextEditor {
         }
         (self.anchor, self.focus) != before
     }
+
+    pub fn misspelled(&self) -> Option<(Range<usize>, String)> {
+        if self.media.selected.is_some() || self.table_active() {
+            return None;
+        }
+        let selection = self.selection();
+        let p = self.doc.paragraph(self.doc.at_offset(selection.start));
+        let mut words = p.decor().words.iter().map(|(word, plain)| (p.start + word.start..p.start + word.end, plain));
+        let (word, plain) = words.find(|(word, _)| word.start <= selection.start && selection.end <= word.end)?;
+        self.doc.resolver.as_ref()?.misspelled(plain).then(|| (word, plain.clone()))
+    }
 }

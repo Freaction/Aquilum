@@ -8,7 +8,6 @@ use masonry::kurbo::{Axis, Point, Size};
 use masonry::layout::{LayoutSize, LenReq, Length};
 
 use super::Scrolled;
-use super::bar::Scrollbar;
 use super::area::ScrollArea;
 use crate::ui::keymap::gesture::{EDGE_SCROLL_RATE, EDGE_SCROLL_REACH};
 use crate::ui::tokens::size;
@@ -155,7 +154,7 @@ impl<W: Widget> Widget for ScrollArea<W> {
     }
 
     fn find_widget_under_pointer<'c>(&'c self, ctx: QueryCtx<'c>, pos: Point) -> Option<WidgetRef<'c, dyn Widget>> {
-        let over_bar = self.overflow && ctx.bounding_box().contains(pos) && Scrollbar::edge(self.axis, self.viewport).contains(ctx.to_local(pos));
+        let over_bar = self.overflow && ctx.bounding_box().contains(pos) && self.track().contains(ctx.to_local(pos));
         if over_bar { Some(WidgetRef::new(self as &dyn Widget, ctx)) } else { find_widget_under_pointer(self, ctx, pos) }
     }
 

@@ -27,8 +27,8 @@ impl TextEditor {
         if this.widget.smart != smart {
             this.widget.smart = smart;
             this.widget.doc.set_flavors(smart);
-            Self::repaint(this);
         }
+        Self::refresh_embeds(this);
     }
 
     pub(super) fn smart_dash(&mut self, text: &str) -> bool {

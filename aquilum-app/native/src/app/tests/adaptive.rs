@@ -50,6 +50,14 @@ fn width_classes_follow_material_breakpoints() {
 }
 
 #[test]
+fn a_drawer_leaves_a_gap_and_covers_a_screen_too_narrow_for_one() {
+    for (room, whole) in [(599.0, 360.0), (416.0, 360.0), (412.0, 356.0), (360.0, 304.0), (336.0, 280.0), (335.0, 335.0), (320.0, 320.0), (240.0, 240.0), (20.0, 20.0)] {
+        assert_eq!(drawer_width(room, Side::Panel), whole, "правая при {room}");
+        assert_eq!(drawer_width(room, Side::Sidebar), (whole - size::SIDEBAR_RAIL_WIDTH).max(0.0), "левая при {room}");
+    }
+}
+
+#[test]
 fn every_width_shows_its_own_layout() {
     for width in [360.0, 600.0, 900.0, 1400.0] {
         let h = at_width(width);

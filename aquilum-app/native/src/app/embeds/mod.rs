@@ -12,15 +12,16 @@ pub use media::{forget_recent, prune_remote};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use aquilum_core::Core;
 use aquilum_core::search::paths::is_markdown;
 use aquilum_core::threads::Work;
 
 use super::jobs::Queue;
+use crate::spelling::Spelling;
 use crate::ui::editor::resolve::{Book, Fetch, Grid, Media, Request, Resolver};
-use cache::{Cache, Entry, claim, commit, settle, wanted};
+use cache::{Batch, Cache, Entry, claim, commit, settle, wanted};
 
 static MEDIA: Queue = Queue::new("вставки: картинки", Work::Background);
 static QUERIES: Queue = Queue::new("вставки: запросы", Work::Parallel);
@@ -37,16 +38,11 @@ struct Inner {
     media: Cache<Media>,
     books: Cache<Book>,
     suggestions: Cache<Vec<String>>,
+    spelling: Arc<Spelling>,
     links: Mutex<links::Links>,
-    book_queue: Mutex<BookQueue>,
+    asked_books: Batch,
     requests: Mutex<Vec<Request>>,
     timers: Mutex<Vec<(String, Instant, u64)>>,
-}
-
-#[derive(Default)]
-struct BookQueue {
-    pending: Vec<(String, u64)>,
-    running: bool,
 }
 
 impl Inner {
@@ -74,7 +70,7 @@ impl Inner {
 pub struct Embeds(Arc<Inner>);
 
 impl Embeds {
-    pub fn new(core: Arc<Core>, root: PathBuf, document: PathBuf, cache: PathBuf, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
+    pub fn new(core: Arc<Core>, root: PathBuf, document: PathBuf, cache: PathBuf, spelling: Arc<Spelling>, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         Embeds(Arc::new(Inner {
             core,
             root,
@@ -87,8 +83,9 @@ impl Embeds {
             media: Cache::default(),
             books: Cache::default(),
             suggestions: Cache::default(),
+            spelling,
             links: Mutex::default(),
-            book_queue: Mutex::default(),
+            asked_books: Batch::default(),
             requests: Mutex::new(Vec::new()),
             timers: Mutex::default(),
         }))
@@ -107,7 +104,7 @@ impl Embeds {
     }
 
     pub fn forget_queries(&self) {
-        forget(&self.0);
+        dataview::forget(&self.0);
     }
 
     pub fn busy(&self) -> bool {
@@ -168,34 +165,21 @@ impl Embeds {
         true
     }
 
-    fn fetch<T: Clone + PartialEq + Send + 'static>(&self, queue: &'static Queue, cache: fn(&Inner) -> &Cache<T>, key: &str, work: impl FnOnce(&Inner) -> Fetch<T> + Send + 'static) -> (Fetch<T>, u64) {
-        let (value, stamp, epoch) = claim(cache(&self.0), key);
-        let Some(epoch) = epoch else { return (value, stamp) };
-        let inner = Arc::clone(&self.0);
+    fn fetch<T: Clone + PartialEq + Send + 'static>(&self, queue: &'static Queue, cache: fn(&Inner) -> &Cache<T>, key: &str, work: impl FnOnce(&Inner, &str) -> Fetch<T> + Send + 'static) -> (Fetch<T>, u64) {
+        let (value, stamp, fresh) = claim(cache(&self.0), key);
+        if !fresh {
+            return (value, stamp);
+        }
+        let inner = Arc::downgrade(&self.0);
         let key = key.to_owned();
         queue.push(move || {
-            if wanted(cache(&inner), &key) {
-                let result = work(&inner);
-                inner.touch(settle(cache(&inner), &key, epoch, result));
+            if let Some(inner) = inner.upgrade()
+                && wanted(cache(&inner), &key)
+            {
+                let result = work(&inner, &key);
+                inner.touch(settle(cache(&inner), &key, result));
             }
         });
         (value, stamp)
     }
 }
-
-fn forget(inner: &Arc<Inner>) {
-    inner.grids.epoch.fetch_add(1, Ordering::AcqRel);
-    inner.suggestions.epoch.fetch_add(1, Ordering::AcqRel);
-    inner.books.epoch.fetch_add(1, Ordering::AcqRel);
-    links::refresh(inner);
-    inner.touch(true);
-}
-
-fn refresh_after(inner: &Inner, query: String, seconds: u32) {
-    let at = Instant::now() + Duration::from_secs(u64::from(seconds.max(1)));
-    let epoch = inner.grids.epoch.load(Ordering::Acquire);
-    let mut timers = inner.timers.lock().unwrap_or_else(|e| e.into_inner());
-    timers.retain(|(other, _, _)| *other != query);
-    timers.push((query, at, epoch));
-}
-

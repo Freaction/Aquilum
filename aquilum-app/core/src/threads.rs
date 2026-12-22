@@ -7,6 +7,7 @@ pub enum Work {
     Frame,
     Parallel,
     Background,
+    Serial,
 }
 
 pub fn count(work: Work) -> usize {
@@ -17,6 +18,7 @@ pub fn count(work: Work) -> usize {
         Work::Frame => (cores - 1).min(4),
         Work::Parallel => cores.min(4),
         Work::Background => (cores - 1).clamp(1, 2),
+        Work::Serial => 1,
     }
 }
 

@@ -1,6 +1,10 @@
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
 use aquilum_core::search::dataview::execute::{CellPart, QueryOutput};
 
-use super::Inner;
+use super::{Inner, links};
 use aquilum_core::search::error::SearchError;
 use crate::ui::editor::resolve::{Fetch, Grid, Part, Shape};
 
@@ -41,4 +45,20 @@ pub(super) fn run(inner: &Inner, query: &str) -> (Fetch<Grid>, Option<u32>) {
         Err(SearchError::Unavailable { .. }) => (Fetch::Pending, None),
         Err(error) => (Fetch::Missing(format!("{error}")), None),
     }
+}
+
+pub(super) fn forget(inner: &Arc<Inner>) {
+    inner.grids.epoch.fetch_add(1, Ordering::AcqRel);
+    inner.suggestions.epoch.fetch_add(1, Ordering::AcqRel);
+    inner.books.epoch.fetch_add(1, Ordering::AcqRel);
+    links::refresh(inner);
+    inner.touch(true);
+}
+
+pub(super) fn refresh_after(inner: &Inner, query: String, seconds: u32) {
+    let at = Instant::now() + Duration::from_secs(u64::from(seconds.max(1)));
+    let epoch = inner.grids.epoch.load(Ordering::Acquire);
+    let mut timers = inner.timers.lock().unwrap_or_else(|e| e.into_inner());
+    timers.retain(|(other, _, _)| *other != query);
+    timers.push((query, at, epoch));
 }

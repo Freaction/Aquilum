@@ -3,53 +3,12 @@ use masonry::core::{ErasedAction, WidgetId};
 use masonry::kurbo::{Point, Rect};
 
 use super::super::{App, MenuCommand, Popup};
+use super::command::{CARET, EditorCommand, MEDIA, PLAIN, SELECTED};
 use crate::frontmatter;
 use crate::i18n::t;
 use crate::ui::editor::{ContextMenu, TableCommand, TextAction, TextEditor, slash};
 use crate::ui::icons;
 use crate::ui::menu::{Entry, Menu, MenuChoice};
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum EditorCommand {
-    Cut,
-    Copy,
-    Paste,
-    SelectAll,
-    UploadImage,
-    InsertBook,
-    InsertDocument,
-    InsertTable,
-    InsertFrontmatter,
-}
-
-const SELECTED: &[EditorCommand] = &[EditorCommand::Cut, EditorCommand::Copy, EditorCommand::Paste, EditorCommand::SelectAll];
-const CARET: &[EditorCommand] = &[
-    EditorCommand::Paste,
-    EditorCommand::SelectAll,
-    EditorCommand::UploadImage,
-    EditorCommand::InsertBook,
-    EditorCommand::InsertDocument,
-    EditorCommand::InsertTable,
-    EditorCommand::InsertFrontmatter,
-];
-const MEDIA: &[EditorCommand] = &[EditorCommand::Paste, EditorCommand::SelectAll, EditorCommand::UploadImage];
-const PLAIN: &[EditorCommand] = &[EditorCommand::Paste, EditorCommand::SelectAll];
-
-impl EditorCommand {
-    fn entry(self) -> (String, icons::Icon) {
-        match self {
-            EditorCommand::Cut => (t("common.cut"), icons::SCISSORS),
-            EditorCommand::Copy => (t("common.copy"), icons::COPY),
-            EditorCommand::Paste => (t("common.paste"), icons::CLIPBOARD),
-            EditorCommand::SelectAll => (t("common.selectAll"), icons::TEXT_SELECT),
-            EditorCommand::UploadImage => (t("editor.uploadImage"), icons::UPLOAD),
-            EditorCommand::InsertBook => (t("editor.insertBook"), icons::BOOK_OPEN),
-            EditorCommand::InsertDocument => (t("editor.insertDocument"), icons::FILE_TEXT),
-            EditorCommand::InsertTable => (t("editor.insertTable"), icons::TABLE),
-            EditorCommand::InsertFrontmatter => (t("editor.insertFrontmatter"), icons::TAG),
-        }
-    }
-}
 
 impl App {
     pub(in crate::app) fn open_table_menu(&mut self, root: &mut RenderRoot, at: Point, commands: Vec<(TableCommand, bool)>) {
@@ -138,23 +97,27 @@ impl App {
             self.remove_editor_menu(root);
             return;
         };
-        let commands = match (menu.selected, menu.inserts, menu.media) {
+        let wrong = root.get_widget(editor).and_then(|w| w.downcast::<TextEditor>()).and_then(|w| w.inner().misspelled());
+        let spelled = wrong.map(|(_, word)| self.spelling.fixes(&word).into_iter().map(EditorCommand::Fix).chain([EditorCommand::Learn(word)]).collect());
+        let mut commands: Vec<EditorCommand> = spelled.unwrap_or_default();
+        let own = commands.len();
+        commands.extend_from_slice(match (menu.selected, menu.inserts, menu.media) {
             (true, ..) => SELECTED,
             (false, true, _) => CARET,
             (false, false, true) => MEDIA,
             (false, false, false) => PLAIN,
-        };
-        let keep_at = match self.editor_menu {
-            Some((layer, shown, current)) if shown == editor && current == commands => {
+        });
+        let keep_at = match &self.editor_menu {
+            &Some((layer, shown, ref current)) if shown == editor && *current == commands => {
                 return self.place_layer(root, layer, menu.around);
             }
-            Some((layer, shown, _)) if shown == editor => root.get_widget(layer).map(|w| w.ctx().bounding_box().origin()),
+            &Some((layer, shown, _)) if shown == editor => root.get_widget(layer).map(|w| w.ctx().bounding_box().origin()),
             _ => None,
         };
         self.remove_editor_menu(root);
         let has_frontmatter = self.has_frontmatter();
         let labels: Vec<(String, icons::Icon)> = commands.iter().map(|command| command.entry()).collect();
-        let entries: Vec<Entry<'_>> = commands.iter().zip(&labels).map(|(&command, (label, icon))| Entry { label, icon: Some(*icon), disabled: command == EditorCommand::InsertFrontmatter && has_frontmatter, divided: false }).collect();
+        let entries: Vec<Entry<'_>> = commands.iter().zip(&labels).enumerate().map(|(at, (command, (label, icon)))| Entry { label, icon: Some(*icon), disabled: *command == EditorCommand::InsertFrontmatter && has_frontmatter, divided: at == own }).collect();
         let widget = Menu::holding(Menu::entries(&t("editor.actions"), &entries), editor);
         let layer = widget.id();
         root.add_layer(widget, keep_at.unwrap_or(Point::ZERO));
@@ -169,12 +132,12 @@ impl App {
             self.show_editor_menu(root, id, *menu);
             return true;
         }
-        let Some((layer, editor, commands)) = self.editor_menu else { return false };
+        let &Some((layer, editor, ref commands)) = &self.editor_menu else { return false };
         if !root.get_widget(layer).is_some_and(|menu| menu.find_widget_by_id(id).is_some()) {
             return false;
         }
         if let Some(MenuChoice::Item(index)) = action.downcast_ref::<MenuChoice>() {
-            let command = commands.get(*index).copied();
+            let command = commands.get(*index).cloned();
             if command != Some(EditorCommand::SelectAll) {
                 self.close_editor_menu(root);
             }
@@ -204,6 +167,16 @@ impl App {
     fn editor_command(&mut self, root: &mut RenderRoot, editor: WidgetId, command: EditorCommand) {
         let edit = |root: &mut RenderRoot, change: &dyn Fn(&mut masonry::core::WidgetMut<'_, TextEditor>)| root.edit_widget(editor, |mut w| change(&mut w.downcast()));
         match command {
+            EditorCommand::Fix(fix) => edit(root, &|e| {
+                if let Some((range, ..)) = e.widget.misspelled() {
+                    TextEditor::select_byte_range(e, range.start, range.end);
+                    TextEditor::insert_text(e, &fix);
+                }
+            }),
+            EditorCommand::Learn(word) => {
+                let effect = self.learn(Vec::new(), vec![word]);
+                self.finish(root, effect);
+            }
             EditorCommand::Cut | EditorCommand::Copy => edit(root, &|e| TextEditor::to_clipboard(e, command == EditorCommand::Cut)),
             EditorCommand::Paste => {
                 self.paste(root, false);

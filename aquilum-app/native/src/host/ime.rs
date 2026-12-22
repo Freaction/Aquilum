@@ -154,6 +154,9 @@ impl Host {
         for image in images {
             let _ = std::fs::remove_file(image);
         }
+        if crate::android::ime::words() {
+            self.app.recheck_words();
+        }
         if crate::android::ime::sharing() {
             self.app.sharing(root, true);
         }

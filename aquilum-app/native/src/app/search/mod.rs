@@ -40,6 +40,7 @@ pub(super) struct SearchState {
     selected: usize,
     refreshed: bool,
     cards: Vec<WidgetId>,
+    create: Option<WidgetId>,
 }
 
 #[cfg(test)]
@@ -102,7 +103,7 @@ impl App {
         let search_box = search::search_box("");
         let body = Slot::new(NewWidget::new(Flex::column()).erased());
         let body_handle = Handle::of(&body);
-        let card = dialog::card(search_box.widget, body, search::footer());
+        let card = search::card(search_box.widget, body, search::footer);
         let layer = show_layer(root, card, &t("search.title"), CardSize::Window(search::card_size), search_box.field.id());
         let status = self.tree.root().map(|w| self.workspace.core.search.status(Some(&w.to_string_lossy())));
         self.popup = Some(Popup::Search(SearchState {
@@ -121,7 +122,9 @@ impl App {
             selected: 0,
             refreshed: false,
             cards: Vec::new(),
+            create: None,
         }));
+        self.fit_lookup(root);
         self.render_search(root);
     }
 
@@ -130,6 +133,12 @@ impl App {
             Some(Popup::Search(state)) => Some(state.layer),
             Some(Popup::Templates(state)) => Some(state.layer),
             _ => None,
+        }
+    }
+
+    pub(super) fn fit_lookup(&self, root: &mut RenderRoot) {
+        if let Some(layer) = self.lookup_layer() {
+            root.edit_widget(layer, |mut modal| Modal::set_insets(&mut modal.downcast(), self.interface.screen().insets));
         }
     }
 

@@ -8,12 +8,13 @@ use masonry::widgets::Flex;
 
 use super::{App, Popup};
 use crate::i18n::{plural, t, t_with};
+use crate::system::DESKTOP;
 use crate::ui::handle::Handle;
 use crate::ui::icons;
 use crate::ui::progress::{Progress, Task};
 use crate::ui::scroll::ScrollArea;
 use crate::ui::search::{self, CardData, Placeholder, ResultCard};
-use crate::ui::widgets::Slot;
+use crate::ui::widgets::{Slot, TextButton, Variant};
 
 fn marks(matcher: &Matcher, text: &str) -> Vec<(usize, usize)> {
     matcher.find_all(text).into_iter().map(|found| (found.start, found.end)).collect()
@@ -33,6 +34,7 @@ impl App {
         let error = state.failed || state.status.as_ref().is_some_and(|s| s.state == SearchIndexState::Error);
         let empty = |icon, title: &str, description: String| search::empty_state(icon, &t(title), &description).erased();
         let mut cards = Vec::new();
+        state.create = None;
         let widget: NewWidget<dyn Widget> = if !has_workspace {
             empty(icons::FOLDER_SEARCH, "search.noFolder", t("search.noFolderHint"))
         } else if error {
@@ -44,8 +46,12 @@ impl App {
             let note = t_with("search.indexingHint", &[("count", &scanned)]);
             let task = Task { icon: icons::SEARCH, title: t("search.index"), detail: t("search.indexing"), percent: None, note, hint: String::new() };
             NewWidget::new(Flex::column().main_axis_alignment(MainAxisAlignment::Center).cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(Progress::inline(task))).erased()
-        } else if state.results.is_empty() {
+        } else if state.results.is_empty() && DESKTOP {
             empty(icons::SEARCH_X, "search.noResults", t_with("search.createHint", &[("shortcut", "Shift + ↵")]))
+        } else if state.results.is_empty() {
+            let create = NewWidget::new(TextButton::new(t("editor.createNote"), Variant::Primary));
+            state.create = Some(create.id());
+            search::empty_state_with(icons::SEARCH_X, &t("search.noResults"), None, Some(create.erased())).erased()
         } else {
             let matcher = query_matcher(&state.terms);
             let widgets: Vec<_> = state

@@ -96,3 +96,31 @@ fn a_word_still_being_composed_already_searches() {
     h.deliver();
     assert_eq!(h.wait_results(1), 1);
 }
+
+#[test]
+fn a_low_screen_gives_the_search_all_its_height_above_the_keyboard() {
+    let mut h = Harness::new();
+    h.app.open_search(&mut h.root);
+    let layer = h.app.lookup_layer().unwrap();
+    let card = |h: &mut Harness, (width, height): (f64, f64), (top, bottom): (f64, f64)| {
+        h.root.handle_window_event(masonry::core::WindowEvent::Resize(PhysicalSize::new(width as u32, height as u32)));
+        h.app.fit_window(&mut h.root, Size::new(width, height), masonry::kurbo::Insets::new(0.0, top, 0.0, bottom));
+        h.settle();
+        let layers = h.root.get_widget(layer).unwrap().children();
+        let shown = layers[0].ctx();
+        (shown.bounding_box().y0, shown.bounding_box().y0 + shown.content_box().height())
+    };
+    for (window, insets, expected) in [
+        ((1400.0, 1000.0), (0.0, 0.0), (150.0, 850.0)),
+        ((1400.0, 800.0), (0.0, 0.0), (120.0, 680.0)),
+        ((1400.0, 600.0), (0.0, 0.0), (20.0, 580.0)),
+        ((1400.0, 500.0), (0.0, 0.0), (8.0, 492.0)),
+        ((412.0, 915.0), (24.0, 336.0), (32.0, 571.0)),
+        ((883.0, 412.0), (24.0, 0.0), (32.0, 404.0)),
+        ((883.0, 412.0), (24.0, 200.0), (32.0, 204.0)),
+        ((883.0, 200.0), (24.0, 176.0), (24.0, 24.0)),
+    ] {
+        let shown = card(&mut h, window, insets);
+        assert_eq!(shown, expected, "окно {window:?}, поля {insets:?}");
+    }
+}

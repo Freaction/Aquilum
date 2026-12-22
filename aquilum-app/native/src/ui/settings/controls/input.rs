@@ -1,21 +1,27 @@
-use masonry::core::{ActionCtx, ErasedAction, PropertySet, WidgetId};
-use masonry::properties::Gap;
+use masonry::core::{ActionCtx, ErasedAction, PropertySet, WidgetId, WidgetRef, find_widget_under_pointer};
+use masonry::properties::{Gap, Padding};
 use masonry::properties::types::CrossAxisAlignment;
 use masonry::widgets::Flex;
 
+use super::grip::Grip;
 use super::*;
 use crate::i18n::t;
 use crate::ui::editor::TextEditor;
+use crate::ui::scroll::ScrollArea;
 use crate::ui::widgets::{IconButton, Pressed};
 
 #[derive(Debug)]
-pub struct Committed;
+pub enum FieldAction {
+    Committed,
+    Stretched(f64),
+}
 
 pub struct InputBox<W: Widget> {
     child: WidgetPod<W>,
     width: Option<f64>,
     raised: bool,
     size: ControlSize,
+    grip: Option<Grip>,
     secret: Option<(WidgetId, WidgetId, bool)>,
 }
 
@@ -36,13 +42,23 @@ impl InputBox<Flex> {
     }
 }
 
+impl InputBox<ScrollArea<TextEditor>> {
+    pub fn area(field: NewWidget<TextEditor>, height: Option<f64>) -> NewWidget<Self> {
+        let (x, y) = ControlSize::M.fit().field_padding();
+        let field = field.with_props(PropertySet::new().with(Padding::from_vh(Length::px(y), Length::px(x))));
+        let mut input = Self::new(NewWidget::new(ScrollArea::new(field).fill(true).cut(Grip::SIDE)), size::SETTINGS_MAX_WIDTH);
+        input.widget.grip = Some(Grip::new(height));
+        input
+    }
+}
+
 impl<W: Widget> InputBox<W> {
     pub fn new(child: NewWidget<W>, width: f64) -> NewWidget<Self> {
-        NewWidget::new(InputBox { child: child.to_pod(), width: Some(width), raised: false, size: ControlSize::M.fit(), secret: None })
+        NewWidget::new(InputBox { child: child.to_pod(), width: Some(width), raised: false, size: ControlSize::M.fit(), grip: None, secret: None })
     }
 
     pub fn compact(child: NewWidget<W>) -> NewWidget<Self> {
-        NewWidget::new(InputBox { child: child.to_pod(), width: None, raised: false, size: ControlSize::Xs.fit(), secret: None })
+        NewWidget::new(InputBox { child: child.to_pod(), width: None, raised: false, size: ControlSize::Xs.fit(), grip: None, secret: None })
     }
 
     pub fn raised(mut input: NewWidget<Self>) -> NewWidget<Self> {
@@ -52,7 +68,15 @@ impl<W: Widget> InputBox<W> {
 }
 
 impl<W: Widget> Widget for InputBox<W> {
-    type Action = Committed;
+    type Action = FieldAction;
+
+    fn on_pointer_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &PointerEvent) {
+        if let Some(grip) = &mut self.grip
+            && grip.pointer(ctx, event)
+        {
+            ctx.submit_action::<FieldAction>(FieldAction::Stretched(grip.height()));
+        }
+    }
 
     fn on_action(&mut self, ctx: &mut ActionCtx<'_>, _props: &mut PropertiesMut<'_>, action: &ErasedAction, source: WidgetId) {
         let Some((field, button, masked)) = self.secret.as_mut().filter(|(_, button, _)| *button == source && action.downcast_ref::<Pressed>().is_some()) else { return };
@@ -72,7 +96,7 @@ impl<W: Widget> Widget for InputBox<W> {
         if let Update::ChildFocusChanged(focused) = event {
             ctx.request_paint_only();
             if !focused {
-                ctx.submit_action::<Committed>(Committed);
+                ctx.submit_action::<FieldAction>(FieldAction::Committed);
             }
         }
     }
@@ -83,6 +107,9 @@ impl<W: Widget> Widget for InputBox<W> {
 
     fn measure(&mut self, ctx: &mut MeasureCtx<'_>, _props: &PropertiesRef<'_>, axis: Axis, len_req: LenReq, cross: Option<Length>) -> Length {
         let (padding_x, padding_y) = self.size.field_padding();
+        if let (Axis::Vertical, Some(grip)) = (axis, &self.grip) {
+            return Length::px(grip.height());
+        }
         match (axis, self.width, len_req) {
             (Axis::Horizontal, Some(width), _) => Length::px(width),
             (Axis::Horizontal, None, LenReq::FitContent(space)) => space,
@@ -96,6 +123,12 @@ impl<W: Widget> Widget for InputBox<W> {
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size_: Size) {
+        if self.grip.is_some() {
+            let inside = size_.to_rect().inset(-size::BORDER_1);
+            ctx.run_layout(&mut self.child, inside.size());
+            ctx.place_child(&mut self.child, inside.origin());
+            return;
+        }
         let (padding_x, padding_y) = self.size.field_padding();
         let inner = Size::new(size_.width - padding_x * 2.0, size_.height - padding_y * 2.0);
         let child = Size::new(inner.width, fit_height(ctx, &mut self.child, inner.width, inner.into()));
@@ -120,6 +153,21 @@ impl<W: Widget> Widget for InputBox<W> {
         } else {
             ring(painter, shape, t.border_default);
         }
+    }
+
+    fn post_paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
+        if let Some(grip) = &self.grip {
+            grip.paint(painter, ctx.content_box());
+        }
+    }
+
+    fn find_widget_under_pointer<'c>(&'c self, ctx: QueryCtx<'c>, pos: Point) -> Option<WidgetRef<'c, dyn Widget>> {
+        let held = self.grip.is_some() && Grip::holds(ctx.content_box(), ctx.to_local(pos));
+        if held { Some(WidgetRef::new(self as &dyn Widget, ctx)) } else { find_widget_under_pointer(self, ctx, pos) }
+    }
+
+    fn get_cursor(&self, _ctx: &QueryCtx<'_>, _pos: Point) -> CursorIcon {
+        if self.grip.is_some() { CursorIcon::NwseResize } else { CursorIcon::Default }
     }
 
     fn accessibility_role(&self) -> Role {

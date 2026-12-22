@@ -70,6 +70,29 @@ public class MainActivity extends DocumentActivity {
 
     private static native void onMicrophone(boolean granted);
 
+    private static volatile Spelling spelling;
+
+    public String spellLanguages() throws Exception {
+        if (spelling == null) spelling = new Spelling(getApplicationContext());
+        return spelling.languages();
+    }
+
+    public String spellOpen(String language) throws Exception {
+        return spelling.open(language);
+    }
+
+    public void spellLater(String language) {
+        spelling.later(language);
+    }
+
+    public void spellClose(String language) {
+        spelling.close(language);
+    }
+
+    public String spell(String language, String words) throws InterruptedException {
+        return spelling.check(language, words.split("\n"));
+    }
+
     public void askMicrophone() {
         runOnUiThread(() -> {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -138,14 +161,28 @@ public class MainActivity extends DocumentActivity {
                     return;
                 }
                 long now = SystemClock.uptimeMillis();
-                onKeyDown(KeyEvent.KEYCODE_BACK, new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0));
-                onKeyUp(KeyEvent.KEYCODE_BACK, new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0));
+                MainActivity.super.onKeyDown(KeyEvent.KEYCODE_BACK, new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0));
+                MainActivity.super.onKeyUp(KeyEvent.KEYCODE_BACK, new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0));
             }
         });
-        new File(updateFile()).delete();
+        for (String folder : new String[] {"picked", "shared", "pasted", "updates"}) clear(cacheFolder(folder));
         ime = new ImeView(this);
         addContentView(ime, new ViewGroup.LayoutParams(1, 1));
         deliver(getIntent());
+    }
+
+    @Override
+    public boolean onKeyDown(int code, KeyEvent event) {
+        if (code != KeyEvent.KEYCODE_BACK) return super.onKeyDown(code, event);
+        event.startTracking();
+        return true;
+    }
+
+    @Override
+    public boolean onKeyUp(int code, KeyEvent event) {
+        if (code != KeyEvent.KEYCODE_BACK) return super.onKeyUp(code, event);
+        if (event.isTracking() && !event.isCanceled()) getOnBackPressedDispatcher().onBackPressed();
+        return true;
     }
 
     public void imeStart(boolean multiline, int session, int base, String text, int anchor, int cursor, int start, int end) {
@@ -270,6 +307,7 @@ public class MainActivity extends DocumentActivity {
 
     @Override
     public WindowInsetsCompat onApplyWindowInsets(View view, WindowInsetsCompat insets) {
+        if (spelling != null) spelling.keyboard(insets.isVisible(WindowInsetsCompat.Type.ime()));
         Insets safe = insets.getInsets(SAFE_AREA);
         safeArea = (long) safe.left | (long) safe.top << 16 | (long) safe.right << 32 | (long) safe.bottom << 48;
         return super.onApplyWindowInsets(view, insets);
@@ -318,9 +356,7 @@ public class MainActivity extends DocumentActivity {
     }
 
     private String cache(Uri uri, String folder, String name) {
-        File dir = new File(getCacheDir(), folder);
-        dir.mkdirs();
-        File out = new File(dir, name == null ? "file" : new File(name).getName());
+        File out = new File(cacheFolder(folder), name == null ? "file" : new File(name).getName());
         try (InputStream in = getContentResolver().openInputStream(uri); OutputStream dest = new FileOutputStream(out)) {
             if (in == null) return null;
             byte[] buf = new byte[8192];
@@ -333,9 +369,18 @@ public class MainActivity extends DocumentActivity {
     }
 
     public String updateFile() {
-        File dir = new File(getCacheDir(), "updates");
+        return new File(cacheFolder("updates"), "Aquilum.apk").getAbsolutePath();
+    }
+
+    private File cacheFolder(String name) {
+        File dir = new File(getCacheDir(), name);
         dir.mkdirs();
-        return new File(dir, "Aquilum.apk").getAbsolutePath();
+        return dir;
+    }
+
+    private static void clear(File dir) {
+        File[] files = dir.listFiles();
+        if (files != null) for (File file : files) file.delete();
     }
 
     public void installApk(String path) {
@@ -370,7 +415,7 @@ public class MainActivity extends DocumentActivity {
             retriever.setDataSource(path);
             Bitmap frame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
             if (frame == null) return null;
-            File out = File.createTempFile("poster", ".jpg", getCacheDir());
+            File out = File.createTempFile("poster", ".jpg", cacheFolder("pasted"));
             try (OutputStream dest = new FileOutputStream(out)) {
                 frame.compress(Bitmap.CompressFormat.JPEG, 90, dest);
             }

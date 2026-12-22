@@ -82,7 +82,15 @@ impl<'a> Sheet<'a> {
             if self.doc.markdown.is_some() {
                 self.marks(painter, i, palette);
             }
-            clipped(painter, clips, i, |painter| render_text(painter, Affine::translate(self.shift + self.doc.origin(i)), self.doc.paragraph(i).layout(), palette, true));
+            let (p, origin) = (self.doc.paragraph(i), self.shift + self.doc.origin(i));
+            clipped(painter, clips, i, |painter| {
+                render_text(painter, Affine::translate(origin), p.layout(), palette, true);
+                for (word, plain) in &p.decor().words {
+                    if !self.doc.pins.contains(&(p.start + word.end)) && self.doc.resolver.as_ref().is_some_and(|resolver| resolver.misspelled(plain)) {
+                        markdown::paint_wave(painter, p.layout(), word, origin);
+                    }
+                }
+            });
         }
     }
 

@@ -26,6 +26,11 @@ pub use media::{MediaHit, MediaOverlay, MediaView};
 pub use mermaid::mermaid;
 pub use spec::{Font, Spec};
 
+pub fn trim() {
+    mermaid::trim();
+    math::trim();
+}
+
 pub enum View {
     Table(TableView),
     Media(MediaView),

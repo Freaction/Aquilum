@@ -1,6 +1,20 @@
 use super::*;
 
 impl App {
+    #[cfg(target_os = "android")]
+    pub fn recheck_words(&self) {
+        self.spelling.touch();
+    }
+
+    fn offer_fixes(&self, root: &mut RenderRoot) {
+        if let Some((_, editor, commands)) = &self.editor_menu
+            && let Some(editor_requests::EditorCommand::Learn(word)) = commands.first()
+            && self.spelling.guessed(word)
+        {
+            root.edit_widget(*editor, |mut editor| crate::ui::editor::TextEditor::reopen_menu(&mut editor.downcast()));
+        }
+    }
+
     pub fn on_core_events(&mut self, root: &mut RenderRoot) -> bool {
         let mut title = false;
         while let Ok(picked) = self.picked_rx.try_recv() {
@@ -11,7 +25,11 @@ impl App {
         for request in requests {
             title |= self.on_editor_request(root, request);
         }
-        if self.embeds.as_ref().is_some_and(embeds::Embeds::take_changed)
+        let respelled = self.spelling.take_changed();
+        if respelled {
+            self.offer_fixes(root);
+        }
+        if (self.embeds.as_ref().is_some_and(embeds::Embeds::take_changed) || respelled)
             && let Some(ids) = &self.note_ids
         {
             ids.body.edit(root, |mut body| crate::ui::editor::TextEditor::refresh_embeds(&mut body));
@@ -71,8 +89,14 @@ impl App {
                 }
             }
         }
+        let shown = changed.len();
+        changed.retain(|path| !aquilum_core::spelling::holds(path));
+        if rescan || changed.len() < shown {
+            self.look_up_dictionaries();
+        }
         if rescan || !changed.is_empty() || !edited.is_empty() {
             let touched: Vec<PathBuf> = changed.iter().chain(&edited).cloned().collect();
+            crate::reader::forget_titles(|path| rescan || touched.iter().any(|touched| touched == path));
             if let Some(embeds) = &self.embeds {
                 embeds.forget_paths(&touched);
             }

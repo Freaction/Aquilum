@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -232,12 +234,26 @@ pub struct AppConfig {
     pub history: HistorySettings,
     pub search: SearchIndexSettings,
     pub editor: EditorSettings,
+    pub spelling: SpellingSettings,
     pub reader: ReaderSettings,
     pub ui: UiSettings,
     pub templates: TemplateSettings,
     pub files: FilesSettings,
     pub updates: UpdateSettings,
     pub dictation: super::dictation::DictationSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SpellingSettings {
+    pub check: bool,
+    pub dictionaries: BTreeMap<String, bool>,
+}
+
+impl Default for SpellingSettings {
+    fn default() -> Self {
+        Self { check: true, dictionaries: BTreeMap::new() }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -11,7 +11,7 @@ pub mod quotes;
 pub mod session;
 mod text;
 mod title;
-mod zip;
+pub mod zip;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -21,7 +21,7 @@ use std::path::Path;
 
 pub use cfi::Point;
 pub use dom::{Dom, NodeId};
-pub use title::label;
+pub use title::{forget_titles, label};
 
 pub struct Section {
     pub base: String,

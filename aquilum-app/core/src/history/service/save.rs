@@ -47,6 +47,7 @@ impl HistoryService {
     pub fn saved(&self, roots: Roots<'_>, note: &Path, write: NoteWrite<'_>) -> bool {
         let now = SystemTime::now();
         let mut state = self.lock();
+        state.notes.retain(|_, edit| edit.is_some_and(|edit| milestone::ongoing(edit, now)));
         let Some(located) = locate(&mut state, roots, note) else {
             discard(write.original.as_deref());
             return false;

@@ -189,13 +189,13 @@ fn wiped_after_confirmation(section: Section, wipe: Wipe, kept: &str, wiped: &st
 
 #[test]
 fn history_section_clears_every_version_only_after_confirmation() {
-    let h = wiped_after_confirmation(Section::History, Wipe::History, "a.md", ".aquilum/history/a.md/1_dev_me.md");
+    let h = wiped_after_confirmation(Section::History, Wipe::History, "a.md", ".aquilum/history/a.md/9999999999999_dev_me.md");
     assert!(!h.vault.path().join(".aquilum").join("history").exists());
 }
 
 #[test]
 fn trash_section_empties_deleted_notes_with_their_history_only_after_confirmation() {
-    let h = wiped_after_confirmation(Section::Trash, Wipe::Trash, "a.md", ".trash/.aquilum/history/Старая.md/1_dev_me.md");
+    let h = wiped_after_confirmation(Section::Trash, Wipe::Trash, "a.md", ".trash/.aquilum/history/Старая.md/9999999999999_dev_me.md");
     assert_eq!(std::fs::read_dir(h.vault.path().join(".trash")).unwrap().count(), 0);
 }
 

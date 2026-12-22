@@ -18,6 +18,7 @@ pub(in crate::app) enum Picked {
     Book(PathBuf, Option<PathBuf>),
     Pdf(PathBuf, crate::native_dialog::Destination),
     Exported(Result<(), String>),
+    Dictionaries((Vec<crate::spelling::Listed>, Option<String>), bool),
     #[cfg(any(target_os = "android", test))]
     Shared(Option<String>, String, Vec<PathBuf>),
 }
@@ -74,10 +75,10 @@ impl App {
 
     fn import_book(&mut self, root: &mut RenderRoot, file: &Path) {
         let Some(workspace) = self.tree.root().map(Path::to_path_buf) else { return };
+        let bytes = std::fs::metadata(file).map_or(0, |m| m.len());
+        let pages = if crate::reader::pdf::is_pdf(file) { String::new() } else { synthetic_pages(None, bytes) };
         match vault_files::import(&self.workspace.core, &workspace, self.note_folder(), Source::Path(file), "book", "epub") {
             Ok(relative) => {
-                let bytes = std::fs::metadata(file).map_or(0, |m| m.len());
-                let pages = if crate::reader::pdf::is_pdf(file) { String::new() } else { synthetic_pages(None, bytes) };
                 self.set_fields(root, &[(BOOK_FILE, relative), (PAGES, pages), (READ_PERCENT, "0".into())]);
             }
             Err(error) => report!("книга не загружена: {error:?}"),
@@ -124,6 +125,7 @@ impl App {
             }
             Picked::Pdf(note, dest) if current(&note) => self.write_pdf(root, dest),
             Picked::Exported(written) => self.pdf_written(root, written),
+            Picked::Dictionaries(listed, changed) => self.respelled(root, listed, changed),
             #[cfg(any(target_os = "android", test))]
             Picked::Shared(title, text, files) => return self.save_shared(root, title.as_deref(), &text, &files),
             Picked::PageCover(..) | Picked::BookCover(..) | Picked::Attachment(..) | Picked::Pdf(..) => {}

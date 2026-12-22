@@ -42,6 +42,12 @@ pub fn pick(extensions: &[&str]) -> Option<PathBuf> {
     copied.map(|_| path).map_err(|error| report!("{name} не загружен: {error}")).ok()
 }
 
+pub fn release(path: &Path) {
+    if java::read_text(jni_str!("cacheDir")).is_some_and(|cache| path.starts_with(cache)) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 pub fn pick_folder() -> Option<PathBuf> {
     let tree = ask(|| java::run(jni_str!("pickFolder")))?;
     let storage = java::read_text(jni_str!("storageRoot"))?;

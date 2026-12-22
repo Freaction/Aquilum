@@ -86,8 +86,8 @@ pub fn rows(vaults: &[&str], current: Option<usize>, renaming: Option<usize>, er
     (NewWidget::new(list).with_props(PropertySet::new().with(Gap::new(Length::px(size::SPACE_4)))).erased(), rows)
 }
 
-fn card_size(room: Size) -> Size {
-    Size::new(room.width.min(size::WORKSPACE_DIALOG_WIDTH), room.height.min(size::WORKSPACE_DIALOG_MAX_HEIGHT))
+fn card_size(window: Size) -> Size {
+    Size::new((window.width - size::SPACE_32).min(size::WORKSPACE_DIALOG_WIDTH), (window.height - size::SPACE_32).min(size::WORKSPACE_DIALOG_MAX_HEIGHT))
 }
 
 pub fn no_vault(error: Option<&str>) -> (NewWidget<Flex>, Buttons) {

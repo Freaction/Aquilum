@@ -41,7 +41,7 @@ impl Host {
                 self.pointer_event(PointerEvent::Cancel(TOUCH));
             } else if self.touch.pressed() {
                 self.finish_word();
-                if !self.grab(at, pointer::thumb, 1) {
+                if !self.grab(at, at, pointer::thumb, 1) {
                     self.pointer_event(PointerEvent::Leave(TOUCH));
                 }
             }
@@ -57,11 +57,11 @@ impl Host {
         let now = Instant::now();
         self.touch_due(now);
         self.touch.moved(finger.into_raw(), point(position), stamp());
-        if self.touch.held() {
-            self.touch_move(point(position), PointerButton::Primary.into());
+        if let Some(at) = self.touch.carries(point(position)) {
+            self.touch_move(at, PointerButton::Primary.into());
         }
         if let Some((at, delta)) = self.touch.asks() {
-            let taken = self.touch_scroll(at, delta);
+            let taken = self.grab_sash(at, point(position)) || self.touch_scroll(at, delta);
             self.touch.answer(taken);
         }
         if let Some(right) = self.touch.swiped() {
@@ -78,13 +78,13 @@ impl Host {
 
     pub(super) fn touch_due(&mut self, now: Instant) {
         if let Some(at) = self.touch.settle(now) {
-            self.grab(at, pointer::drags, 1);
+            self.grab(at, at, pointer::drags, 1);
         }
         let Some(at) = self.touch.long_press(now) else { return };
         if self.root.as_ref().is_some_and(|root| pointer::selects(root.cursor_icon())) {
-            self.touch.hold();
+            self.touch.hold(Vec2::ZERO);
             self.touch_button_event(at, PointerButton::Primary, 2, true);
-        } else if !self.grab(at, pointer::holds, 0) {
+        } else if !self.grab(at, at, pointer::holds, 0) {
             self.run_gesture(Gesture::LongPress, at);
         }
     }
@@ -123,11 +123,17 @@ impl Host {
         }
     }
 
-    fn grab(&mut self, at: Point, takes: fn(masonry::core::CursorIcon) -> bool, count: u8) -> bool {
+    fn grab_sash(&mut self, down: Point, finger: Point) -> bool {
+        let scale = self.scale();
+        let sash = self.root.as_ref().and_then(|root| self.app.sash_near(root, down, scale));
+        sash.is_some_and(|sash| self.grab(sash, finger, pointer::drags, 1))
+    }
+
+    fn grab(&mut self, at: Point, finger: Point, takes: fn(masonry::core::CursorIcon) -> bool, count: u8) -> bool {
         self.touch_move(at, PointerButtons::new());
         let grabbed = self.root.as_ref().is_some_and(|root| takes(root.cursor_icon()));
         if grabbed {
-            self.touch.hold();
+            self.touch.hold(at - finger);
             self.touch_button_event(at, PointerButton::Primary, count, true);
         }
         grabbed

@@ -3,6 +3,7 @@ use crate::render::Renderer;
 use masonry::core::WidgetId;
 use masonry::kurbo::Rect;
 
+mod area;
 mod checks;
 mod audit;
 mod covers;

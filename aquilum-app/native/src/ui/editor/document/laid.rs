@@ -10,7 +10,7 @@ use super::super::markdown::{self, Block, Decor, Fonts};
 use super::super::resolve::Needs;
 use super::{Document, text};
 
-pub(super) static PLAIN: Decor = Decor { x: 0.0, inset: 0.0, pad: (0.0, 0.0), hang: None, nowrap: false, codes: Vec::new(), marks: Vec::new(), tags: Vec::new(), links: Vec::new(), selection: None, reveals: Vec::new(), boxes: Vec::new(), needs: Needs::new() };
+pub(super) static PLAIN: Decor = Decor { x: 0.0, inset: 0.0, pad: (0.0, 0.0), hang: None, nowrap: false, codes: Vec::new(), marks: Vec::new(), tags: Vec::new(), links: Vec::new(), words: Vec::new(), selection: None, reveals: Vec::new(), boxes: Vec::new(), needs: Needs::new() };
 
 pub(super) struct Laid {
     pub(super) layout: Layout<BrushIndex>,
@@ -64,7 +64,10 @@ impl Document {
         let context = self.markdown.as_ref().map(|fonts| markdown::Context { inside, cards: inside && self.cards(line).is_some(), gutter, ..self.context(fonts) });
         let (frame, block) = (self.view(line), &self.blocks.get(line).1);
         let markdown = context.as_ref().map(|context| (context, &frame, block, self.local_selection(line, selection)));
-        let (layout, decor) = text::build(fcx, lcx, styles, &text, underline, self.width, markdown, self.masked);
+        let (layout, mut decor) = text::build(fcx, lcx, styles, &text, underline.clone(), self.width, markdown, self.masked);
+        if let Some(typed) = underline {
+            decor.words.retain(|(word, _)| word.end < typed.start || word.start > typed.end);
+        }
         Laid { layout, decor }
     }
 }

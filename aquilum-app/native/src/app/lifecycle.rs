@@ -42,6 +42,12 @@ impl App {
         self.interface.set_scale(self.interface.scale() + step)
     }
 
+    pub fn window_focused(&self) {
+        if self.spelling.used() {
+            self.look_up_dictionaries();
+        }
+    }
+
     pub fn window_unfocused(&mut self) {
         self.commit_note();
     }

@@ -49,6 +49,7 @@ impl App {
         self.interface.set_screen(Screen { compact, drawer, insets, ..before });
         self.apply_panels(root, false);
         self.fit_settings(root);
+        self.fit_lookup(root);
         if class {
             self.apply_focus(root);
             self.fit_note_page(root);

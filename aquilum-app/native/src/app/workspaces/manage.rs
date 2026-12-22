@@ -7,7 +7,7 @@ use masonry::app::RenderRoot;
 use masonry::kurbo::Point;
 use uuid::Uuid;
 
-use super::{App, Open, Outcome, Picked, Popup, WorkspacesState};
+use super::{App, Open, Outcome, Picked, WorkspacesState};
 use crate::file_ops;
 use crate::i18n::{t, t_with};
 use crate::ui::dialog::ConfirmDialog;
@@ -74,7 +74,7 @@ impl App {
                     }
                 }
                 Command::Forget => {
-                    self.forget_vault(root, &mut state, vault, "workspaces.forgetFailed");
+                    self.forget_vault(root, &mut state, vault, false);
                 }
                 Command::Delete => {
                     let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
@@ -114,6 +114,7 @@ impl App {
         self.flush_away();
         let moved = aquilum_core::files::gate::rename_base(&self.workspace.core, vault, from, to).map(drop).map_err(|error| error.to_string());
         if moved.is_ok() {
+            self.settle_vault(from, Some(to), true);
             self.dictation_moved(root, from, to);
         }
         match (open, &moved) {
@@ -124,8 +125,13 @@ impl App {
         moved
     }
 
+    fn settle_vault(&mut self, from: &Path, to: Option<&Path>, decor: bool) {
+        self.tree.settle(from, to, decor);
+        self.navigation.settle(from, to);
+    }
+
     pub(super) fn delete_vault(&mut self, root: &mut RenderRoot, state: &mut WorkspacesState, vault: Uuid) {
-        let Some(path) = self.forget_vault(root, state, vault, "workspaces.deleteFailed") else { return };
+        let Some(path) = self.forget_vault(root, state, vault, true) else { return };
         crate::disk::run(move || {
             if let Err(error) = std::fs::remove_dir_all(&path) {
                 report!("папка базы {} не удалена: {error}", path.display());
@@ -133,60 +139,23 @@ impl App {
         });
     }
 
-    fn forget_vault(&mut self, root: &mut RenderRoot, state: &mut WorkspacesState, vault: Uuid, failed: &str) -> Option<PathBuf> {
+    fn forget_vault(&mut self, root: &mut RenderRoot, state: &mut WorkspacesState, vault: Uuid, deleted: bool) -> Option<PathBuf> {
         let path = state.known(vault).map(|known| PathBuf::from(&known.path))?;
         if self.open_under(&path).is_some() {
             let next = state.vaults.iter().map(|known| PathBuf::from(&known.path)).find(|other| strip_root(&path, other).is_none() && other.is_dir() && crate::system::readable(other));
             self.load_vault(root, next);
         }
         match self.workspace.core.ui_state.forget_workspace(vault) {
-            Ok(()) => Some(path),
+            Ok(()) => {
+                self.settle_vault(&path, None, deleted);
+                Some(path)
+            }
             Err(error) => {
                 report!("база {} не убрана из списка: {error:?}", path.display());
-                state.error = Some(t(failed));
+                state.error = Some(t(if deleted { "workspaces.deleteFailed" } else { "workspaces.forgetFailed" }));
                 None
             }
         }
-    }
-
-    pub(in crate::app) fn create_vault(&self) {
-        let name = t("workspaces.newName");
-        self.pick_folder(crate::system::vaults_home(), move |parent| Picked::NewVault(file_ops::create_folder(&parent, &name, 1).map_err(|error| error.to_string())));
-    }
-
-    pub(in crate::app) fn pick_workspace(&self) {
-        self.pick_folder(None, Picked::Workspace);
-    }
-
-    pub(super) fn pick_folder(&self, home: Option<PathBuf>, then: impl FnOnce(PathBuf) -> Picked + Send + 'static) {
-        let start = self.tree.root().and_then(Path::parent).map(Path::to_path_buf);
-        self.pick(move || home.or_else(|| crate::native_dialog::pick_folder(start.as_deref())).map(then));
-    }
-
-    pub(in crate::app) fn vault_made(&mut self, root: &mut RenderRoot, made: Result<PathBuf, String>) -> bool {
-        let path = match made {
-            Ok(path) => canonical_path(&path),
-            Err(reason) => {
-                report!("база не создана: {reason}");
-                if self.popup.is_none() || matches!(self.popup, Some(Popup::Workspaces(_))) {
-                    self.show_workspaces(root, Some(t_with("workspaces.createFailed", &[("reason", &reason)])));
-                }
-                return false;
-            }
-        };
-        if self.tree.root().is_none() {
-            return self.switch_workspace(root, path).title;
-        }
-        let remembered = self.workspace.core.ui_state.resolve_workspace(&path.to_string_lossy(), crate::dates::now_ms());
-        if let Some(Popup::Workspaces(mut state)) = self.popup.take_if(|popup| matches!(popup, Popup::Workspaces(state) if matches!(state.open, Open::List))) {
-            match remembered {
-                Ok(id) => state.open = Open::Rename(id),
-                Err(error) => state.error = Some(t_with("workspaces.listFailed", &[("reason", &format!("{error:?}"))])),
-            }
-            self.refresh_rows(root, &mut state);
-            self.popup = Some(Popup::Workspaces(state));
-        }
-        false
     }
 
     pub(in crate::app) fn update_sync(&self, path: &Path, set: impl FnOnce(&mut SyncSettings)) {

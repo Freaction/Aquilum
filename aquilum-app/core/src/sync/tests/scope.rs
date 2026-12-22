@@ -121,11 +121,18 @@ fn watched_positions_travel_even_with_trash_and_history_off() {
     laptop.write(".aquilum/progress/aaaa1111.json", "{}");
     laptop.write(".aquilum/progress/.aaaa1111.json.tmp", "{");
     laptop.write(".aquilum/progress/старое/bbbb2222.json", "{}");
+    laptop.write(".aquilum/spelling/aaaa1111.json", "{}");
+    laptop.write(".aquilum/spelling/ru_RU.dic", "1\nслово\n");
 
     laptop.sync(&remote);
     phone.sync(&remote);
 
-    assert_eq!(remote.paths(), vec![".aquilum/progress/aaaa1111.json".to_owned()]);
+    assert_eq!(remote.paths(), [".aquilum/progress/aaaa1111.json", ".aquilum/spelling/aaaa1111.json", ".aquilum/spelling/ru_RU.dic"]);
+    assert_eq!(phone.read(".aquilum/spelling/ru_RU.dic").as_deref(), Some("1\nслово\n"));
+    laptop.delete(".aquilum/spelling/ru_RU.dic");
+    laptop.sync(&remote);
+    phone.sync(&remote);
+    assert!(phone.read(".aquilum/spelling/ru_RU.dic").is_none(), "удалённый словарь уходит со всех устройств");
     assert_eq!(phone.read(".aquilum/progress/aaaa1111.json").as_deref(), Some("{}"));
 }
 
@@ -135,7 +142,7 @@ fn a_device_synced_before_positions_travelled_lists_the_cloud_again() {
     let (laptop, phone) = (Device::with(NOTES_ONLY), Device::with(NOTES_ONLY));
     laptop.write(".aquilum/progress/aaaa1111.json", "{}");
     laptop.sync(&remote);
-    phone.records.commit(&remote.snapshot().unwrap().0, "trash=false;history=false").unwrap();
+    phone.records.commit(&remote.snapshot().unwrap().0, "trash=false;history=false;progress=true").unwrap();
 
     phone.sync(&remote);
 

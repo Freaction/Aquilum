@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use masonry::app::RenderRoot;
 
 use super::App;
@@ -24,6 +26,9 @@ const CATALOG: &[Cache] = &[
     Cache { name: "узоры обложек", when: &[Hide, Vault], clear: |_, _| crate::cover::trim() },
     Cache { name: "плитка обложки «город»", when: &[Hide, Vault], clear: |_, _| crate::cover::forget_tile() },
     Cache { name: "лучи и звезда книжной обложки", when: &[Hide, Vault], clear: |_, _| crate::ui::book::forget_art() },
+    Cache { name: "названия книг", when: &[Hide, Vault], clear: |_, _| crate::reader::forget_titles(|_| true) },
+    Cache { name: "контуры значков", when: &[Hide], clear: |_, _| crate::ui::icons::trim() },
+    Cache { name: "схемы Mermaid и шрифты формул", when: &[Hide, Vault], clear: |_, _| crate::ui::editor::trim() },
     Cache { name: "буферы рендера и атлас глифов", when: &[Hide], clear: |_, _| crate::render::trim_soon() },
     Cache { name: "кадры и подписи графа", when: &[Hide], clear: |app, root| app.drop_graph_frames(root) },
     Cache { name: "кадры и кэши PDF", when: &[Hide], clear: |app, root| app.drop_reader_frames(root) },
@@ -38,6 +43,9 @@ const CATALOG: &[Cache] = &[
     Cache { name: "читалка", when: &[Tab], clear: |app, root| app.release_reader(root) },
     Cache { name: "граф ссылок для анализа", when: &[Tab, Vault], clear: |app, _| app.workspace.core.search.forget_analysis() },
     Cache { name: "Wikixiv", when: &[Tab, Vault], clear: |app, _| app.workspace.core.wikixiv.forget() },
+    Cache { name: "движки проверки слов", when: &[Hide], clear: |app, _| app.spelling.rest() },
+    Cache { name: "очередь проверки слов", when: &[Tab, Vault], clear: |app, _| app.spelling.skip() },
+    Cache { name: "словари и свои слова баз", when: &[Vault], clear: |app, _| app.spelling = crate::spelling::Spelling::new(Arc::clone(&app.workspace.core), Arc::clone(&app.workspace.wake)) },
     Cache { name: "граф базы", when: &[Vault], clear: |app, _| app.graph = GraphState::default() },
     Cache { name: "открытые версии", when: &[Vault], clear: |app, _| {
         app.opened_versions.clear();
@@ -45,6 +53,7 @@ const CATALOG: &[Cache] = &[
     } },
     Cache { name: "домашняя страница", when: &[Vault], clear: |app, _| app.home = None },
     Cache { name: "вложения базы", when: &[Vault], clear: |_, _| aquilum_core::files::attachments::forget_attachments() },
+    Cache { name: "просроченное на диске", when: &[Hide, Tab, Vault], clear: |app, _| app.clean_up_daily() },
     Cache { name: "освобождённая память кучи", when: &[Hide, Tab, Vault], clear: |_, _| crate::system::release_memory() },
 ];
 

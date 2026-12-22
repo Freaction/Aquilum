@@ -5,6 +5,7 @@ use crate::ui::icons::{self, Icon};
 pub enum Section {
     Ui,
     Editor,
+    Spelling,
     Reader,
     Data,
     Analysis,
@@ -18,16 +19,13 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: &[Section] = if crate::system::DESKTOP {
-        &[Section::Ui, Section::Editor, Section::Reader, Section::Data, Section::Analysis, Section::Mcp, Section::History, Section::Trash, Section::Sync, Section::Dictation, Section::System, Section::Shortcuts]
-    } else {
-        &[Section::Ui, Section::Editor, Section::Reader, Section::Data, Section::Analysis, Section::Mcp, Section::History, Section::Trash, Section::Sync, Section::Dictation, Section::System, Section::Shortcuts]
-    };
+    pub const ALL: &[Section] = &[Section::Ui, Section::Editor, Section::Spelling, Section::Reader, Section::Data, Section::Analysis, Section::Mcp, Section::History, Section::Trash, Section::Sync, Section::Dictation, Section::System, Section::Shortcuts];
 
     pub fn key(self) -> &'static str {
         match self {
             Section::Ui => "ui",
             Section::Editor => "editor",
+            Section::Spelling => "spelling",
             Section::Reader => "reader",
             Section::Data => "data",
             Section::Analysis => "analysis",
@@ -58,6 +56,7 @@ impl Section {
         match self {
             Section::Ui => icons::MONITOR,
             Section::Editor => icons::TYPE,
+            Section::Spelling => icons::SPELL_CHECK,
             Section::Reader => icons::BOOK_OPEN,
             Section::Data => icons::FOLDER,
             Section::Analysis => icons::GRAPH_ANALYSIS,

@@ -76,6 +76,13 @@ fn snapshot_sync_deletions() {
 
 #[test]
 #[ignore = "снимки для просмотра глазами"]
+fn snapshot_spelling() {
+    let config = aquilum_core::settings::models::AppConfig::default();
+    each_theme(|scene, _| settings_dialog::spelling(scene, &config));
+}
+
+#[test]
+#[ignore = "снимки для просмотра глазами"]
 fn snapshot_progress() {
     each_theme(|scene, _| progress::snapshots(scene));
 }

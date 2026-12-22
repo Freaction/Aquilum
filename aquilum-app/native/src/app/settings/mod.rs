@@ -23,7 +23,7 @@ use crate::system;
 use crate::i18n::t;
 use crate::ui::dialog::ConfirmDialog;
 use crate::ui::menu::Menu;
-use crate::ui::settings::controls::{Changed, ColorPicker, Committed, DropdownButton, Segmented, Switch};
+use crate::ui::settings::controls::{Changed, ColorPicker, DropdownButton, FieldAction, Segmented, Switch};
 use crate::ui::keymap::{self, Command, Scope};
 use crate::ui::settings::schema::{self, Action, Context, Section, Setter, SignIn, Value, Wipe};
 use crate::ui::settings::{self, Binding, SettingsDialog};
@@ -76,6 +76,9 @@ impl App {
             sync_large,
             sync_size: self.workspace.core.sync.size(),
             dictation: (section == Section::Dictation && aquilum_core::speech::supported()).then(|| self.dictation_state()),
+            dictionaries: self.dictionaries.clone(),
+            words: self.spelling.words(),
+            heights: self.interface.heights().clone(),
         }
     }
 
@@ -87,6 +90,9 @@ impl App {
         self.sign_in = None;
         let config = self.workspace.core.settings.get_config();
         let ctx = self.settings_context(section, None, 0);
+        if section == Section::Spelling {
+            self.look_up_dictionaries();
+        }
         let (layer, mut dialog) = settings::dialog(&config, &ctx, section);
         dialog.listing = listing;
         self.show_layer(root, layer, Point::ORIGIN, |_| Popup::Settings { dialog, menu: None });

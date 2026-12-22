@@ -2,6 +2,7 @@ mod slider;
 mod switch;
 mod segmented;
 mod buttons;
+mod grip;
 mod input;
 mod picker;
 

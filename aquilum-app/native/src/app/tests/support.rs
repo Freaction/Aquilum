@@ -80,7 +80,7 @@ impl Harness {
 
     pub(super) fn step(&mut self) {
         self.app.on_core_events(&mut self.root);
-        let _ = self.root.redraw();
+        self.deliver();
     }
 
     pub(super) fn wait_for(&mut self, done: impl Fn(&Harness) -> bool) -> bool {
