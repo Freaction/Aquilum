@@ -43,7 +43,7 @@ impl App {
     }
 
     pub fn window_focused(&self) {
-        if self.spelling.used() {
+        if self.spelling.used() || cfg!(target_os = "android") {
             self.look_up_dictionaries();
         }
     }

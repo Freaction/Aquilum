@@ -20,7 +20,6 @@ struct Bridge {
     shares: Vec<Shared>,
     sharing: bool,
     quick: Vec<bool>,
-    words: bool,
     wake: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
@@ -81,14 +80,6 @@ pub fn started() {
 
 pub fn sharing() -> bool {
     with(|bridge| std::mem::take(&mut bridge.sharing))
-}
-
-pub fn words_checked_again() {
-    notify(|bridge| bridge.words = true);
-}
-
-pub fn words() -> bool {
-    with(|bridge| std::mem::take(&mut bridge.words))
 }
 
 pub fn share(title: Option<String>, text: String, files: String) {

@@ -9,9 +9,12 @@ fn label(key: &str) -> String {
 }
 
 fn dictionary((at, listed): (usize, &Listed)) -> Row {
-    let (about, control) = match &listed.files {
-        None => (t_with("settings.spelling.system", &[("name", &listed.name.replace('_', "-"))]), Control::Switch(listed.on)),
-        Some(_) => {
+    let (about, control) = match listed.uploaded() {
+        false => {
+            let about = if !listed.fetched { "system" } else if listed.missing().is_some() { "awaited" } else { "fetched" };
+            (t_with(&format!("settings.spelling.{about}"), &[("name", &listed.name.replace('_', "-"))]), Control::Switch(listed.on))
+        }
+        true => {
             let remove = Button::new(t("common.delete"), Action::RemoveDictionary(listed.name.clone()));
             let more = Button::new(t("settings.sync.more"), Action::Menu(vec![remove])).icon(ButtonIcon::More);
             let origin = || t_with("settings.spelling.uploaded", &[("name", &listed.name)]);

@@ -4,6 +4,7 @@ use aquilum_core::spelling::folder;
 
 use super::dictionaries::{self, Listed};
 use super::engines::{Source, open};
+use super::fetched;
 use super::languages::{chosen, usual};
 use super::*;
 
@@ -28,24 +29,37 @@ impl Spelling {
 
     fn listed(&self) -> Vec<Listed> {
         let locales: Vec<String> = sys_locale::get_locales().collect();
-        let system = if cfg!(test) { Vec::new() } else { chosen(platform::languages(), &locales) };
-        let system = system.into_iter().map(|name| Listed { on: !cfg!(target_os = "linux") || usual(&name, &locales), name, files: None });
-        let mut listed: Vec<Listed> = system.chain(dictionaries::list(&self.core.spelling_folders())).collect();
-        listed.sort_by_cached_key(|one| (one.files.is_some(), one.title()));
+        let languages = if cfg!(test) { Vec::new() } else { chosen(platform::languages(), &locales) };
+        let mut listed = dictionaries::list(&self.core.spelling_folders());
+        if cfg!(target_os = "android") {
+            listed.extend(fetched::listed(&self.core.dictionaries, &languages));
+        } else {
+            listed.extend(languages.into_iter().map(|name| Listed { on: !cfg!(target_os = "linux") || usual(&name, &locales), name, files: None, fetched: false }));
+        }
+        let switched = self.core.settings.get_config().spelling.dictionaries;
+        listed.iter_mut().for_each(|one| one.on = switched.get(&one.id()).copied().unwrap_or(one.on));
+        listed.sort_by_cached_key(|one| (one.uploaded(), one.title()));
         listed
+    }
+
+    pub fn fetch(&self) -> bool {
+        static TURN: Mutex<()> = Mutex::new(());
+        let _turn = lock(&TURN);
+        let wanted = if self.core.settings.get_config().spelling.check { self.listed() } else { Vec::new() };
+        let load = |one: &Listed| fetched::fetch(&self.core.dictionaries, &one.name).map_err(|error| report!("словарь {} не скачан: {error}", one.name));
+        wanted.iter().filter(|one| one.awaited()).map(load).filter(Result::is_ok).count() > 0
     }
 
     pub(super) fn reconcile(&self, sources: &mut Option<Vec<Source>>) -> (Vec<Listed>, bool) {
         crate::disk::wait();
-        let settings = self.core.settings.get_config().spelling;
+        let check = self.core.settings.get_config().spelling.check;
         let fresh = self.core.marks(None);
         let mut changed = lock(&self.learned).take(fresh);
-        let mut listed = self.listed();
+        let listed = self.listed();
         let mut kept = sources.take().unwrap_or_default();
         let mut wanted = Vec::new();
-        for one in &mut listed {
-            one.on = settings.dictionaries.get(&one.id()).copied().unwrap_or(one.on);
-            if !settings.check || !one.on || one.missing() == Some("dic") {
+        for one in &listed {
+            if !check || !one.on || one.missing() == Some("dic") {
                 continue;
             }
             let loaded = kept.iter().position(|source| source.name == one.name && source.files == one.files).map(|at| kept.swap_remove(at));

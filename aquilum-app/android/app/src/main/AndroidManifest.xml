@@ -22,9 +22,6 @@
 
     <queries>
         <intent>
-            <action android:name="android.service.textservice.SpellCheckerService" />
-        </intent>
-        <intent>
             <action android:name="android.view.InputMethod" />
         </intent>
     </queries>

@@ -86,12 +86,13 @@ impl Widget for Modal {
             }
         };
         ctx.run_layout(&mut self.card, card);
-        self.card_rect = Rect::from_origin_size(Self::centered(area, anchor).origin(), card);
-        let fullscreen = self.card_rect.width() >= size.width - 1.0 && self.card_rect.height() >= size.height - 1.0;
+        let origin = Self::centered(area, anchor).origin();
+        let fullscreen = matches!(self.size, CardSize::Window(of) if of(size) == size);
+        self.card_rect = if fullscreen { size.to_rect() } else { Rect::from_origin_size(origin, card) };
         if fullscreen && self.intro.running() {
             self.intro.finish();
         }
-        ctx.place_child(&mut self.card, self.card_rect.origin());
+        ctx.place_child(&mut self.card, origin);
     }
 
     fn paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {

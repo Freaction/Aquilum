@@ -2,7 +2,9 @@ use aquilum_core::search::hits::query_matcher;
 use aquilum_core::search::models::SearchIndexState;
 use aquilum_core::text::matcher::Matcher;
 use masonry::app::RenderRoot;
-use masonry::core::{NewWidget, Widget};
+use masonry::core::{NewWidget, PropertySet};
+use masonry::layout::Length;
+use masonry::properties::Padding;
 use masonry::properties::types::{CrossAxisAlignment, MainAxisAlignment};
 use masonry::widgets::Flex;
 
@@ -14,6 +16,7 @@ use crate::ui::icons;
 use crate::ui::progress::{Progress, Task};
 use crate::ui::scroll::ScrollArea;
 use crate::ui::search::{self, CardData, Placeholder, ResultCard};
+use crate::ui::tokens::size;
 use crate::ui::widgets::{Slot, TextButton, Variant};
 
 fn marks(matcher: &Matcher, text: &str) -> Vec<(usize, usize)> {
@@ -32,10 +35,10 @@ impl App {
         let Some(state) = self.searching() else { return };
         let indexing = state.status.as_ref().is_some_and(|s| s.state == SearchIndexState::Indexing);
         let error = state.failed || state.status.as_ref().is_some_and(|s| s.state == SearchIndexState::Error);
-        let empty = |icon, title: &str, description: String| search::empty_state(icon, &t(title), &description).erased();
+        let empty = |icon, title: &str, description: String| search::empty_state(icon, &t(title), &description);
         let mut cards = Vec::new();
         state.create = None;
-        let widget: NewWidget<dyn Widget> = if !has_workspace {
+        let widget: NewWidget<Flex> = if !has_workspace {
             empty(icons::FOLDER_SEARCH, "search.noFolder", t("search.noFolderHint"))
         } else if error {
             empty(icons::DATABASE_ZAP, "search.unavailable", t("search.unavailableHint"))
@@ -45,13 +48,13 @@ impl App {
             let scanned = state.status.as_ref().map_or(0, |s| s.scanned_documents).to_string();
             let note = t_with("search.indexingHint", &[("count", &scanned)]);
             let task = Task { icon: icons::SEARCH, title: t("search.index"), detail: t("search.indexing"), percent: None, note, hint: String::new() };
-            NewWidget::new(Flex::column().main_axis_alignment(MainAxisAlignment::Center).cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(Progress::inline(task))).erased()
+            NewWidget::new(Flex::column().main_axis_alignment(MainAxisAlignment::Center).cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(Progress::inline(task)))
         } else if state.results.is_empty() && DESKTOP {
             empty(icons::SEARCH_X, "search.noResults", t_with("search.createHint", &[("shortcut", "Shift + ↵")]))
         } else if state.results.is_empty() {
             let create = NewWidget::new(TextButton::new(t("editor.createNote"), Variant::Primary));
             state.create = Some(create.id());
-            search::empty_state_with(icons::SEARCH_X, &t("search.noResults"), None, Some(create.erased())).erased()
+            search::empty_state_with(icons::SEARCH_X, &t("search.noResults"), None, Some(create.erased()))
         } else {
             let matcher = query_matcher(&state.terms);
             let widgets: Vec<_> = state
@@ -73,15 +76,13 @@ impl App {
                 .collect();
             let (list, ids) = search::results_list(widgets);
             cards = ids;
-            let area = NewWidget::new(ScrollArea::new(list));
-            state.list = Some(Handle::of(&area));
-            area.erased()
+            list
         };
-        if cards.is_empty() {
-            state.list = None;
-        }
+        let widget = if cards.is_empty() { widget.with_props(PropertySet::new().with(Padding::all(Length::px(size::SPACE_8)))) } else { widget };
+        let area = NewWidget::new(ScrollArea::new(widget).fill(true));
+        state.list = (!cards.is_empty()).then(|| Handle::of(&area));
         state.cards = cards;
-        state.body.edit(root, |mut slot| Slot::set_child(&mut slot, widget));
+        state.body.edit(root, |mut slot| Slot::set_child(&mut slot, area.erased()));
         self.show_placeholder(root);
     }
 }

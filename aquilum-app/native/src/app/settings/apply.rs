@@ -134,6 +134,9 @@ impl App {
     pub(in crate::app) fn respelled(&mut self, root: &mut RenderRoot, dictionaries: (Vec<Listed>, Option<String>), changed: bool) {
         let typing = matches!(&self.popup, Some(Popup::Settings { dialog, .. }) if root.focused_widget().is_some_and(|id| matches!(dialog.bindings.get(&id), Some(Binding::Text { .. }))));
         let shown = std::mem::replace(&mut self.dictionaries, dictionaries);
+        if self.dictionaries.0.iter().any(Listed::awaited) {
+            self.respell(|spelling| spelling.fetch().then_some(Ok(())));
+        }
         if (changed || shown != self.dictionaries) && !typing {
             self.refresh_section(root, Section::Spelling);
         }

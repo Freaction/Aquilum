@@ -76,7 +76,7 @@ fn the_word_menu_replaces_and_one_undo_brings_the_word_back() {
     checked(&mut h);
     assert_eq!(right_click(&mut h, 4)[0], Paste, "исправленное слово больше не ошибка");
     h.escape();
-    h.key(Key::Character("z".into()), Modifiers::CONTROL);
+    h.key(Key::Character("z".into()), crate::test_dir::command());
     assert_eq!(h.body_text(), TEXT, "замена отменяется одним шагом");
 }
 

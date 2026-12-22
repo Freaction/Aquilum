@@ -59,6 +59,7 @@ pub struct Core {
     pub active_note: ActiveNote,
     pub mcp: McpServer,
     pub sync: Clouds,
+    pub dictionaries: PathBuf,
     events: Arc<dyn EventSink>,
 }
 
@@ -83,6 +84,7 @@ impl Core {
                 active_note: ActiveNote::default(),
                 mcp: McpServer::new(),
                 sync: Clouds::new(app_data_dir),
+                dictionaries: app_data_dir.join("spelling"),
                 events,
             }
         });

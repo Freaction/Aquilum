@@ -98,7 +98,19 @@ fn a_word_still_being_composed_already_searches() {
 }
 
 #[test]
-fn a_low_screen_gives_the_search_all_its_height_above_the_keyboard() {
+fn the_cross_clears_the_query_and_then_closes_the_search() {
+    let mut h = Harness::new();
+    h.app.open_search(&mut h.root);
+    h.type_search("кофе");
+    for open in [true, false] {
+        let Some(Popup::Search(state)) = &h.app.popup else { panic!("поиск закрылся раньше времени") };
+        h.send(state.clear_id(), crate::ui::widgets::Pressed);
+        assert_eq!(h.app.popup.is_some(), open);
+    }
+}
+
+#[test]
+fn a_narrow_or_low_window_gives_the_search_all_its_room_and_the_keyboard_only_covers_its_end() {
     let mut h = Harness::new();
     h.app.open_search(&mut h.root);
     let layer = h.app.lookup_layer().unwrap();
@@ -114,10 +126,15 @@ fn a_low_screen_gives_the_search_all_its_height_above_the_keyboard() {
         ((1400.0, 1000.0), (0.0, 0.0), (150.0, 850.0)),
         ((1400.0, 800.0), (0.0, 0.0), (120.0, 680.0)),
         ((1400.0, 600.0), (0.0, 0.0), (20.0, 580.0)),
-        ((1400.0, 500.0), (0.0, 0.0), (8.0, 492.0)),
-        ((412.0, 915.0), (24.0, 336.0), (32.0, 571.0)),
-        ((883.0, 412.0), (24.0, 0.0), (32.0, 404.0)),
-        ((883.0, 412.0), (24.0, 200.0), (32.0, 204.0)),
+        ((1400.0, 560.0), (0.0, 0.0), (8.0, 552.0)),
+        ((1400.0, 559.0), (0.0, 0.0), (0.0, 559.0)),
+        ((600.0, 1000.0), (0.0, 0.0), (150.0, 850.0)),
+        ((599.0, 1000.0), (0.0, 0.0), (0.0, 1000.0)),
+        ((800.0, 1200.0), (24.0, 400.0), (132.0, 692.0)),
+        ((412.0, 915.0), (24.0, 0.0), (24.0, 915.0)),
+        ((412.0, 915.0), (24.0, 336.0), (24.0, 579.0)),
+        ((883.0, 412.0), (24.0, 0.0), (24.0, 412.0)),
+        ((883.0, 412.0), (24.0, 200.0), (24.0, 212.0)),
         ((883.0, 200.0), (24.0, 176.0), (24.0, 24.0)),
     ] {
         let shown = card(&mut h, window, insets);

@@ -18,11 +18,6 @@ pub extern "system" fn Java_com_dmitriy_aquilum_MainActivity_onMicrophone<'local
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_dmitriy_aquilum_Spelling_onReady<'local>(_: EnvUnowned<'local>, _: JClass<'local>) {
-    aquilum_native::android_spelling();
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_dmitriy_aquilum_Recording_onPlayback<'local>(_: EnvUnowned<'local>, _: JClass<'local>, rate: jint) {
     aquilum_native::android_playback(rate);
 }

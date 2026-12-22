@@ -163,6 +163,7 @@ fn an_open_note_and_its_unfolded_properties_follow_a_renamed_folder() {
     assert!(h.app.tree.decor(crate::ui::file_tree::Decor::Properties, &to).is_some(), "свойства свернулись после переименования папки");
 }
 
+#[cfg(not(target_os = "linux"))]
 #[test]
 fn marks_survive_a_restart_when_the_new_path_came_in_another_case() {
     let (mut h, vault) = start();

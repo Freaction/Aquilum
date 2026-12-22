@@ -13,6 +13,7 @@ mod platform;
 
 mod dictionaries;
 mod engines;
+mod fetched;
 mod languages;
 mod learned;
 mod shelf;
@@ -22,8 +23,6 @@ mod shelf_tests;
 mod speed_tests;
 #[cfg(test)]
 mod tests;
-#[cfg(any(target_os = "android", test))]
-mod trust;
 mod verdicts;
 mod words;
 

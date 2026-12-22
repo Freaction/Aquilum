@@ -33,7 +33,7 @@ pub(super) fn snapshot(scene: &Scene) {
     ]);
     let search_box = search::search_box("кофе");
     let column = search::card(search_box.widget, NewWidget::new(ScrollArea::new(list)), search::footer);
-    let layer = Modal::new(column, "Поиск", CardSize::Window(search::card_size), Role::Dialog, false);
+    let layer = Modal::new(column, "Поиск", CardSize::Window(search::window_size), Role::Dialog, false);
     root.add_layer(layer, Point::ORIGIN);
     scene.save(&mut root, "search");
 }

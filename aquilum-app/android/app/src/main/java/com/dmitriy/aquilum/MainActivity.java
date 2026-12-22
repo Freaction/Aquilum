@@ -6,6 +6,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.media.MediaMetadataRetriever;
@@ -20,6 +21,9 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.InputMethodSubtype;
 import android.webkit.MimeTypeMap;
 
 import androidx.activity.EdgeToEdge;
@@ -31,6 +35,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.content.IntentCompat;
 import androidx.core.graphics.Insets;
+import androidx.core.os.ConfigurationCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -43,9 +48,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public class MainActivity extends DocumentActivity {
     private static final int SAFE_AREA = WindowInsetsCompat.Type.systemBars()
@@ -70,27 +78,15 @@ public class MainActivity extends DocumentActivity {
 
     private static native void onMicrophone(boolean granted);
 
-    private static volatile Spelling spelling;
-
-    public String spellLanguages() throws Exception {
-        if (spelling == null) spelling = new Spelling(getApplicationContext());
-        return spelling.languages();
-    }
-
-    public String spellOpen(String language) throws Exception {
-        return spelling.open(language);
-    }
-
-    public void spellLater(String language) {
-        spelling.later(language);
-    }
-
-    public void spellClose(String language) {
-        spelling.close(language);
-    }
-
-    public String spell(String language, String words) throws InterruptedException {
-        return spelling.check(language, words.split("\n"));
+    public String languages() {
+        Set<String> languages = new LinkedHashSet<>(Arrays.asList(ConfigurationCompat.getLocales(Resources.getSystem().getConfiguration()).toLanguageTags().split(",")));
+        InputMethodManager keyboards = getSystemService(InputMethodManager.class);
+        for (InputMethodInfo keyboard : keyboards.getEnabledInputMethodList()) {
+            for (InputMethodSubtype layout : keyboards.getEnabledInputMethodSubtypeList(keyboard, true)) {
+                if (layout.getMode().equals("keyboard")) languages.add(Locale.forLanguageTag(layout.getLocale().replace('_', '-')).toLanguageTag());
+            }
+        }
+        return String.join("\n", languages);
     }
 
     public void askMicrophone() {
@@ -307,7 +303,6 @@ public class MainActivity extends DocumentActivity {
 
     @Override
     public WindowInsetsCompat onApplyWindowInsets(View view, WindowInsetsCompat insets) {
-        if (spelling != null) spelling.keyboard(insets.isVisible(WindowInsetsCompat.Type.ime()));
         Insets safe = insets.getInsets(SAFE_AREA);
         safeArea = (long) safe.left | (long) safe.top << 16 | (long) safe.right << 32 | (long) safe.bottom << 48;
         return super.onApplyWindowInsets(view, insets);

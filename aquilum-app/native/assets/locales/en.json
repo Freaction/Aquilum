@@ -275,6 +275,8 @@
       "check": "Underline mistakes",
       "checkHint": "The word menu suggests replacements",
       "system": "From the system, {{name}}",
+      "fetched": "Downloaded, {{name}}",
+      "awaited": "Not downloaded yet, needs internet",
       "uploaded": "Uploaded by you, file {{name}}",
       "none": "No dictionaries yet",
       "noneHint": "The system offers no languages, upload a dictionary file",

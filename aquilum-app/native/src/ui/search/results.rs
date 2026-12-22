@@ -8,6 +8,7 @@ use masonry::widgets::Flex;
 
 use super::card::{CardKind, ResultCard};
 use crate::i18n::t;
+use crate::interface::WidthClass;
 use crate::system::DESKTOP;
 use crate::ui::dialog;
 use crate::ui::icons::Icon;
@@ -87,6 +88,10 @@ pub fn card(head: NewWidget<impl Widget + ?Sized>, body: NewWidget<impl Widget +
 pub fn card_size(window: Size) -> Size {
     let height = (window.height * 0.7).max(ENOUGH).min(window.height - size::SPACE_16);
     Size::new((window.width - size::SPACE_32).min(size::SEARCH_WIDTH), height)
+}
+
+pub fn window_size(window: Size) -> Size {
+    if WidthClass::of(window.width) == WidthClass::Compact || window.height < ENOUGH { window } else { card_size(window) }
 }
 
 pub fn results_list(cards: Vec<NewWidget<ResultCard>>) -> (NewWidget<Flex>, Vec<WidgetId>) {

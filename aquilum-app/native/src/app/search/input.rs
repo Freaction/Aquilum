@@ -65,6 +65,10 @@ impl App {
             return Outcome::default();
         }
         if id == state.clear.id() && action.downcast_ref::<Pressed>().is_some() {
+            if state.query.is_empty() {
+                self.close_lookup(root);
+                return Outcome::default();
+            }
             let field = state.field;
             field.edit(root, |mut f| TextEditor::reset_text(&mut f, ""));
             root.focus_on(Some(field.id()));

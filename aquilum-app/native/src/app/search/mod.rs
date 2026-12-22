@@ -49,6 +49,10 @@ impl SearchState {
         self.field.id()
     }
 
+    pub fn clear_id(&self) -> WidgetId {
+        self.clear.id()
+    }
+
     pub fn card(&self, index: usize) -> WidgetId {
         self.cards[index]
     }
@@ -112,7 +116,7 @@ impl App {
         let body = Slot::new(NewWidget::new(Flex::column()).erased());
         let body_handle = Handle::of(&body);
         let card = search::card(search_box.widget, body, search::footer);
-        let layer = show_layer(root, card, &t("search.title"), CardSize::Window(search::card_size), search_box.field.id());
+        let layer = show_layer(root, card, &t("search.title"), CardSize::Window(search::window_size), search_box.field.id());
         let status = self.tree.root().map(|w| self.workspace.core.search.status(Some(&w.to_string_lossy())));
         self.popup = Some(Popup::Search(SearchState {
             layer,

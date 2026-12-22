@@ -19,16 +19,31 @@ pub struct Files {
     pub stamps: [Option<SystemTime>; 2],
 }
 
+impl Files {
+    pub(super) fn of(folder: &Path, name: &str) -> Self {
+        Files { folder: folder.to_owned(), stamps: [0, 1].map(|at| place(folder, name, at).metadata().and_then(|about| about.modified()).ok()) }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Listed {
     pub name: String,
     pub files: Option<Files>,
     pub on: bool,
+    pub fetched: bool,
 }
 
 impl Listed {
+    pub fn uploaded(&self) -> bool {
+        self.files.is_some() && !self.fetched
+    }
+
+    pub fn awaited(&self) -> bool {
+        self.fetched && self.on && self.missing().is_some()
+    }
+
     pub fn id(&self) -> String {
-        if self.files.is_some() { self.name.clone() } else { format!("system/{}", base(&self.name)) }
+        if self.uploaded() { self.name.clone() } else { format!("system/{}", base(&self.name)) }
     }
 
     pub fn title(&self) -> String {
@@ -109,7 +124,7 @@ pub(super) fn list(folders: &[PathBuf]) -> Vec<Listed> {
             }
         }
     }
-    found.into_iter().map(|(name, files)| Listed { name, files: Some(files), on: true }).collect()
+    found.into_iter().map(|(name, files)| Listed { name, files: Some(files), on: true, fetched: false }).collect()
 }
 
 pub(super) fn remove(folder: &Path, name: &str) {
@@ -128,20 +143,23 @@ fn unpack(file: &Path) -> std::io::Result<Vec<(String, Vec<u8>)>> {
 }
 
 pub(super) fn import(folder: &Path, file: &Path) -> Result<(), String> {
-    let shown = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let failed = |reason: String| t_with("settings.spelling.failed", &[("file", &shown), ("reason", &reason)]);
-    let files = unpack(file).map_err(|error| failed(error.to_string()))?;
+    let shown = file.file_name().unwrap_or_default().to_string_lossy();
+    let kept = unpack(file).map_err(|error| error.to_string()).and_then(|files| keep(folder, &files));
+    kept.map_err(|reason| t_with("settings.spelling.failed", &[("file", &shown), ("reason", &reason)]))
+}
+
+pub(super) fn keep(folder: &Path, files: &[(String, Vec<u8>)]) -> Result<(), String> {
     let parts: HashMap<(&str, usize), &[u8]> = files.iter().filter_map(|(path, bytes)| Some((part(path)?, bytes.as_slice()))).collect();
     let names: BTreeSet<&str> = parts.keys().map(|(name, _)| *name).collect();
     if names.is_empty() {
-        return Err(failed(t("settings.spelling.empty")));
+        return Err(t("settings.spelling.empty"));
     }
     for name in &names {
         let [words, rules] = [0, 1].map(|at| parts.get(&(*name, at)).map(|bytes| bytes.to_vec()).or_else(|| std::fs::read(place(folder, name, at)).ok()));
         if let Some(words) = words {
-            parse(&rules.unwrap_or_default(), &words).map_err(failed)?;
+            parse(&rules.unwrap_or_default(), &words)?;
         }
     }
     let written = std::fs::create_dir_all(folder).and_then(|()| parts.iter().try_for_each(|(&(name, at), bytes)| std::fs::write(place(folder, name, at), bytes)));
-    written.map_err(|error| failed(error.to_string()))
+    written.map_err(|error| error.to_string())
 }

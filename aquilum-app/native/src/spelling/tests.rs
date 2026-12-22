@@ -122,21 +122,6 @@ fn fixes_given_with_the_answer_are_kept_and_foreign_ones_are_dropped() {
 }
 
 #[test]
-fn a_service_is_believed_only_when_it_tells_words_from_nonsense() {
-    let asked = trust::witnessed("ru-RU", &["мир", "прверка"]);
-    assert_eq!(asked[..3], ["мир", "прверка", "Русский"]);
-    assert_eq!((asked.len(), asked[3].chars().count()), (4, 12), "последним идёт бессмысленное слово");
-    let wrong = || Answer::Wrong(Vec::new());
-    let mut proven = false;
-    let mut ask = |answers: [Answer; 4]| trust::trusted(&mut proven, 2, answers.into());
-    assert_eq!(ask([Answer::Known, Answer::Known, Answer::Known, Answer::Known]), None, "служба ещё не проснулась и считает верным всё");
-    assert_eq!(ask([wrong(), wrong(), wrong(), wrong()]), None, "русские слова проверяет английская модель");
-    assert_eq!(ask([wrong(), wrong(), Answer::Known, wrong()]), Some(vec![wrong(), wrong()]), "заметка из одних ошибок");
-    assert_eq!(ask([wrong(), wrong(), wrong(), wrong()]), Some(vec![wrong(), wrong()]), "язык уже доказан");
-    assert_eq!(ask([Answer::Known, Answer::Known, Answer::Known, Answer::Known]), None, "службу выгрузили посреди работы");
-}
-
-#[test]
 fn every_platform_lists_a_language_once() {
     let cases: &[(&str, &[&str], &[&str], &[&str])] = &[
         ("Windows", &["en-CA", "en-LR", "en-PH", "en-US", "ru-MO", "ru-RU"], &["en-US"], &["en-US", "ru-RU"]),
@@ -152,7 +137,7 @@ fn every_platform_lists_a_language_once() {
         let own = |list: &[&str]| list.iter().map(|&one| one.to_owned()).collect::<Vec<_>>();
         assert_eq!(chosen(own(installed), &own(locales)), *expected, "{platform}");
     }
-    let system = |name: &str| Listed { name: name.into(), files: None, on: true };
+    let system = |name: &str| Listed { name: name.into(), files: None, on: true, fetched: false };
     assert_eq!(["ru-RU", "ru_RU", "ru"].map(|name| (system(name).title(), system(name).id())), std::array::from_fn(|_| ("Русский".into(), "system/ru".into())), "выключатель не зависит от написания");
     assert_eq!((system("xx-YY").title(), system("xx-YY").missing()), ("xx-YY".into(), None));
     let locales = ["ru-RU".to_owned()];

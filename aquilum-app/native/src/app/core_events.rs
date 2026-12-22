@@ -1,11 +1,6 @@
 use super::*;
 
 impl App {
-    #[cfg(target_os = "android")]
-    pub fn recheck_words(&self) {
-        self.spelling.touch();
-    }
-
     fn offer_fixes(&self, root: &mut RenderRoot) {
         if let Some((_, editor, commands)) = &self.editor_menu
             && let Some(editor_requests::EditorCommand::Learn(word)) = commands.first()
