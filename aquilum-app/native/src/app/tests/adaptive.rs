@@ -178,7 +178,7 @@ fn back_closes_menus_like_their_own_dismissal() {
             h.app.open_sort_menu(&mut h.root, button);
         }
         let layer = match &h.app.popup {
-            Some(Popup::FileMenu { layer, .. } | Popup::SortMenu { layer, .. }) => *layer,
+            Some(Popup::FileMenu(crate::app::file_menu::FileMenu { layer, .. }) | Popup::SortMenu { layer, .. }) => *layer,
             _ => panic!("меню не открыто"),
         };
         h.app.command(&mut h.root, Command::Back).expect("«Назад» обработан");

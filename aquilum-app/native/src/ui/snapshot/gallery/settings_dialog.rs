@@ -21,7 +21,7 @@ pub(super) fn primary(scene: &Scene, config: &AppConfig) {
 
 pub(super) fn snapshots(scene: &Scene, config: &AppConfig) {
     for scale in [1.75, 1.75 * 1.05] {
-        let (mut root, _) = shell_with(scene.vault, scene.data, scale, scale);
+        let (mut root, _) = shell_with(scene.vault, scale, scale);
         show(&mut root, config, Section::Ui);
         scene.save(&mut root, &format!("scaled-{}", (scale * 100.0).round()));
     }

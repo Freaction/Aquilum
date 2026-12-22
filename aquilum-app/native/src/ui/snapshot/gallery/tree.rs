@@ -15,11 +15,11 @@ pub(super) fn snapshots(scene: &Scene) {
     for i in 0..40 {
         std::fs::write(long.path().join(format!("Заметка {i:02}.md")), "").unwrap();
     }
-    let (mut root, _) = shell(long.path(), scene.data);
+    let (mut root, _) = shell(long.path());
     scene.save(&mut root, "scroll");
 
     let empty = crate::test_dir::tempdir();
-    let (mut root, _) = shell(empty.path(), scene.data);
+    let (mut root, _) = shell(empty.path());
     scene.save(&mut root, "empty");
 
     let (mut root, mut tree) = scene.shell();

@@ -1,4 +1,4 @@
-use super::workspaces::{choose, open_dialog, places, remember, rename_field, rows, state};
+use super::workspaces::{choose, menu_layer, open_dialog, places, remember, rename_field, row, rows, state};
 use super::*;
 use crate::app::book::Picked;
 use crate::app::workspaces::manage::Command;
@@ -74,11 +74,6 @@ fn deleting_a_vault_that_holds_the_open_one_moves_outside_it() {
     assert!(same_path(h.app.tree.root().unwrap(), &vaults[1]));
 }
 
-fn kept(h: &Harness) -> [String; 2] {
-    crate::disk::wait();
-    ["expanded-folders.json", "navigation.json"].map(|file| std::fs::read_to_string(h.app.workspace.data_dir.join(file)).unwrap_or_default())
-}
-
 fn furnish(h: &mut Harness, vault: &std::path::Path) -> std::path::PathBuf {
     let folder = vault.join("Папка");
     std::fs::create_dir(&folder).unwrap();
@@ -95,22 +90,21 @@ fn renaming_a_vault_carries_its_icons_and_history_and_leaves_nothing_under_the_o
     let (places, vaults) = places(&["Старая"]);
     let mut h = Harness::with(Some(&vaults[0]), 1.0);
     furnish(&mut h, &vaults[0]);
-    assert!(kept(&h).iter().all(|file| file.contains("старая") || file.contains("Старая")), "{:?}", kept(&h));
     open_dialog(&mut h);
     choose(&mut h, &vaults[0], Command::Rename);
     h.act(rename_field(&h).unwrap(), TextAction::Entered("Новая".into()));
 
-    let folder = places.path().join("Новая").join("Папка");
     assert_eq!(state(&h).error, None);
-    assert_eq!(h.app.tree.decor(Decor::Icon, &h.app.tree.root().unwrap().join("Папка")), Some("star"), "{}", folder.display());
+    assert_eq!(h.app.tree.decor(Decor::Icon, &h.app.tree.root().unwrap().join("Папка")), Some("star"));
     assert!(h.app.navigation.can_back(), "история переходов потерялась");
-    let left = kept(&h);
-    assert!(left.iter().all(|file| !file.contains("старая") && !file.contains("Старая")), "{left:?}");
+    crate::disk::wait();
+    let names: Vec<_> = std::fs::read_dir(places.path()).unwrap().flatten().map(|entry| entry.file_name()).collect();
+    assert_eq!(names, ["Новая"], "под прежним именем что-то осталось");
 }
 
 #[test]
-fn a_forgotten_vault_leaves_only_its_icons_and_a_deleted_one_leaves_nothing() {
-    for (command, icons) in [(Command::Forget, true), (Command::Delete, false)] {
+fn a_forgotten_vault_keeps_its_state_in_its_folder_and_a_deleted_one_leaves_nothing() {
+    for (command, left) in [(Command::Forget, true), (Command::Delete, false)] {
         let (_places, vaults) = places(&["Первая", "Вторая"]);
         let mut h = Harness::with(Some(&vaults[0]), 1.0);
         furnish(&mut h, &vaults[0]);
@@ -121,9 +115,13 @@ fn a_forgotten_vault_leaves_only_its_icons_and_a_deleted_one_leaves_nothing() {
             let (confirm, _) = state(&h).cancel();
             h.act(confirm, DialogAnswer::Confirm);
         }
-        let [tree, history] = kept(&h).map(|file| file.to_lowercase());
-        assert_eq!(tree.matches("первая").count(), usize::from(icons), "{command:?}: {tree}");
-        assert!(!history.contains("первая"), "{command:?}: {history}");
+        crate::disk::wait();
+        assert_eq!(vaults[0].join(".aquilum/state.json").exists(), left, "{command:?}");
+        assert_eq!(vaults[0].exists(), left, "{command:?}: папка удалённой базы появилась снова");
+        if left {
+            h.app.load_vault(&mut h.root, Some(vaults[0].clone()));
+            assert_eq!(h.app.tree.decor(Decor::Icon, &vaults[0].join("Папка")), Some("star"));
+        }
     }
 }
 
@@ -138,4 +136,19 @@ fn forgetting_the_open_vault_keeps_its_folder_and_moves_to_another() {
     assert!(h.app.workspace.core.ui_state.workspace(&vaults[0]).is_none(), "база осталась в списке");
     assert_eq!(rows(&h).len(), 1);
     assert!(same_path(h.app.tree.root().unwrap(), &vaults[1]));
+}
+
+#[test]
+fn a_vault_opens_its_menu_while_another_one_is_being_renamed() {
+    let (places, vaults) = places(&["Первая", "Вторая"]);
+    let mut h = Harness::with(Some(&vaults[0]), 1.0);
+    remember(&h, &vaults[1]);
+    open_dialog(&mut h);
+    choose(&mut h, &vaults[1], Command::Rename);
+    h.settle();
+    h.type_text("Третья");
+    let at = h.root.get_widget(row(&h, &vaults[0])).unwrap().ctx().bounding_box().center();
+    h.press(pointer_at(at.x, at.y, 1.0), PointerButton::Secondary, MOUSE);
+    assert!(menu_layer(&h).is_some(), "щелчок ушёл на сохранение имени базы");
+    assert!(places.path().join("Третья").is_dir(), "набранное имя базы потеряно");
 }

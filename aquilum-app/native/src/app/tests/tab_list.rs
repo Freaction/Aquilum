@@ -133,26 +133,6 @@ fn a_dragged_sidebar_leaves_room_for_the_editor_and_resets_on_double_click() {
 }
 
 #[test]
-fn panel_modes_scroll_sideways_instead_of_hiding_under_the_window_controls() {
-    use crate::ui::widgets::SashAction;
-    let mut h = Harness::new();
-    let chrome = h.app.chrome.as_ref().unwrap();
-    let (sash, panel) = (chrome.panel_parts.sash, chrome.panel.id());
-    let modes: Vec<WidgetId> = chrome.panel_parts.modes.iter().map(|(button, _)| button.id()).collect();
-    for action in [SashAction::Press, SashAction::Drag(10_000.0), SashAction::Release] {
-        h.act(sash, action);
-    }
-    h.settle();
-    let edge = f64::from(W) - crate::ui::controls_width();
-    let last = *modes.last().unwrap();
-    let first = rect(&h, modes[0]).center();
-    h.scroll((first.x, first.y), 1.0, (0.0, -1000.0));
-    h.settle();
-    let shown = rect(&h, last);
-    assert!(shown.x1 <= edge + 0.5 && shown.x0 >= rect(&h, panel).x0, "последняя кнопка панели не докручивается до вида: {shown:?}, кнопки окна с {edge}");
-}
-
-#[test]
 fn tabs_keep_a_small_gap_and_room_for_the_active_tab_ears() {
     let mut h = Harness::new();
     open_tabs(&mut h, 2);

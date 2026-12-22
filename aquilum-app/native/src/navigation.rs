@@ -1,42 +1,22 @@
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-
-use crate::paths::relative;
+use crate::memory::Memory;
 use aquilum_core::search::paths::identity;
 
 const MAX_ENTRIES: usize = 100;
 
-#[derive(Default, Deserialize, Serialize)]
-struct Stored {
-    entries: Vec<String>,
-    index: i64,
-}
-
 pub struct Navigation {
-    file: PathBuf,
-    root: Option<PathBuf>,
+    memory: Memory,
     entries: Vec<PathBuf>,
     index: Option<usize>,
 }
 
-fn load_all(file: &Path) -> BTreeMap<String, Stored> {
-    crate::state_file::load(file).unwrap_or_default()
-}
-
 impl Navigation {
-    pub fn load(data_dir: &Path, root: Option<&Path>) -> Self {
-        let file = data_dir.join("navigation.json");
-        let mut navigation = Navigation { file, root: root.map(Path::to_path_buf), entries: Vec::new(), index: None };
-        let Some(root) = root else { return navigation };
-        if let Some(stored) = load_all(&navigation.file).remove(&identity(root)) {
-            navigation.entries = stored.entries.iter().map(|rel| crate::paths::absolute(&root, rel)).collect();
-            if !navigation.entries.is_empty() {
-                navigation.index = Some(stored.index.clamp(0, navigation.entries.len() as i64 - 1) as usize);
-            }
-        }
-        navigation
+    pub fn load(memory: Memory) -> Self {
+        let state = memory.state().clone();
+        let entries: Vec<PathBuf> = state.visited.iter().map(|path| memory.absolute(path)).collect();
+        let index = entries.len().checked_sub(1).map(|last| state.visit.map_or(last, |index| index.min(last)));
+        Navigation { memory, entries, index }
     }
 
     pub fn push(&mut self, path: &Path) {
@@ -65,23 +45,9 @@ impl Navigation {
     }
 
     pub fn rename(&mut self, from: &Path, to: &Path) {
-        let mut moved = false;
-        for entry in &mut self.entries {
-            if let Some(path) = aquilum_core::files::rebase(entry, from, to) {
-                *entry = path;
-                moved = true;
-            }
-        }
-        if moved {
+        if self.entries.iter_mut().fold(false, |moved, entry| aquilum_core::files::follow(entry, from, to) | moved) {
             self.save();
         }
-    }
-
-    pub fn settle(&self, from: &Path, to: Option<&Path>) {
-        crate::disk::wait();
-        let mut all = load_all(&self.file);
-        crate::state_file::settle(&mut all, from, to);
-        crate::state_file::save(&self.file, &all, "историю переходов");
     }
 
     pub fn can_back(&self) -> bool {
@@ -93,13 +59,10 @@ impl Navigation {
     }
 
     fn save(&self) {
-        let Some(root) = self.root.clone() else { return };
-        let stored = Stored { entries: self.entries.iter().filter_map(|p| relative(&root, p)).collect(), index: self.index.map_or(-1, |i| i as i64) };
-        let file = self.file.clone();
-        crate::disk::run(move || {
-            let mut all = load_all(&file);
-            all.insert(identity(&root), stored);
-            crate::state_file::save(&file, &all, "историю переходов");
+        let inside = |entries: &[PathBuf]| -> Vec<String> { entries.iter().filter_map(|path| self.memory.relative(path)).collect() };
+        self.memory.edit(|state| {
+            state.visited = inside(&self.entries);
+            state.visit = self.index.and_then(|at| inside(&self.entries[..=at]).len().checked_sub(1));
         });
     }
 }
@@ -119,7 +82,7 @@ mod tests {
         for file in [&a, &b, &c] {
             std::fs::write(file, "").unwrap();
         }
-        let mut nav = Navigation::load(data.path(), Some(&root));
+        let mut nav = Navigation::load(Memory::open(Some(&root)));
         assert!(!nav.can_back() && !nav.can_forward());
         nav.push(&a);
         nav.push(&a);
@@ -141,9 +104,22 @@ mod tests {
         assert!(nav.can_forward());
         nav.push(&c);
         assert!(!nav.can_forward());
-        crate::disk::wait();
-        let nav = Navigation::load(data.path(), Some(&root));
+        let nav = Navigation::load(Memory::open(Some(&root)));
         assert!(nav.can_back());
         assert_eq!(nav.entries, vec![a, c]);
+    }
+
+    #[test]
+    fn a_note_outside_the_vault_does_not_shift_the_place_in_the_kept_history() {
+        let (vault, away) = (crate::test_dir::tempdir(), crate::test_dir::tempdir());
+        let mut nav = Navigation::load(Memory::open(Some(vault.path())));
+        for path in [vault.path().join("a.md"), away.path().join("чужая.md"), vault.path().join("b.md"), vault.path().join("c.md")] {
+            std::fs::write(&path, "").unwrap();
+            nav.push(&path);
+        }
+        let shown = nav.step(-1, Some(&vault.path().join("c.md"))).unwrap();
+        assert_eq!(shown, vault.path().join("b.md"));
+        let mut nav = Navigation::load(Memory::open(Some(vault.path())));
+        assert_eq!(nav.step(-1, Some(&shown)), Some(vault.path().join("a.md")), "после перезапуска «назад» ведёт не туда");
     }
 }

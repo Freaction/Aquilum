@@ -188,7 +188,7 @@ impl App {
         true
     }
 
-    fn holds(&self, path: &Path) -> bool {
+    pub(in crate::app) fn holds(&self, path: &Path) -> bool {
         self.tree.root().is_some_and(|home| strip_root(home, path).is_some())
     }
 }

@@ -41,7 +41,7 @@ pub fn strip_root<'a>(root: &Path, path: &'a Path) -> Option<&'a Path> {
     let mut rest = path.components();
     let inside = root.components().all(|part| {
         rest.next()
-            .is_some_and(|other| same_path(Path::new(&part), Path::new(&other)))
+            .is_some_and(|other| part == other || same_path(Path::new(&part), Path::new(&other)))
     });
     inside.then_some(rest.as_path())
 }

@@ -21,6 +21,12 @@ pub fn rebase(path: &std::path::Path, from: &std::path::Path, to: &std::path::Pa
     Some(if inside.as_os_str().is_empty() { to.to_path_buf() } else { to.join(inside) })
 }
 
+pub fn follow(path: &mut std::path::PathBuf, from: &std::path::Path, to: &std::path::Path) -> bool {
+    let Some(moved) = rebase(path, from, to).filter(|moved| moved != path) else { return false };
+    *path = moved;
+    true
+}
+
 pub fn remove_matching(dir: &std::path::Path, doomed: impl Fn(&str) -> bool) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten().filter(|entry| doomed(&entry.file_name().to_string_lossy())) {

@@ -59,7 +59,7 @@ fn tab_menu_renames_note_in_tab() {
     let strip = h.app.chrome.as_ref().unwrap().tab_strip.id();
     h.send(strip, TitlebarAction::Menu(id, masonry::kurbo::Point::new(300.0, 20.0)));
     let layer = match &h.app.popup {
-        Some(Popup::FileMenu { layer, tab: Some(_), .. }) => *layer,
+        Some(Popup::FileMenu(crate::app::file_menu::FileMenu { layer, tab: Some(_), .. })) => *layer,
         _ => panic!("меню вкладки"),
     };
     h.send(layer, crate::ui::menu::MenuChoice::Item(0));

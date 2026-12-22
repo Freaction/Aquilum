@@ -48,18 +48,19 @@ pub(super) fn rail(sidebar_open: bool, home: bool, focus_mode: bool) -> Rail {
     let search = NewWidget::new(IconButton::new(icons::SEARCH, i18n::t("rail.search")).keys(Command::QuickOpen).beside());
     let search_button = search.id();
     let tools = Flex::column().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(search).with_fixed(home).with_fixed(graph_rail);
-    let header = panel_header(SizedBox::new(toggle), Padding::all(Length::px(size::SPACE_4)));
+    let inset = |vertical| Padding { right: Length::px(size::SPACE_4 - size::BORDER_1), ..Padding::from_vh(Length::px(vertical), Length::px(size::SPACE_4)) };
+    let header = panel_header(SizedBox::new(toggle), inset(size::SPACE_4));
     let tools = NewWidget::new(tools).with_props(
         PropertySet::new()
             .with(Gap::new(Length::px(size::SPACE_4)))
-            .with(Padding::from_vh(Length::px(size::SPACE_8), Length::px(size::SPACE_4))),
+            .with(inset(size::SPACE_8)),
     );
-    let tools = Flex::row().cross_axis_alignment(CrossAxisAlignment::Stretch).with(tools, 1.0).with_fixed(Rule::frame(Axis::Vertical));
-    let rail = Flex::column()
+    let column = Flex::column()
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .with_fixed(header)
         .with_fixed(Rule::frame(Axis::Horizontal))
-        .with(NewWidget::new(tools), 1.0);
+        .with(tools, 1.0);
+    let rail = Flex::row().cross_axis_alignment(CrossAxisAlignment::Stretch).with(NewWidget::new(column), 1.0).with_fixed(Rule::frame(Axis::Vertical));
     let rail = NewWidget::new(rail).with_class(style::SIDEBAR).erased();
     let widget = Collapse::new(rail, RAIL_WIDTH, !focus_mode, !focus_mode, on_sidebar);
     let handle = Handle::of(&widget);

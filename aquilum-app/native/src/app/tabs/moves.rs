@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use aquilum_core::files::follow;
 use aquilum_core::search::paths::{same_path, strip_root};
 use masonry::app::RenderRoot;
 
@@ -7,21 +8,25 @@ use super::super::App;
 use crate::file_ops;
 
 impl App {
-    pub(in crate::app) fn follow_move(&mut self, root: &mut RenderRoot, from: &Path, to: &Path) {
-        self.interface.move_metadata(from, to);
-        self.dictation_moved(root, from, to);
-        if let Some(note) = self.note.as_mut().filter(|n| n.is(from)) {
-            note.path = to.to_path_buf();
-            self.workspace.core.active_note.set(Some(note.path.clone()));
-            self.tree.set_active(root, Some(note.path.clone()));
-            self.refresh_note_names(root);
+    pub(in crate::app) fn follow_moves(&mut self, root: &mut RenderRoot, moves: &[(PathBuf, PathBuf)]) {
+        if moves.is_empty() {
+            return;
         }
-        self.relocate_tabs(root, from, to);
+        self.tree.follow(root, moves);
+        for (from, to) in moves {
+            self.dictation_moved(root, from, to);
+            self.follow_home(from, to);
+            if self.note.as_mut().is_some_and(|note| follow(&mut note.path, from, to)) {
+                self.workspace.core.active_note.set(self.note.as_ref().map(|note| note.path.clone()));
+                self.refresh_note_names(root);
+            }
+            self.relocate_tabs(root, from, to);
+        }
     }
 
     pub(in crate::app) fn rename_file(&mut self, root: &mut RenderRoot, from: PathBuf, to: PathBuf) {
         self.commit_note();
-        self.follow_move(root, &from, &to);
+        self.follow_moves(root, &[(from.clone(), to.clone())]);
         let (failed, wake) = (self.failed_renames.0.clone(), std::sync::Arc::clone(&self.workspace.wake));
         file_ops::rename(&self.workspace.core, &self.files_undo, from.clone(), to.clone(), move || {
             let _ = failed.send((from, to));
@@ -31,7 +36,8 @@ impl App {
 
     pub(in crate::app) fn undo_failed_renames(&mut self, root: &mut RenderRoot) {
         while let Ok((from, to)) = self.failed_renames.1.try_recv() {
-            self.follow_move(root, &to, &from);
+            self.follow_moves(root, &[(to.clone(), from.clone())]);
+            self.tree.paths_changed(root, &[from, to]);
         }
     }
 

@@ -3,9 +3,6 @@ mod trash;
 mod versions;
 mod write;
 
-#[cfg(test)]
-mod tests;
-
 pub use moves::{move_across, rename, rename_base, rewrite};
 pub use trash::{restore, restore_deletion, trash};
 pub use versions::{restore_version, retrying, revert_version};
@@ -18,22 +15,9 @@ use crate::history::NoteWrite;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Relocation {
-    pub moves: Vec<NoteMove>,
-    pub removed: Vec<String>,
-}
-
 #[derive(Clone, Serialize)]
 pub struct NoteHistoryChanged {
     pub path: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct NoteMove {
-    pub from: String,
-    pub to: String,
 }
 
 fn record(core: &Core, note: &Path, write: NoteWrite<'_>) {
@@ -61,13 +45,6 @@ pub fn remove_folder(core: &Core, path: &Path) -> Result<(), FileCommandError> {
     std::fs::remove_dir(path)?;
     paths_changed(core, vec![path.to_path_buf()]);
     Ok(())
-}
-
-fn announce(core: &Core, relocation: Relocation) {
-    if relocation.moves.is_empty() && relocation.removed.is_empty() {
-        return;
-    }
-    core.emit(CoreEvent::NotesRelocated(relocation));
 }
 
 fn announce_history(core: &Core, note: &Path) {

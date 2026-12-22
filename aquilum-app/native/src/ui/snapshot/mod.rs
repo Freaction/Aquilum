@@ -23,6 +23,7 @@ fn parts(text: &str) -> RootParts<'_> {
         TabButton::new(uuid::Uuid::new_v4(), "Уход от Tauri", false, true, None).erased(),
     ];
     RootParts {
+        modes: NewWidget::new(masonry::widgets::Flex::row()),
         workspace_name: "knowledge base",
         note: note::page(note::NoteView {
             file_name: "Заметка.md",
@@ -83,22 +84,22 @@ fn opened(widget: NewWidget<dyn Widget>, options: RenderRootOptions) -> RenderRo
     root
 }
 
-fn open_parts(vault: Option<&Path>, data: &Path, parts: RootParts<'_>) -> (RenderRoot, Chrome) {
-    let mut tree = FileTree::new(vault.map(Path::to_path_buf), data, std::sync::Arc::new(|| {}));
+fn open_parts(vault: Option<&Path>, parts: RootParts<'_>) -> (RenderRoot, Chrome) {
+    let mut tree = FileTree::new(crate::memory::Memory::open(vault), None, std::sync::Arc::new(|| {}));
     let (widget, chrome) = root(tree.widget(), parts);
     (open(widget.erased(), 1.0, 1.0), chrome)
 }
 
-fn shell(vault: &Path, data: &Path) -> (RenderRoot, FileTree) {
-    shell_with(vault, data, 1.0, 1.0)
+fn shell(vault: &Path) -> (RenderRoot, FileTree) {
+    shell_with(vault, 1.0, 1.0)
 }
 
-fn shell_with(vault: &Path, data: &Path, size_scale: f64, scale_factor: f64) -> (RenderRoot, FileTree) {
-    window(vault, data, options(size_scale, scale_factor).size, scale_factor)
+fn shell_with(vault: &Path, size_scale: f64, scale_factor: f64) -> (RenderRoot, FileTree) {
+    window(vault, options(size_scale, scale_factor).size, scale_factor)
 }
 
-fn window(vault: &Path, data: &Path, size: PhysicalSize<u32>, scale_factor: f64) -> (RenderRoot, FileTree) {
-    let mut tree = FileTree::new(Some(vault.to_path_buf()), data, std::sync::Arc::new(|| {}));
+fn window(vault: &Path, size: PhysicalSize<u32>, scale_factor: f64) -> (RenderRoot, FileTree) {
+    let mut tree = FileTree::new(crate::memory::Memory::open(Some(vault)), None, std::sync::Arc::new(|| {}));
     let (widget, _) = root(tree.widget(), parts("# Заметка\n\nТекст заметки."));
     (opened(widget.erased(), RenderRootOptions { size, ..options(1.0, scale_factor) }), tree)
 }

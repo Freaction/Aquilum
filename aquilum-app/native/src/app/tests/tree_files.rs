@@ -13,7 +13,7 @@ fn a_picture_in_the_tree_has_a_menu_and_goes_to_the_trash_as_a_file() {
     let row = h.app.tree.row_id("картинка.png").expect("строки картинки нет");
     let at = h.root.get_widget(row).unwrap().ctx().bounding_box().center();
     h.press(pointer_at(at.x, at.y, 1.0), PointerButton::Secondary, MOUSE);
-    let Some(Popup::FileMenu { layer, .. }) = &h.app.popup else { panic!("у картинки нет меню") };
+    let Some(Popup::FileMenu(crate::app::file_menu::FileMenu { layer, .. })) = &h.app.popup else { panic!("у картинки нет меню") };
     let layer = *layer;
     let delete = h.app.menu_item(crate::app::file_menu::FileCommand::Delete);
     h.act(layer, MenuChoice::Item(delete));

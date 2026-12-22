@@ -25,7 +25,7 @@ impl Recording {
 
 fn name(event: &CoreEvent) -> &'static str {
     match event {
-        CoreEvent::NotesRelocated(_) => "notes-relocated",
+        CoreEvent::Relocated { .. } => "relocated",
         CoreEvent::NoteHistoryChanged(_) => "note-history-changed",
         CoreEvent::WorkspaceChanged(_) => "workspace-changed",
         CoreEvent::ContentChanged(_) => "content-changed",
@@ -52,7 +52,7 @@ fn trashing_a_note_announces_the_removal() {
 
     gate::trash(&core, &workspace, &note).unwrap();
 
-    assert!(events.names().contains(&"notes-relocated"), "{:?}", events.names());
+    assert!(events.names().contains(&"workspace-changed"), "{:?}", events.names());
     assert!(!Path::new(&note).exists());
 }
 
@@ -69,9 +69,28 @@ fn a_rename_announces_the_move_before_the_old_path_disappears_from_the_listing()
     gate::rename(&core, &note, &workspace.join("Новая.md")).unwrap();
 
     let names = events.names();
-    let moved = names.iter().position(|name| *name == "notes-relocated");
+    let moved = names.iter().position(|name| *name == "relocated");
     let listed = names.iter().position(|name| *name == "workspace-changed");
     assert!(moved.is_some() && listed.is_some() && moved < listed, "{names:?}");
+}
+
+#[test]
+fn a_note_a_picture_and_a_whole_folder_each_move_as_one_event() {
+    let (directory, core, events) = open_core();
+    let workspace = directory.path().join("База");
+    fs::create_dir_all(workspace.join("Проекты/Глубже")).unwrap();
+    for name in ["Идея.md", "Черновик.txt", "схема.png", "Проекты/А.md", "Проекты/Глубже/Б.md"] {
+        fs::write(workspace.join(name), "").unwrap();
+    }
+    for (from, to) in [("Идея.md", "Мысль.md"), ("Черновик.txt", "Проекты/Черновик.txt"), ("схема.png", "план.png"), ("Проекты", "Архив")] {
+        events.clear();
+        gate::rename(&core, &workspace.join(from), &workspace.join(to)).unwrap();
+        let moves: Vec<_> = events.0.lock().unwrap().iter().filter_map(|event| match event {
+            CoreEvent::Relocated { from, to } => Some((from.clone(), to.clone())),
+            _ => None,
+        }).collect();
+        assert_eq!(moves, [(workspace.join(from), workspace.join(to))]);
+    }
 }
 
 #[test]

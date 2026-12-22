@@ -14,6 +14,12 @@ pub fn frame_line() -> [Color; 2] {
     [t.sidebar_bg, t.sidebar_border]
 }
 
+pub fn paint_frame(painter: &mut Painter<'_>, line: Rect) {
+    for color in frame_line() {
+        painter.fill(line, color).draw();
+    }
+}
+
 enum Ink {
     Plain(fn() -> Color),
     Frame,
@@ -60,11 +66,7 @@ impl Widget for Rule {
     fn paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
         match self.ink {
             Ink::Plain(color) => painter.fill(ctx.content_box(), color()).draw(),
-            Ink::Frame => {
-                for color in frame_line() {
-                    painter.fill(ctx.content_box(), color).draw();
-                }
-            }
+            Ink::Frame => paint_frame(painter, ctx.content_box()),
         }
     }
 
@@ -112,9 +114,7 @@ impl Widget for Underlined {
     fn paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
         let bounds = ctx.content_box();
         painter.fill(bounds, (self.base)()).draw();
-        for color in frame_line() {
-            painter.fill(Rect::new(bounds.x0, bounds.y1 - size::BORDER_1, bounds.x1, bounds.y1), color).draw();
-        }
+        paint_frame(painter, Rect::new(bounds.x0, bounds.y1 - size::BORDER_1, bounds.x1, bounds.y1));
     }
 
     fn accessibility_role(&self) -> Role {

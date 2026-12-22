@@ -56,6 +56,7 @@ impl App {
         let mut edited: Vec<PathBuf> = Vec::new();
         let mut rescan = false;
         let mut navigations = Vec::new();
+        let mut moves = Vec::new();
         for event in self.workspace.drain_events() {
             match event {
                 CoreEvent::Navigate(navigation) => navigations.push(navigation),
@@ -64,6 +65,7 @@ impl App {
                     crate::system::show_sync(&self.workspace.core.sync);
                 }
                 CoreEvent::Settle(done) => {
+                    self.follow_moves(root, &std::mem::take(&mut moves));
                     if let Some(note) = &mut self.note {
                         note.flush(&self.workspace.core, &self.text);
                     }
@@ -77,18 +79,10 @@ impl App {
                 CoreEvent::NoteHistoryChanged(changed) => {
                     history_changed |= self.tabs.active().path() == Some(Path::new(&changed.path));
                 }
-                CoreEvent::NotesRelocated(relocation) => {
-                    for moved in &relocation.moves {
-                        self.follow_move(root, Path::new(&moved.from), Path::new(&moved.to));
-                        changed.push(PathBuf::from(&moved.from));
-                        changed.push(PathBuf::from(&moved.to));
-                    }
-                    let removed: Vec<PathBuf> = relocation.removed.iter().map(PathBuf::from).collect();
-                    title |= self.close_missing_tabs(root, &removed);
-                    changed.extend(removed);
-                }
+                CoreEvent::Relocated { from, to } => moves.push((from, to)),
             }
         }
+        self.follow_moves(root, &moves);
         let shown = changed.len();
         changed.retain(|path| !aquilum_core::spelling::holds(path));
         if rescan || changed.len() < shown {

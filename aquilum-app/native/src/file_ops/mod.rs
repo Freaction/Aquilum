@@ -6,7 +6,7 @@ pub use aquilum_core::files::entries::first_free;
 use aquilum_core::files::error::FileCommandError;
 use aquilum_core::files::gate;
 use aquilum_core::history::Source;
-use aquilum_core::search::paths::title as stem;
+use aquilum_core::search::paths::{same_path, title as stem};
 
 mod names;
 use names::{counted, numbered};
@@ -76,6 +76,10 @@ fn background(core: &Arc<Core>, journal: Option<&Journal>, targets: Vec<PathBuf>
         let steps = targets.iter().filter_map(|target| op(&core, target).inspect_err(|error| report!("{} {failure}: {error}", target.display())).ok()).collect();
         journal.inspect(|journal| journal.push(steps));
     });
+}
+
+pub fn taken(from: &Path, to: &Path) -> bool {
+    to.exists() && !same_path(from, to)
 }
 
 pub fn duplicate(core: &Core, path: &Path) -> Result<PathBuf, FileCommandError> {

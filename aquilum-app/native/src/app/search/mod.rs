@@ -26,7 +26,7 @@ pub(super) use worker::Found;
 
 pub(super) struct SearchState {
     pub(super) layer: WidgetId,
-    field: Handle<TextEditor>,
+    pub(super) field: Handle<TextEditor>,
     placeholder: Handle<Placeholder>,
     clear: Handle<crate::ui::widgets::IconButton>,
     body: Handle<Slot>,
@@ -49,12 +49,20 @@ impl SearchState {
         self.field.id()
     }
 
+    pub fn card(&self, index: usize) -> WidgetId {
+        self.cards[index]
+    }
+
     pub fn result_count(&self) -> usize {
         self.results.len()
     }
 
+    pub fn result(&self, index: usize) -> std::path::PathBuf {
+        std::path::PathBuf::from(&self.results[index].path)
+    }
+
     pub fn selected_path(&self) -> std::path::PathBuf {
-        std::path::PathBuf::from(&self.results[self.selected].path)
+        self.result(self.selected)
     }
 
     #[cfg(feature = "memory-probe")]
@@ -126,6 +134,14 @@ impl App {
         }));
         self.fit_lookup(root);
         self.render_search(root);
+    }
+
+    fn searching(&mut self) -> Option<&mut SearchState> {
+        match self.popup.as_mut()? {
+            Popup::Search(state) => Some(state),
+            Popup::FileMenu(menu) => menu.search.as_deref_mut(),
+            _ => None,
+        }
     }
 
     pub(super) fn lookup_layer(&self) -> Option<WidgetId> {

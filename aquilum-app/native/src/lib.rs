@@ -30,6 +30,7 @@ mod history;
 #[cfg(any(target_os = "android", test))]
 mod ime_sync;
 mod host;
+mod memory;
 mod metrics;
 mod native_dialog;
 #[cfg(feature = "memory-probe")]

@@ -58,7 +58,10 @@ impl App {
         }
         if self.is_tab_rename_field(id) {
             match action.downcast_ref::<TextAction>() {
-                Some(TextAction::Entered(text)) => self.finish_tab_rename(root, Some(text)),
+                Some(TextAction::Changed(text)) => {
+                    self.tab_name_taken(root, text);
+                }
+                Some(TextAction::Entered(text)) if !self.tab_name_taken(root, text) => self.finish_tab_rename(root, Some(text)),
                 Some(TextAction::Cancelled) => self.cancel_tab_rename(root),
                 _ => {}
             }
@@ -110,8 +113,8 @@ impl App {
             menu = self.tree.empty_menu(root, at).filter(|_| crate::ui::keymap::pointer::context(press.button));
         }
         let handled = root.handle_pointer_event(event).is_handled();
-        if let Some(TreeAction::ContextMenu { targets, clicked, folder, at }) = menu {
-            self.open_file_menu(root, targets, clicked, folder, at, None);
+        if let Some(menu) = menu {
+            self.on_tree_action(root, menu);
         }
         handled
     }
@@ -123,33 +126,29 @@ impl App {
         true
     }
 
-    pub(super) fn on_main_action(&mut self, root: &mut RenderRoot, id: WidgetId, action: &ErasedAction) -> bool {
-        match self.tree.on_action(root, id, action) {
-            Some(TreeAction::Open { path, new_tab }) => return self.open_in(root, path, new_tab),
-            Some(TreeAction::Rename { from, to }) => {
-                self.rename_file(root, from, to);
-                return false;
+    fn on_tree_action(&mut self, root: &mut RenderRoot, action: TreeAction) -> bool {
+        match action {
+            TreeAction::Open { path, new_tab } => return self.open_in(root, path, new_tab),
+            TreeAction::Rename { from, to, then } => {
+                self.rename_file(root, from.clone(), to.clone());
+                return then.is_some_and(|then| self.on_tree_action(root, then.follow(&from, &to)));
             }
-            Some(TreeAction::CreateNote) => return self.new_note(root),
-            Some(TreeAction::NewNote { folder }) => return self.create_note_in(root, &folder),
-            Some(TreeAction::NewFolder { folder }) => {
-                self.new_folder(root, &folder, Vec::new());
-                return false;
-            }
-            Some(TreeAction::SortMenu { button }) => {
-                self.open_sort_menu(root, button);
-                return false;
-            }
-            Some(TreeAction::Move { sources, target }) => {
+            TreeAction::CreateNote => return self.new_note(root),
+            TreeAction::NewNote { folder } => return self.create_note_in(root, &folder),
+            TreeAction::NewFolder { folder } => self.new_folder(root, &folder, Vec::new()),
+            TreeAction::SortMenu { button } => self.open_sort_menu(root, button),
+            TreeAction::Move { sources, target } => {
                 self.commit_note();
                 file_ops::move_all(&self.workspace.core, &self.files_undo, sources, target, None);
-                return false;
             }
-            Some(TreeAction::ContextMenu { targets, clicked, folder, at }) => {
-                self.open_file_menu(root, targets, clicked, folder, at, None);
-                return false;
-            }
-            None => {}
+            TreeAction::ContextMenu { targets, clicked, folder, at } => self.open_file_menu(root, targets, clicked, folder, at, None),
+        }
+        false
+    }
+
+    pub(super) fn on_main_action(&mut self, root: &mut RenderRoot, id: WidgetId, action: &ErasedAction) -> bool {
+        if let Some(action) = self.tree.on_action(root, id, action) {
+            return self.on_tree_action(root, action);
         }
         let Some(chrome) = &self.chrome else { return false };
         if id == chrome.toggle_sidebar {

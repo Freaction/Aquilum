@@ -2,13 +2,15 @@ use super::*;
 
 impl App {
     pub fn new(workspace: Workspace, initial_text: String) -> Self {
-        let tree = FileTree::new(workspace.root.clone(), &workspace.data_dir, Arc::clone(&workspace.wake));
+        crate::memory::split(&workspace.data_dir);
+        let memory = crate::memory::Memory::open(workspace.root.as_deref());
         let interface = Interface::load(&workspace.data_dir);
-        let navigation = crate::navigation::Navigation::load(&workspace.data_dir, workspace.root.as_deref());
         let (session, tabs) = match workspace.root.as_deref().and_then(|root| Session::open(&workspace.core, root)) {
             Some((session, tabs)) => (Some(session), tabs),
             None => (None, Tabs::default()),
         };
+        let tree = FileTree::new(memory.clone(), tabs.active().path().map(Path::to_path_buf), Arc::clone(&workspace.wake));
+        let navigation = crate::navigation::Navigation::load(memory);
         let (panel_tx, panel_rx) = channel();
         let (search_tx, search_rx) = channel();
         let (picked_tx, picked_rx) = channel();
@@ -71,7 +73,6 @@ impl App {
             spelling,
             dictionaries: Default::default(),
             navigation,
-            renaming_to: None,
             hero_shown: None,
             picked_tx,
             failed_renames: channel(),

@@ -4,9 +4,13 @@ use masonry::kurbo::Point;
 use super::{RowAction, TreeRow};
 use crate::ui::file_tree::model::Modifiers;
 use crate::ui::keymap::pointer;
+use crate::ui::widgets::Press;
 
 impl TreeRow {
     pub(super) fn pointer(&mut self, ctx: &mut EventCtx<'_>, event: &PointerEvent) {
+        if let Some(at) = Press::menu(ctx, event) {
+            ctx.submit_action::<RowAction>(RowAction::ContextMenu(at));
+        }
         match event {
             PointerEvent::Down(e) if pointer::press(e.button) => {
                 self.pressed = true;
@@ -43,10 +47,6 @@ impl TreeRow {
                     let m = e.state.modifiers;
                     ctx.submit_action::<RowAction>(RowAction::Press(Modifiers { action: pointer::toggle(m), shift: crate::ui::keymap::extend(m) }));
                 }
-            }
-            PointerEvent::Down(e) if pointer::context(e.button) => {
-                let at = logical(e.state.position, e.state.scale_factor);
-                ctx.submit_action::<RowAction>(RowAction::ContextMenu(at));
             }
             PointerEvent::Cancel(_) => {
                 if self.dragging {

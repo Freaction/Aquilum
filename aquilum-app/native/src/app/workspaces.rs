@@ -49,6 +49,10 @@ impl WorkspacesState {
     fn known(&self, id: Uuid) -> Option<&KnownWorkspace> {
         self.vaults.iter().find(|vault| vault.id == id)
     }
+
+    fn listed(&self, row: WidgetId) -> Option<&KnownWorkspace> {
+        self.vaults.get(self.rows.ids.iter().position(|id| *id == row)?)
+    }
 }
 
 impl App {
@@ -87,9 +91,7 @@ impl App {
         (state.vaults, state.rows) = (vaults, rows);
         match state.rows.rename {
             Some(field) => field.focus_all(root),
-            None => {
-                root.focus_on(Some(state.dialog.layer));
-            }
+            None => _ = root.focus_on(Some(state.dialog.layer)),
         }
     }
 
@@ -147,9 +149,12 @@ impl App {
                     Some(TextAction::Entered(name)) if typed => self.rename_vault(root, &mut state, vault, name),
                     Some(TextAction::Cancelled) if typed => self.refresh_rows(root, &mut state),
                     None if clicked => {
-                        let name = field.and_then(|field| field.get(root)).map(|field| field.inner().text());
-                        if let Some(name) = name {
+                        let menu = state.listed(id).map(|vault| vault.id).zip(action.downcast_ref());
+                        if let Some(name) = field.and_then(|field| field.get(root)).map(|field| field.inner().text()) {
                             self.rename_vault(root, &mut state, vault, &name);
+                        }
+                        if let Some((vault, RowAction::Menu(at))) = menu {
+                            self.open_vault_menu(root, &mut state, vault, *at);
                         }
                     }
                     _ => state.open = Open::Rename(vault),
@@ -180,7 +185,7 @@ impl App {
         {
             self.pick_folder(crate::system::vaults_home(), move |parent| Picked::CloudVault(parent.join(name)));
         }
-        let vault = state.rows.ids.iter().position(|row| *row == id).and_then(|index| state.vaults.get(index)).map(|vault| (vault.id, PathBuf::from(&vault.path)));
+        let vault = state.listed(id).map(|vault| (vault.id, PathBuf::from(&vault.path)));
         match (vault, row) {
             (Some((_, path)), Some(RowAction::Open)) => {
                 self.popup = Some(Popup::Workspaces(state));

@@ -9,6 +9,7 @@ mod items;
 mod kbd;
 mod label;
 mod layout;
+mod modes;
 mod sash;
 mod size;
 mod tip;
@@ -24,6 +25,7 @@ pub use items::*;
 pub use kbd::{INVERSE, Keycaps, Keys, PLAIN};
 pub use label::{Font, Label, Leading, Paint, Scale};
 pub use layout::*;
+pub use modes::Modes;
 pub use sash::{Edge, Edged, Sash, SashAction};
 pub use size::*;
 pub use tip::Tip;
@@ -53,6 +55,13 @@ impl Press {
     pub fn access(ctx: &mut EventCtx<'_>, event: &AccessEvent) {
         if event.action == Action::Click {
             ctx.submit_action::<Pressed>(Pressed);
+        }
+    }
+
+    pub fn menu(ctx: &EventCtx<'_>, event: &PointerEvent) -> Option<masonry::kurbo::Point> {
+        match event {
+            PointerEvent::Down(e) if crate::ui::keymap::pointer::context(e.button) => Some(ctx.to_window(ctx.local_position(e.state.position))),
+            _ => None,
         }
     }
 

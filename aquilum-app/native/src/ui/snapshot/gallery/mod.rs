@@ -18,13 +18,12 @@ use crate::ui::theme;
 
 struct Scene<'a> {
     vault: &'a Path,
-    data: &'a Path,
     suffix: &'a str,
 }
 
 impl Scene<'_> {
     fn shell(&self) -> (RenderRoot, FileTree) {
-        shell(self.vault, self.data)
+        shell(self.vault)
     }
 
     fn save(&self, root: &mut RenderRoot, name: &str) {
@@ -35,7 +34,6 @@ impl Scene<'_> {
 fn each_theme(mut shoot: impl FnMut(&Scene, &str)) {
     let _theme = theme::test_lock();
     let vault = crate::test_dir::tempdir();
-    let data = crate::test_dir::tempdir();
     for dir in ["Проекты", "Архив"] {
         std::fs::create_dir_all(vault.path().join(dir)).unwrap();
     }
@@ -45,7 +43,7 @@ fn each_theme(mut shoot: impl FnMut(&Scene, &str)) {
     crate::i18n::set_language("ru");
     for (mode, suffix) in [("dark", "dark"), ("light", "light")] {
         theme::apply_setting(mode, false, "");
-        shoot(&Scene { vault: vault.path(), data: data.path(), suffix }, mode);
+        shoot(&Scene { vault: vault.path(), suffix }, mode);
     }
 }
 

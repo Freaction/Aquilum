@@ -16,7 +16,7 @@ pub struct Source {
 }
 
 pub fn app_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("каталог приложения").to_path_buf()
+    Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").expect("каталог проекта")).parent().expect("каталог приложения").to_path_buf()
 }
 
 pub fn load() -> Vec<Source> {

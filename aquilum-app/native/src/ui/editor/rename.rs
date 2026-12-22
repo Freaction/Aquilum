@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use masonry::app::RenderRoot;
 use masonry::core::NewWidget;
 
@@ -17,5 +19,11 @@ impl Handle<TextEditor> {
             TextEditor::select_byte_range(&mut field, 0, len);
         });
         root.focus_on(Some(self.id()));
+    }
+
+    pub fn taken(self, root: &mut RenderRoot, from: &Path, target: Option<(PathBuf, String)>) -> bool {
+        let taken = target.is_some_and(|(to, _)| crate::file_ops::taken(from, &to));
+        self.edit(root, |mut field| TextEditor::warn(&mut field, taken.then(|| crate::i18n::t("common.nameTaken"))));
+        taken
     }
 }

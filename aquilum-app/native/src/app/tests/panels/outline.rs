@@ -3,7 +3,7 @@ use crate::links::{Mode, Target};
 use crate::ui::widgets::{ItemAction, Pressed};
 
 pub(super) fn mode_button(h: &Harness, mode: Mode) -> masonry::core::WidgetId {
-    h.app.chrome.as_ref().unwrap().panel_parts.modes.iter().find(|(_, m)| *m == mode).unwrap().0.id()
+    h.app.chrome.as_ref().unwrap().panel_parts.modes.ids().into_iter().find(|id| h.app.chrome.as_ref().unwrap().panel_parts.modes.pressed(*id) == Some(mode)).unwrap()
 }
 
 #[test]

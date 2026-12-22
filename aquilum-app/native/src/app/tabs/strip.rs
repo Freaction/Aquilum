@@ -56,13 +56,24 @@ impl App {
         self.refresh_tabs(root);
     }
 
+    pub(in crate::app) fn tab_name_taken(&self, root: &mut RenderRoot, input: &str) -> bool {
+        let (Some(field), Some(from)) = (self.rename_field, self.renaming_path()) else { return false };
+        field.taken(root, from, file_ops::rename_target(from, input))
+    }
+
+    fn renaming_path(&self) -> Option<&Path> {
+        self.tabs.tabs().iter().find(|tab| Some(tab.id) == self.renaming_tab)?.path()
+    }
+
     pub(in crate::app) fn finish_tab_rename(&mut self, root: &mut RenderRoot, input: Option<&str>) {
-        let Some(id) = self.renaming_tab.take() else { return };
+        let path = self.renaming_path().map(Path::to_path_buf);
+        if self.renaming_tab.take().is_none() {
+            return;
+        }
         let field = self.rename_field.take();
         let input = input.map(str::to_owned).or_else(|| field.and_then(|f| f.get(root)).map(|f| f.inner().text()));
-        let path = self.tabs.tabs().iter().find(|t| t.id == id).and_then(|t| t.path().map(ToOwned::to_owned));
         if let (Some(input), Some(from)) = (input, path)
-            && let Some((to, _)) = file_ops::rename_target(&from, &input)
+            && let Some((to, _)) = file_ops::rename_target(&from, &input).filter(|(to, _)| !file_ops::taken(&from, to))
         {
             self.rename_file(root, from, to);
         }

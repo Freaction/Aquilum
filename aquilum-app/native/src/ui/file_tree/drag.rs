@@ -54,9 +54,6 @@ impl FileTree {
         if !commit {
             return None;
         }
-        self.model.moved(&drag.sources, &target);
-        self.save_expanded();
-        self.save_decor();
         Some(TreeAction::Move { sources: drag.sources, target })
     }
 }

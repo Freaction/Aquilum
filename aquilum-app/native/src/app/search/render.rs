@@ -6,7 +6,7 @@ use masonry::core::{NewWidget, Widget};
 use masonry::properties::types::{CrossAxisAlignment, MainAxisAlignment};
 use masonry::widgets::Flex;
 
-use super::{App, Popup};
+use super::App;
 use crate::i18n::{plural, t, t_with};
 use crate::system::DESKTOP;
 use crate::ui::handle::Handle;
@@ -22,14 +22,14 @@ fn marks(matcher: &Matcher, text: &str) -> Vec<(usize, usize)> {
 
 impl App {
     pub(super) fn show_placeholder(&mut self, root: &mut RenderRoot) {
-        let Some(Popup::Search(state)) = &self.popup else { return };
+        let Some(state) = self.searching() else { return };
         let empty_query = state.query.is_empty();
         state.placeholder.edit(root, |mut p| Placeholder::set_empty(&mut p, empty_query));
     }
 
     pub(super) fn render_search(&mut self, root: &mut RenderRoot) {
         let has_workspace = self.tree.root().is_some();
-        let Some(Popup::Search(state)) = &mut self.popup else { return };
+        let Some(state) = self.searching() else { return };
         let indexing = state.status.as_ref().is_some_and(|s| s.state == SearchIndexState::Indexing);
         let error = state.failed || state.status.as_ref().is_some_and(|s| s.state == SearchIndexState::Error);
         let empty = |icon, title: &str, description: String| search::empty_state(icon, &t(title), &description).erased();

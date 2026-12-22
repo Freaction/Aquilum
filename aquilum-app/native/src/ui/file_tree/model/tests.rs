@@ -153,11 +153,11 @@ fn colors_and_icons_follow_renames_and_moves() {
     model.decorate(Decor::Icon, std::slice::from_ref(&projects), Some("star"));
     assert_eq!((model.rows()[1].color, model.rows()[1].icon), (Some("blue"), Some("star")));
     let renamed = projects.with_file_name("Дела");
-    model.patch(&projects, &renamed, "Дела");
+    model.follow(&[(projects.clone(), renamed.clone())]);
     assert_eq!(model.decor(Decor::Color, &renamed), Some("blue"));
     assert_eq!(model.decor(Decor::Color, &projects), None);
     let archive = model.rows()[0].path.clone();
-    model.moved(std::slice::from_ref(&renamed), &archive);
+    model.follow(&[(renamed.clone(), archive.join("Дела").clone())]);
     assert_eq!(model.decor(Decor::Icon, &archive.join("Дела")), Some("star"));
     model.decorate(Decor::Color, &[archive.join("Дела")], None);
     assert!(model.decor_entries(Decor::Color).is_empty());

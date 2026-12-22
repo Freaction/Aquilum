@@ -1,4 +1,5 @@
 mod actions;
+mod bookmarks;
 mod build;
 mod drag;
 mod filter;
@@ -8,39 +9,55 @@ mod parts;
 mod pinned;
 mod pins;
 mod row;
+mod save;
 mod scan;
-mod store;
 #[cfg(test)]
 mod testing;
 mod window;
 
 use std::path::{Path, PathBuf};
 
+use aquilum_core::files::follow;
 use masonry::app::RenderRoot;
 use masonry::core::WidgetId;
 use masonry::widgets::Flex;
 
+use crate::memory::Memory;
 use crate::ui::editor::TextEditor;
 use crate::ui::handle::Handle;
 use crate::ui::scroll::ScrollArea;
 use crate::ui::tokens::size;
+use crate::ui::widgets::Modes;
 
 use drag::Drag;
 use model::{Counts, Lists, TreeModel};
-pub use model::{Decor, Press, Sort};
+pub use model::{Decor, ON, Press, Sort};
 use parts::Toolbar;
 use pinned::Pinned;
-use store::ExpandedStore;
 
 pub enum TreeAction {
     ContextMenu { targets: Vec<PathBuf>, clicked: PathBuf, folder: bool, at: masonry::kurbo::Point },
     Open { path: PathBuf, new_tab: bool },
-    Rename { from: PathBuf, to: PathBuf },
+    Rename { from: PathBuf, to: PathBuf, then: Option<Box<TreeAction>> },
     Move { sources: Vec<PathBuf>, target: PathBuf },
     CreateNote,
     NewNote { folder: PathBuf },
     NewFolder { folder: PathBuf },
     SortMenu { button: WidgetId },
+}
+
+impl TreeAction {
+    pub fn follow(mut self: Box<Self>, from: &Path, to: &Path) -> Self {
+        let paths = match &mut *self {
+            TreeAction::ContextMenu { targets, clicked, .. } => targets.iter_mut().chain([clicked]).collect(),
+            TreeAction::Open { path, .. } => vec![path],
+            _ => Vec::new(),
+        };
+        for path in paths {
+            follow(path, from, to);
+        }
+        *self
+    }
 }
 
 pub struct FileTree {
@@ -54,10 +71,11 @@ pub struct FileTree {
     indexing: Option<std::sync::mpsc::Receiver<Lists>>,
     wake: std::sync::Arc<dyn Fn() + Send + Sync>,
     rename: Option<Handle<TextEditor>>,
-    store: ExpandedStore,
+    memory: Memory,
     first: usize,
     offset: f64,
     toolbar: Option<Toolbar>,
+    modes: Option<Modes<bool>>,
 }
 
 const SPAN: usize = 160;
@@ -68,17 +86,16 @@ fn step() -> f64 {
 }
 
 impl FileTree {
-    pub fn new(root: Option<PathBuf>, data_dir: &Path, wake: std::sync::Arc<dyn Fn() + Send + Sync>) -> Self {
-        let store = ExpandedStore::load(data_dir);
-        let expanded = root.as_deref().map(|r| store.get(r)).unwrap_or_default();
-        let sort = root.as_deref().map(|r| store.sort(r)).unwrap_or_default();
-        let offset = root.as_deref().map_or(0.0, |r| store.offset(r));
-        let mut model = TreeModel::new(root, expanded);
-        model.set_sort(sort);
-        for decor in Decor::ALL {
-            let entries = model.root().map(|r| store.decor(r, decor)).unwrap_or_default();
-            model.load_decor(decor, entries);
+    pub fn new(memory: Memory, active: Option<PathBuf>, wake: std::sync::Arc<dyn Fn() + Send + Sync>) -> Self {
+        let state = memory.state().clone();
+        let mut model = TreeModel::new(memory.root().map(Path::to_path_buf), state.expanded.iter().map(|path| memory.absolute(path)));
+        model.set_sort(state.sort);
+        for (decor, names) in state.decor {
+            model.load_decor(decor, names.into_iter().map(|(path, name)| (memory.absolute(&path), name)));
         }
+        model.show_bookmarks(state.bookmarks);
+        model.set_active(active);
+        let offset = state.offsets[usize::from(state.bookmarks)];
         let mut tree = FileTree {
             model,
             drag: None,
@@ -90,10 +107,11 @@ impl FileTree {
             indexing: None,
             wake,
             rename: None,
-            store,
+            memory,
             first: Self::first_near(offset),
             offset,
             toolbar: None,
+            modes: None,
         };
         tree.count_notes();
         tree
@@ -107,9 +125,7 @@ impl FileTree {
         if !self.model.set_sort(sort) {
             return;
         }
-        if let Some(workspace) = self.model.root().map(Path::to_path_buf) {
-            self.store.set_sort(&workspace, sort);
-        }
+        self.save();
         self.refresh(root);
     }
 
@@ -118,18 +134,20 @@ impl FileTree {
     }
 
     pub fn reveal(&mut self, root: &mut RenderRoot, path: &Path) {
+        self.model.expand_to(path);
         if self.model.filtering() && self.model.index_of(path).is_none() {
             self.filter(root, "");
         }
-        self.model.expand_to(path);
-        self.save_expanded();
+        if self.model.index_of(path).is_none() {
+            self.show_bookmarks(root, false);
+        }
+        self.save();
         let index = self.model.index_of(path);
         self.show_row(root, index);
     }
 
     pub fn set_active(&mut self, root: &mut RenderRoot, path: Option<PathBuf>) {
-        self.model.set_active(path);
-        let index = self.model.rows().iter().position(|r| r.active);
+        let index = self.model.set_active(path).then(|| self.model.rows().iter().position(|r| r.active)).flatten();
         self.show_row(root, index);
     }
 
@@ -154,35 +172,13 @@ impl FileTree {
 
     pub fn decorate(&mut self, root: &mut RenderRoot, decor: Decor, paths: &[PathBuf], name: Option<&'static str>) {
         self.model.decorate(decor, paths, name);
-        self.save_decor();
+        self.save();
         self.refresh(root);
     }
 
-    fn save_decor(&mut self) {
-        if let Some(root) = self.model.root().map(Path::to_path_buf) {
-            for decor in Decor::ALL {
-                self.store.set_decor(&root, decor, &self.model.decor_entries(decor));
-            }
-        }
-    }
-
-    fn save_expanded(&mut self) {
-        if let Some(root) = self.model.root().map(Path::to_path_buf) {
-            self.store.set(&root, &self.model.expanded_paths());
-        }
-    }
-
-    pub fn settle(&mut self, from: &Path, to: Option<&Path>, decor: bool) {
-        self.keep_offset();
-        self.store.settle(from, to, decor);
-        if self.model.root().is_some_and(|root| aquilum_core::search::paths::identity(root) == aquilum_core::search::paths::identity(from)) {
-            self.offset = 0.0;
-        }
-    }
-
-    pub fn keep_offset(&mut self) {
-        if let Some(root) = self.model.root().filter(|_| !self.model.filtering()).map(Path::to_path_buf) {
-            self.store.set_offset(&root, self.offset);
-        }
+    pub fn follow(&mut self, root: &mut RenderRoot, moves: &[(PathBuf, PathBuf)]) {
+        self.model.follow(moves);
+        self.save();
+        self.refresh(root);
     }
 }

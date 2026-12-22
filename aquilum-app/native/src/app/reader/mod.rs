@@ -39,8 +39,7 @@ pub(super) struct ReaderState {
 
 impl ReaderState {
     fn link(&self) -> String {
-        let file = self.book.file.as_path();
-        file.strip_prefix(&self.vault).unwrap_or(file).to_string_lossy().replace('\\', "/")
+        aquilum_core::search::paths::relative_slash_path(&self.vault, &self.book.file)
     }
 
     fn quotes(&self, book: &str) -> bool {

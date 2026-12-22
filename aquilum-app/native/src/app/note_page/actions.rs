@@ -87,10 +87,10 @@ impl App {
                 Some(TextAction::Changed(text)) => {
                     let empty = text.is_empty();
                     ids.title_box.edit(root, |mut field| TitleField::set_empty(&mut field, empty));
+                    self.title_taken(root, text);
                 }
-                Some(TextAction::Entered(text)) => {
-                    let text = text.clone();
-                    self.commit_title(root, &text);
+                Some(TextAction::Entered(text)) if !self.title_taken(root, text) => {
+                    self.commit_title(root, text);
                     if let Some(body) = self.note_ids.as_ref().map(|ids| ids.body) {
                         self.keyboard = root.focus_on(Some(body.id()));
                         body.edit(root, |mut body| TextEditor::select_byte_range(&mut body, 0, 0));

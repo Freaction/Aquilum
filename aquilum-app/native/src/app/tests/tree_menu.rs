@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 fn choose(h: &mut Harness, targets: Vec<PathBuf>, clicked: PathBuf, folder: bool, command: FileCommand) {
     h.app.open_file_menu(&mut h.root, targets, clicked, folder, Point::new(300.0, 200.0), None);
-    let Some(Popup::FileMenu { layer, .. }) = &h.app.popup else { panic!("меню не открыто") };
+    let Some(Popup::FileMenu(crate::app::file_menu::FileMenu { layer, .. })) = &h.app.popup else { panic!("меню не открыто") };
     let (layer, item) = (*layer, h.app.menu_item(command));
     h.act(layer, MenuChoice::Item(item));
     crate::disk::wait();
@@ -18,7 +18,7 @@ fn undo(h: &mut Harness) {
 }
 
 fn commands(h: &Harness) -> Vec<FileCommand> {
-    let Some(Popup::FileMenu { commands, .. }) = &h.app.popup else { panic!("меню не открыто") };
+    let Some(Popup::FileMenu(crate::app::file_menu::FileMenu { commands, .. })) = &h.app.popup else { panic!("меню не открыто") };
     commands.clone()
 }
 
@@ -39,10 +39,10 @@ fn each_place_in_the_tree_has_its_own_commands() {
     h.escape();
 
     h.app.open_file_menu(&mut h.root, vec![folder.clone()], folder.clone(), true, Point::new(300.0, 200.0), None);
-    assert_eq!(commands(&h), [NewNote, NewFolder, Wrap, Dissolve, Rename, Duplicate, Color, Symbol, Delete]);
+    assert_eq!(commands(&h), [NewNote, NewFolder, Wrap, Dissolve, Rename, Duplicate, Pin(true), Color, Symbol, Delete]);
     h.escape();
     h.app.open_file_menu(&mut h.root, vec![note.clone()], note.clone(), false, Point::new(300.0, 200.0), None);
-    assert_eq!(commands(&h), [OpenTab, CopyLink, Wrap, Rename, Duplicate, Color, Symbol, Delete]);
+    assert_eq!(commands(&h), [OpenTab, CopyLink, Wrap, Rename, Duplicate, Pin(true), Color, Symbol, Delete]);
     h.escape();
 
     choose(&mut h, vec![note.clone()], note.clone(), false, CopyLink);

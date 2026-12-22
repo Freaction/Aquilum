@@ -86,6 +86,12 @@ impl App {
                 }
                 self.open_selected(root, *new_tab)
             }
+            Some(&CardAction::Menu(at)) => {
+                let path = PathBuf::from(&state.results[index].path);
+                self.select_result(root, index);
+                self.open_file_menu(root, vec![path.clone()], path, false, at, None);
+                Outcome::default()
+            }
             None => Outcome::default(),
         }
     }

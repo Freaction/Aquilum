@@ -39,6 +39,13 @@ impl TextEditor {
         self.card_at(point).and_then(|(start, drawing, local)| drawing.link_at(local).map(|hit| (start, hit)))
     }
 
+    pub fn warn(this: &mut WidgetMut<'_, Self>, text: Option<String>) {
+        let caret = this.widget.caret();
+        this.widget.tip.hold(text.as_ref().map(|_| caret));
+        this.widget.tip_text = text.unwrap_or_default();
+        this.ctx.request_anim_frame();
+    }
+
     pub(super) fn hover_text(&mut self, ctx: &mut EventCtx<'_>, point: Point) {
         self.bar_hover(ctx, point);
         let warning = self.warning_at(point);

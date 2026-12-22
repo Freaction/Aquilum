@@ -21,10 +21,8 @@ impl App {
                 Effect::Content
             }
             Setter::HomePage => {
-                let (Value::Text(page), Some(root)) = (value, self.tree.root()) else { return Effect::None };
-                if let Err(error) = self.workspace.core.ui_state.set_home_page(&root.to_string_lossy(), page.trim()) {
-                    report!("домашняя страница не сохранена: {error:?}");
-                }
+                let Value::Text(page) = value else { return Effect::None };
+                self.save_home(page.trim());
                 self.refresh_home();
                 Effect::None
             }

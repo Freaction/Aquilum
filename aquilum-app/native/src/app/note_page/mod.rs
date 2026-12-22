@@ -22,7 +22,7 @@ use crate::ui::widgets::{Caption, Slot};
 impl App {
     pub(in crate::app) fn metadata_state(&self) -> Option<bool> {
         frontmatter::bounds_of(&crate::rope::Text(&self.text))?;
-        Some(self.note.as_ref().is_some_and(|n| self.interface.metadata_expanded(&n.path)))
+        Some(self.note.as_ref().is_some_and(|n| self.tree.decor(crate::ui::file_tree::Decor::Properties, &n.path).is_some()))
     }
 
     pub(in crate::app) fn hidden_len(&self) -> usize {
@@ -134,7 +134,6 @@ impl App {
     }
 
     pub(in crate::app) fn refresh_note_names(&mut self, root: &mut RenderRoot) {
-        self.renaming_to = None;
         let (Some(ids), Some(note)) = (&self.note_ids, &self.note) else { return };
         let name = note.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let stem = note.path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

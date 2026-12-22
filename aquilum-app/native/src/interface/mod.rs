@@ -1,6 +1,5 @@
 mod graph;
 mod update;
-mod metadata;
 mod screen;
 #[cfg(test)]
 mod tests;
@@ -40,7 +39,6 @@ struct State {
     panel_mode: Option<String>,
     analysis_method: Option<String>,
     settings_section: Option<String>,
-    metadata_expanded: Vec<String>,
     focus_mode: bool,
     wide: bool,
     graph: GraphPrefs,
@@ -58,7 +56,6 @@ impl Default for State {
             panel_mode: None,
             analysis_method: None,
             settings_section: None,
-            metadata_expanded: Vec::new(),
             focus_mode: false,
             wide: false,
             graph: GraphPrefs::default(),

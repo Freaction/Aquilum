@@ -13,7 +13,7 @@ fn with_history(texts: &[&str]) -> (Harness, std::path::PathBuf) {
         gate::write(&h.app.workspace.core, &note, text, Some(&hash), Source::Agent, None).unwrap();
     }
     h.open(note.clone());
-    let button = h.app.chrome.as_ref().unwrap().panel_parts.modes.last().unwrap().0.id();
+    let button = h.app.chrome.as_ref().unwrap().panel_parts.modes.ids().pop().unwrap();
     h.send(button, Pressed);
     (h, note)
 }

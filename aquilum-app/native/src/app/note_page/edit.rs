@@ -1,6 +1,7 @@
 use masonry::app::RenderRoot;
 
 use super::super::App;
+use crate::ui::file_tree::{Decor, ON};
 use crate::file_ops;
 use crate::ui::widgets::Slot;
 
@@ -61,8 +62,8 @@ impl App {
         if has == had {
             return;
         }
-        if has && let Some(note) = &self.note {
-            self.interface.set_metadata_expanded(&note.path, true);
+        if has {
+            self.expand_metadata(root, true);
         }
         let metadata = crate::ui::note::metadata_widget(self.metadata_state());
         if let Some(ids) = &self.note_ids {
@@ -72,19 +73,25 @@ impl App {
 
     pub(super) fn toggle_metadata(&mut self, root: &mut RenderRoot) {
         let Some(expanded) = self.metadata_state() else { return };
-        let Some(path) = self.note.as_ref().map(|n| n.path.clone()) else { return };
-        self.interface.set_metadata_expanded(&path, !expanded);
+        self.expand_metadata(root, !expanded);
         self.sync_body(root);
+    }
+
+    fn expand_metadata(&mut self, root: &mut RenderRoot, expanded: bool) {
+        if let Some(note) = &self.note {
+            self.tree.decorate(root, Decor::Properties, std::slice::from_ref(&note.path), expanded.then_some(ON));
+        }
+    }
+
+    pub(super) fn title_taken(&self, root: &mut RenderRoot, input: &str) -> bool {
+        let (Some(ids), Some(note)) = (&self.note_ids, &self.note) else { return false };
+        ids.title.taken(root, &note.path, file_ops::title_target(&note.path, input))
     }
 
     pub(super) fn commit_title(&mut self, root: &mut RenderRoot, input: &str) {
         let Some(from) = self.note.as_ref().map(|n| n.path.clone()) else { return };
-        match file_ops::title_target(&from, input) {
-            Some((to, _)) if self.renaming_to.as_ref() == Some(&to) => {}
-            Some((to, _)) => {
-                self.renaming_to = Some(to.clone());
-                self.rename_file(root, from, to);
-            }
+        match file_ops::title_target(&from, input).filter(|(to, _)| !file_ops::taken(&from, to)) {
+            Some((to, _)) => self.rename_file(root, from, to),
             None => self.refresh_note_names(root),
         }
     }

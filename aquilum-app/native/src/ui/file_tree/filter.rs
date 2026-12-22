@@ -3,7 +3,6 @@ use masonry::kurbo::Point;
 
 use super::FileTree;
 use crate::ui::editor::TextEditor;
-use crate::ui::scroll::ScrollArea;
 use crate::ui::search::Placeholder;
 use crate::ui::widgets::Slot;
 
@@ -41,10 +40,6 @@ impl FileTree {
         } else if !self.model.indexed() && self.indexing.is_none() {
             self.reindex();
         }
-        (self.first, self.offset) = (0, 0.0);
-        self.refresh(root);
-        if let Some(scroll) = self.scroll {
-            scroll.edit(root, |mut scroll| ScrollArea::set_offset(&mut scroll, 0.0));
-        }
+        self.rewind(root);
     }
 }

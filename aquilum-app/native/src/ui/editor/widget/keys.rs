@@ -139,6 +139,10 @@ impl TextEditor {
             _ => return,
         }
         ctx.set_handled();
+        #[cfg(target_os = "linux")]
+        if extend || command == Some(Command::SelectAll) {
+            self.select_primary();
+        }
         if edited {
             self.follow_caret = true;
             self.changed(ctx);

@@ -1,5 +1,6 @@
 mod history;
 mod list;
+mod modes;
 mod panel;
 mod version;
 

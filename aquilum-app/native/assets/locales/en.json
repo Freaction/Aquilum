@@ -178,6 +178,7 @@
     "warm": "Warm"
   },
   "common": {
+    "nameTaken": "This name is already taken",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "decrease": "Decrease",
@@ -737,6 +738,11 @@
     "undo": "Undo",
     "empty": "No notes yet",
     "noFolder": "No knowledge base open",
+    "files": "Files",
+    "bookmarks": "Favorites",
+    "pin": "Add to favorites",
+    "unpin": "Remove from favorites",
+    "noBookmarks": "Add a note or folder to favorites from its menu and it will appear here",
     "dragCount": {
       "one": "{{count}} note",
       "other": "{{count}} notes"

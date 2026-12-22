@@ -1,7 +1,7 @@
 use super::*;
 
 impl Harness {
-    pub(super) fn type_search(&mut self, text: &str) {
+    pub(in crate::app::tests) fn type_search(&mut self, text: &str) {
         let field = match &self.app.popup {
             Some(Popup::Search(state)) => state.field_id(),
             _ => panic!("поиск не открыт"),
@@ -18,7 +18,7 @@ impl Harness {
         });
     }
 
-    pub(super) fn wait_results(&mut self, at_least: usize) -> usize {
+    pub(in crate::app::tests) fn wait_results(&mut self, at_least: usize) -> usize {
         let count = |h: &Harness| match &h.app.popup {
             Some(Popup::Search(state)) => state.result_count(),
             _ => 0,

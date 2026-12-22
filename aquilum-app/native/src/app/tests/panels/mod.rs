@@ -3,6 +3,7 @@ use super::*;
 mod cloud_vaults;
 mod history;
 mod links;
+mod modes;
 mod outline;
 mod room;
 mod sash;

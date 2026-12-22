@@ -2,9 +2,9 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use aquilum_core::files::follow;
 use aquilum_core::speech::Update;
 
-use aquilum_core::search::paths::same_path;
 use masonry::app::RenderRoot;
 
 use super::{App, Source, text};
@@ -57,13 +57,12 @@ impl App {
     }
 
     pub(in crate::app) fn dictation_moved(&mut self, root: &mut RenderRoot, from: &Path, to: &Path) {
-        if let Some(target) = self.spoken.target.as_deref().and_then(|target| moved(target, from, to)) {
-            self.spoken.target = Some(target);
+        if let Some(target) = &mut self.spoken.target {
+            follow(target, from, to);
         }
         if let Some(away) = &mut self.spoken.away
-            && let Some(path) = moved(&away.note.path, from, to)
+            && follow(&mut away.note.path, from, to)
         {
-            away.note.path = path;
             self.refresh_dictation_controls(root);
         }
     }
@@ -140,10 +139,4 @@ impl App {
         (self.spoken.away, self.spoken.returning) = (None, None);
         (self.spoken.target, self.spoken.attached) = (None, None);
     }
-}
-
-fn moved(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
-    let base = path.ancestors().find(|ancestor| same_path(ancestor, from))?;
-    let rest = path.strip_prefix(base).ok()?;
-    Some(if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) })
 }

@@ -40,7 +40,7 @@ fn show(root: &mut RenderRoot, config: &AppConfig, ctx: &Context, section: Secti
 
 pub(super) fn both(scene: &Scene, config: &AppConfig, section: Section, name: &str, ctx: impl Fn(bool) -> Context) {
     for (device, size, scale, compact) in [("desktop", PhysicalSize::new(1280, 800), 1.0, false), ("phone", PhysicalSize::new(1080, 2316), PHONE_SCALE, true)] {
-        let (mut root, _tree) = window(scene.vault, scene.data, size, scale);
+        let (mut root, _tree) = window(scene.vault, size, scale);
         show(&mut root, config, &ctx(compact), section);
         save_at(&mut root, &format!("{name}-{device}-{}", scene.suffix), scale);
     }

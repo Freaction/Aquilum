@@ -1,7 +1,7 @@
 use super::attachments::{BOOK_EXTENSIONS, MEDIA_EXTENSIONS};
 use super::error::FileCommandError;
 use super::models::{FileItem, FileItemType};
-use crate::search::paths::{has_extension, is_hidden_name, is_markdown, is_note};
+use crate::search::paths::{has_extension, is_hidden_name, is_note};
 use crate::text::collate;
 use std::fs;
 use std::path::Path;
@@ -15,7 +15,6 @@ pub fn read_directory_impl(path: &Path) -> Result<Vec<FileItem>, FileCommandErro
             Err(_) => continue,
         };
         let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
         let file_type = match entry.file_type() {
             Ok(file_type) => file_type,
             Err(_) => continue,
@@ -25,37 +24,12 @@ pub fn read_directory_impl(path: &Path) -> Result<Vec<FileItem>, FileCommandErro
             continue;
         }
 
-        let id = path.to_string_lossy().into_owned();
+        let shown = is_note(&path) || has_extension(&path, MEDIA_EXTENSIONS) || has_extension(&path, BOOK_EXTENSIONS);
         if file_type.is_dir() {
-            items.push(FileItem {
-                id,
-                name,
-                item_type: FileItemType::Folder,
-            });
-            continue;
+            items.push(FileItem::new(&path, FileItemType::Folder));
+        } else if file_type.is_file() && shown {
+            items.push(FileItem::new(&path, FileItemType::File));
         }
-
-        if !file_type.is_file() {
-            continue;
-        }
-
-        let is_markdown = is_markdown(&path);
-        if !is_note(&path) && !has_extension(&path, MEDIA_EXTENSIONS) && !has_extension(&path, BOOK_EXTENSIONS) {
-            continue;
-        }
-
-        let display_name = if is_markdown {
-            path.file_stem()
-                .map(|value| value.to_string_lossy().into_owned())
-                .unwrap_or(name)
-        } else {
-            name
-        };
-        items.push(FileItem {
-            id,
-            name: display_name,
-            item_type: FileItemType::File,
-        });
     }
 
     items.sort_by_cached_key(by_name);

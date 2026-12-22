@@ -1,3 +1,6 @@
+use aquilum_core::files::follow;
+use aquilum_core::search::paths::strip_markdown_extension;
+
 use super::*;
 
 impl App {
@@ -36,6 +39,22 @@ impl App {
                 .map(PathBuf::from);
             Some((generation, path))
         });
+    }
+
+    pub(super) fn follow_home(&mut self, from: &Path, to: &Path) {
+        if let Some(home) = &mut self.home
+            && follow(home, from, to)
+            && let Some(page) = self.tree.root().and_then(|root| crate::paths::relative(root, home))
+        {
+            self.save_home(strip_markdown_extension(&page));
+        }
+    }
+
+    pub(super) fn save_home(&self, page: &str) {
+        let Some(root) = self.tree.root() else { return };
+        if let Err(error) = self.workspace.core.ui_state.set_home_page(&root.to_string_lossy(), page) {
+            report!("домашняя страница не сохранена: {error:?}");
+        }
     }
 
     pub(super) fn on_home_resolved(&mut self, root: &mut RenderRoot) {

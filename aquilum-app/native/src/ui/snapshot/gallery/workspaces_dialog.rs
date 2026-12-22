@@ -24,6 +24,6 @@ pub(super) fn snapshots(scene: &Scene) {
     scene.save(&mut root, "workspaces-empty");
     let mut p = parts("");
     p.page = crate::ui::Page::NoVault;
-    let (mut root, _) = open_parts(None, scene.data, p);
+    let (mut root, _) = open_parts(None, p);
     scene.save(&mut root, "no-vault");
 }

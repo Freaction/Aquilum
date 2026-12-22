@@ -81,11 +81,10 @@ mod tests {
     #[test]
     fn sliding_the_window_keeps_rows_in_order_and_the_list_height() {
         let vault = crate::test_dir::tempdir();
-        let data = crate::test_dir::tempdir();
         for i in 0..400 {
             std::fs::write(vault.path().join(format!("{i:04}.md")), "").unwrap();
         }
-        let mut tree = FileTree::new(Some(vault.path().to_path_buf()), data.path(), Arc::new(|| {}));
+        let mut tree = FileTree::new(crate::memory::Memory::open(Some(vault.path())), None, Arc::new(|| {}));
         if let Some(counting) = tree.counting.take() {
             let _ = counting.recv();
         }

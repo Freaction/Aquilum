@@ -75,9 +75,9 @@ impl Widget for TabButton {
                     self.down = Some((e.button, at.x, e.state.count == 0));
                     ctx.capture_pointer();
                     ctx.request_paint_only();
-                } else if pointer::context(e.button) && self.document {
+                } else if let Some(at) = Press::menu(ctx, event).filter(|_| self.document) {
                     ctx.set_handled();
-                    ctx.submit_action::<TitlebarAction>(TitlebarAction::Menu(self.id, ctx.to_window(at)));
+                    ctx.submit_action::<TitlebarAction>(TitlebarAction::Menu(self.id, at));
                 }
             }
             PointerEvent::Up(e) if self.down.is_some_and(|(button, ..)| e.button == button) => {

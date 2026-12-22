@@ -69,10 +69,7 @@ impl Widget for DocumentItem {
     type Action = ItemAction;
 
     fn on_pointer_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &PointerEvent) {
-        if let PointerEvent::Down(e) = event
-            && crate::ui::keymap::pointer::context(e.button)
-        {
-            let at = ctx.to_window(ctx.local_position(e.state.position));
+        if let Some(at) = Press::menu(ctx, event) {
             ctx.submit_action::<ItemAction>(ItemAction::Menu(at));
         } else if let Some(e) = self.press.click(ctx, event) {
             let m = e.state.modifiers;

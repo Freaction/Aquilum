@@ -22,6 +22,7 @@ mod lifecycle;
 mod media;
 mod note_page;
 mod panel;
+mod popup;
 #[cfg(feature = "memory-probe")]
 mod probe;
 mod quick;
@@ -73,7 +74,7 @@ use crate::workspace::Workspace;
 use uuid::Uuid;
 
 pub(in crate::app) enum Popup {
-    FileMenu { layer: WidgetId, targets: Vec<PathBuf>, clicked: PathBuf, tab: Option<Uuid>, commands: Vec<file_menu::FileCommand> },
+    FileMenu(file_menu::FileMenu),
     Settings { dialog: SettingsDialog, menu: Option<settings::OpenMenu> },
     Menu { layer: WidgetId, commands: Vec<MenuCommand> },
     SortMenu { layer: WidgetId, button: WidgetId },
@@ -166,7 +167,6 @@ pub struct App {
     spelling: Arc<crate::spelling::Spelling>,
     dictionaries: (Vec<crate::spelling::Listed>, Option<String>),
     navigation: crate::navigation::Navigation,
-    renaming_to: Option<PathBuf>,
     hero_shown: Option<Vec<String>>,
     picked_tx: Sender<book::Picked>,
     failed_renames: (Sender<(PathBuf, PathBuf)>, Receiver<(PathBuf, PathBuf)>),

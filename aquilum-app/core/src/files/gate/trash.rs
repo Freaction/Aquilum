@@ -1,4 +1,4 @@
-use super::{announce, paths_changed, Relocation};
+use super::paths_changed;
 use crate::app_core::Core;
 use crate::files::deletions::deletion_files;
 use crate::files::error::FileCommandError;
@@ -8,12 +8,9 @@ use std::path::{Path, PathBuf};
 
 pub fn trash(core: &Core, workspace: &Path, path: &Path) -> Result<PathBuf, FileCommandError> {
     let moved = move_to_trash_impl(workspace, path)?;
-    let notes = note_moves(&moved.files);
-    let history = &core.history;
-    for (note, trashed_at) in &notes {
-        history.trashed(&|| core.known_roots(), note, trashed_at);
+    for (note, trashed_at) in note_moves(&moved.files) {
+        core.history.trashed(&|| core.known_roots(), &note, &trashed_at);
     }
-    announce(core, removed(notes.iter().map(|(note, _)| note)));
     paths_changed(core, vec![path.to_path_buf(), moved.root.clone()]);
     Ok(moved.root)
 }
@@ -67,11 +64,4 @@ fn note_moves(files: &[(PathBuf, PathBuf)]) -> Vec<(PathBuf, PathBuf)> {
         .filter(|(from, _)| is_note(from))
         .cloned()
         .collect()
-}
-
-pub(super) fn removed<'a>(notes: impl Iterator<Item = &'a PathBuf>) -> Relocation {
-    Relocation {
-        moves: Vec::new(),
-        removed: notes.map(|note| note.to_string_lossy().into_owned()).collect(),
-    }
 }

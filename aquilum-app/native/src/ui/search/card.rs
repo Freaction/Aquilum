@@ -28,6 +28,7 @@ pub struct CardData {
 #[derive(Debug)]
 pub enum CardAction {
     Hover,
+    Menu(Point),
     Open { new_tab: bool },
 }
 
@@ -82,7 +83,9 @@ impl Widget for ResultCard {
     type Action = CardAction;
 
     fn on_pointer_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &PointerEvent) {
-        if let Some(e) = self.press.click(ctx, event) {
+        if let Some(at) = Press::menu(ctx, event) {
+            ctx.submit_action::<CardAction>(CardAction::Menu(at));
+        } else if let Some(e) = self.press.click(ctx, event) {
             let m = e.state.modifiers;
             ctx.submit_action::<CardAction>(CardAction::Open { new_tab: crate::ui::keymap::pointer::new_tab(m) });
         }

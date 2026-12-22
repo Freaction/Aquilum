@@ -20,7 +20,7 @@ pub(super) fn snapshots(scene: &Scene) {
     for mode in [Mode::Backlinks, Mode::Analysis] {
         let mut p = parts("# Заметка");
         p.panel_mode = mode;
-        let (mut root, chrome) = open_parts(Some(scene.vault), scene.data, p);
+        let (mut root, chrome) = open_parts(Some(scene.vault), p);
         let listing = Listing {
             generation: 1,
             items: vec![item("Уход от Tauri", Some("92.4%")), item("Aquilum", Some("71.0%")), item("Очень длинное название заметки, которое не влезет", Some("12.5%"))],
@@ -39,7 +39,7 @@ pub(super) fn snapshots(scene: &Scene) {
 fn history(scene: &Scene) {
     let mut p = parts("");
     p.panel_mode = Mode::History;
-    let (mut root, chrome) = open_parts(Some(scene.vault), scene.data, p);
+    let (mut root, chrome) = open_parts(Some(scene.vault), p);
     let days = vec![
         ("Сегодня".to_owned(), vec![(0, history_row("Агент", "14:05", true)), (1, history_row("Вы", "13:40", false))]),
         ("Вчера".to_owned(), vec![(2, history_row("Черновик к созвону", "18:12", false))]),

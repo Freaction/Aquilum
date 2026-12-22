@@ -87,7 +87,7 @@ impl App {
 
     pub(in crate::app) fn replace_menu(&self, root: &mut RenderRoot) {
         self.place_suggest(root);
-        let (Some(Popup::FileMenu { layer, .. }) | Some(Popup::Menu { layer, .. })) = &self.popup else { return };
+        let (Some(Popup::FileMenu(crate::app::file_menu::FileMenu { layer, .. })) | Some(Popup::Menu { layer, .. })) = &self.popup else { return };
         let trigger = root.get_widget(*layer).and_then(|w| w.downcast::<Menu>()?.inner().trigger());
         if let Some(trigger) = trigger {
             self.place_layer(root, *layer, trigger);

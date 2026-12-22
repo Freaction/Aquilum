@@ -56,7 +56,8 @@ impl TreeModel {
     }
 
     pub fn selection(&self) -> Vec<PathBuf> {
-        self.rows.iter().filter(|r| r.selected).map(|r| r.path.clone()).collect()
+        let mut seen = HashSet::new();
+        self.rows.iter().filter(|r| r.selected && seen.insert(&r.path)).map(|r| r.path.clone()).collect()
     }
 
     pub fn drag_sources(&self, index: usize) -> Vec<PathBuf> {

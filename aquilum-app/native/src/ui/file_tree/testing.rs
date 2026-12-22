@@ -21,6 +21,10 @@ impl FileTree {
         self.toolbar.as_ref().map(|t| [t.new_note, t.new_folder, t.sort, t.collapse])
     }
 
+    pub fn mode_ids(&self) -> Vec<WidgetId> {
+        self.modes.as_ref().map(crate::ui::widgets::Modes::ids).unwrap_or_default()
+    }
+
     pub fn clear_button(&self) -> Option<WidgetId> {
         self.toolbar.as_ref().map(|t| t.clear.id())
     }
@@ -66,7 +70,7 @@ impl FileTree {
         self.model.renaming().map(Path::to_path_buf)
     }
 
-    pub fn rename_field(&self) -> Option<WidgetId> {
-        self.rename.map(|field| field.id())
+    pub fn rename_field(&self) -> Option<crate::ui::handle::Handle<crate::ui::editor::TextEditor>> {
+        self.rename
     }
 }

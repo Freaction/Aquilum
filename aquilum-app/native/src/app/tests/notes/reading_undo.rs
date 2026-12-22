@@ -7,7 +7,7 @@ const READ: &str = "---\ntype: book\npages: 12/80\n---\nЗаметки";
 fn typed_then_read(expanded: bool) -> Harness {
     let mut h = Harness::new();
     let note = h.write_note("Книга.md", "---\ntype: book\npages: 0/80\n---\nЗаметки");
-    h.app.interface.set_metadata_expanded(&note, expanded);
+    h.app.tree.decorate(&mut h.root, crate::ui::file_tree::Decor::Properties, std::slice::from_ref(&note), expanded.then_some(crate::ui::file_tree::ON));
     h.open(note.clone());
     h.settle();
     h.focus_editor();

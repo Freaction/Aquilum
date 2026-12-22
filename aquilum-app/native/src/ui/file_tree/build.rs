@@ -45,6 +45,9 @@ impl FileTree {
             if self.model.filtering() {
                 return if self.model.indexed() { search::empty_state_with(icons::SEARCH_X, &t("search.noResults"), None, None) } else { NewWidget::new(Flex::column()) };
             }
+            if self.model.bookmarks() {
+                return search::empty_state_with(icons::BOOKMARK, &t("fileTree.noBookmarks"), None, None);
+            }
             let (state, button) = empty_state();
             self.create_button = Some(button);
             return state;
@@ -58,7 +61,7 @@ impl FileTree {
             list = list.with_fixed(spacer(self.first));
         }
         for row in &self.model.rows()[self.first..last] {
-            if renaming.as_deref() == Some(identity(&row.path).as_str()) {
+            if self.rename.is_none() && renaming.as_deref() == Some(identity(&row.path).as_str()) {
                 let (field, rename) = rename_field(row);
                 self.row_ids.push(field.id());
                 self.rename = Some(rename);

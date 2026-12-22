@@ -85,6 +85,7 @@ impl App {
         let target = self.visible_panels();
         let from = self.shown.replace(target).unwrap_or(target);
         let parts = ui::RootParts {
+            modes: self.tree.modes(),
             workspace_name: &workspace_name,
             note,
             sidebar_open: target.0,

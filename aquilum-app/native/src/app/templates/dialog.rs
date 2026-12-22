@@ -108,7 +108,7 @@ impl App {
             match action.downcast_ref::<CardAction>() {
                 Some(CardAction::Hover) => self.select_template(root, index),
                 Some(CardAction::Open { .. }) => return self.choose_template(root, index),
-                None => {}
+                Some(CardAction::Menu(_)) | None => {}
             }
         }
         Outcome::default()

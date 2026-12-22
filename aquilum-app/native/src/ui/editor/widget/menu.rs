@@ -183,6 +183,8 @@ impl TextEditor {
     pub fn select_everything(this: &mut WidgetMut<'_, Self>) {
         let editor = &mut *this.widget;
         editor.select_all();
+        #[cfg(target_os = "linux")]
+        editor.select_primary();
         if let Menu::Shown(_, menu, _) = editor.menu {
             let menu = ContextMenu { selected: editor.selection_bounds().is_some(), ..menu };
             editor.menu = Menu::Shown(None, menu, None);

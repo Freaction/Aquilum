@@ -3,6 +3,7 @@ mod tests;
 
 use std::path::{Path, PathBuf};
 
+use aquilum_core::files::follow;
 use uuid::Uuid;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -29,12 +30,6 @@ impl Book {
     pub fn rename(&mut self, from: &Path, to: &Path) -> bool {
         [Some(&mut self.file), self.page.as_mut(), self.target.as_mut()].into_iter().flatten().fold(false, |changed, path| follow(path, from, to) | changed)
     }
-}
-
-fn follow(path: &mut PathBuf, from: &Path, to: &Path) -> bool {
-    let Some(moved) = aquilum_core::files::rebase(path, from, to).filter(|moved| moved != path) else { return false };
-    *path = moved;
-    true
 }
 
 #[derive(Clone, Debug, PartialEq)]

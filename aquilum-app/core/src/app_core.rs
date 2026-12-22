@@ -1,4 +1,4 @@
-use crate::files::gate::{NoteHistoryChanged, Relocation};
+use crate::files::gate::NoteHistoryChanged;
 use crate::files::watcher::{WatchBatch, WatchScope, WatchSink, WorkspaceWatcher};
 use crate::history::HistoryService;
 use crate::mcp::active::ActiveNote;
@@ -19,7 +19,7 @@ const SEARCH_CACHE_KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 #[derive(Clone)]
 pub enum CoreEvent {
-    NotesRelocated(Relocation),
+    Relocated { from: PathBuf, to: PathBuf },
     NoteHistoryChanged(NoteHistoryChanged),
     WorkspaceChanged(Vec<String>),
     ContentChanged(Vec<String>),

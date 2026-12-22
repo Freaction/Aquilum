@@ -30,19 +30,19 @@ impl Filter {
     }
 }
 
-fn keep(source: &Lists, filter: &Filter, dir: &Path, kept: &mut Lists) -> bool {
-    let Some(items) = source.get(&identity(dir)) else { return false };
+fn keep(source: &Lists, filter: &Filter, key: &str, items: &[FileItem], kept: &mut Lists) -> bool {
     let survivors: Vec<FileItem> = items
         .iter()
         .filter(|item| {
-            let inside = item.item_type == FileItemType::Folder && keep(source, filter, Path::new(&item.id), kept);
+            let folder = identity(Path::new(&item.id));
+            let inside = item.item_type == FileItemType::Folder && source.get(&folder).is_some_and(|items| keep(source, filter, &folder, items, kept));
             inside || filter.matches(&item.name)
         })
         .cloned()
         .collect();
     let any = !survivors.is_empty();
     if any {
-        kept.insert(identity(dir), survivors);
+        kept.insert(key.to_owned(), survivors);
     }
     any
 }
@@ -75,10 +75,11 @@ impl TreeModel {
         }
     }
 
-    pub(super) fn survivors(&mut self, root: &Path) -> Lists {
+    pub(super) fn survivors(&mut self, key: &str) -> Lists {
         let mut kept = Lists::new();
-        if let Some(filter) = &self.filter {
-            keep(self.index.as_ref().unwrap_or(&self.directories), filter, root, &mut kept);
+        let source = self.index.as_ref().unwrap_or(&self.directories);
+        if let (Some(filter), Some(items)) = (&self.filter, source.get(key).or_else(|| self.directories.get(key))) {
+            keep(source, filter, key, items, &mut kept);
         }
         if self.index.is_some() && self.sort != Sort::NameAsc {
             if self.sort.by_time() {

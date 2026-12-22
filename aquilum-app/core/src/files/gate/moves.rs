@@ -1,8 +1,9 @@
-use super::{announce, edit, paths_changed, NoteMove, Relocation};
-use crate::app_core::Core;
+use super::{edit, paths_changed};
+use crate::app_core::{Core, CoreEvent};
 use crate::files::entries::rename_file_impl;
 use crate::files::error::FileCommandError;
 use crate::files::models::FileRenameResult;
+use crate::files::rebase;
 use crate::files::rename::{rename_with_links, renamed};
 use crate::history::Source;
 use crate::search::paths::is_note;
@@ -13,11 +14,11 @@ use walkdir::WalkDir;
 
 pub fn rename(core: &Core, from: &Path, to: &Path) -> Result<FileRenameResult, FileCommandError> {
     let root = core.root_of(from);
-    let (rewrites, relocation) = relocating(core, from, to, || rename_with_links(core, root.as_deref(), from, to))?;
+    let rewrites = relocating(core, from, to, || rename_with_links(core, root.as_deref(), from, to))?;
     let rewritten = rewrite(core, rewrites);
     let mut changed = vec![from.to_path_buf(), to.to_path_buf()];
     changed.extend(rewritten.iter().cloned());
-    announce(core, relocation);
+    announce(core, from, to);
     paths_changed(core, changed);
     Ok(FileRenameResult { updated_paths: rewritten })
 }
@@ -46,8 +47,8 @@ pub fn rewrite(core: &Core, rewrites: Vec<LinkRewrite>) -> Vec<PathBuf> {
 }
 
 pub fn move_across(core: &Core, from: &Path, to: &Path) -> Result<(), FileCommandError> {
-    let ((), relocation) = relocating(core, from, to, || rename_file_impl(from, to))?;
-    announce(core, relocation);
+    relocating(core, from, to, || rename_file_impl(from, to))?;
+    announce(core, from, to);
     paths_changed(core, vec![from.to_path_buf(), to.to_path_buf()]);
     Ok(())
 }
@@ -57,38 +58,26 @@ fn relocating<T>(
     from: &Path,
     to: &Path,
     run: impl FnOnce() -> Result<T, FileCommandError>,
-) -> Result<(T, Relocation), FileCommandError> {
+) -> Result<T, FileCommandError> {
     let notes = notes_under(from);
     let done = run()?;
-    let relocation = relocated(&notes, from, to);
-    for step in &relocation.moves {
-        core.history.moved(&|| core.known_roots(), Path::new(&step.from), Path::new(&step.to));
+    for note in &notes {
+        if let Some(target) = rebase(note, from, to) {
+            core.history.moved(&|| core.known_roots(), note, &target);
+        }
     }
-    Ok((done, relocation))
+    Ok(done)
 }
 
-pub(super) fn notes_under(path: &Path) -> Vec<PathBuf> {
+fn announce(core: &Core, from: &Path, to: &Path) {
+    core.emit(CoreEvent::Relocated { from: from.to_path_buf(), to: to.to_path_buf() });
+}
+
+fn notes_under(path: &Path) -> Vec<PathBuf> {
     WalkDir::new(path)
         .into_iter()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_file() && is_note(entry.path()))
         .map(|entry| entry.into_path())
         .collect()
-}
-
-pub(super) fn relocated(notes: &[PathBuf], from: &Path, to: &Path) -> Relocation {
-    let moves = notes
-        .iter()
-        .filter_map(|note| {
-            let target = crate::files::rebase(note, from, to)?;
-            Some(NoteMove {
-                from: note.to_string_lossy().into_owned(),
-                to: target.to_string_lossy().into_owned(),
-            })
-        })
-        .collect();
-    Relocation {
-        moves,
-        removed: Vec::new(),
-    }
 }

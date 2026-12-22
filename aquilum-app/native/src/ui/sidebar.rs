@@ -1,5 +1,6 @@
 use masonry::core::{NewWidget, Widget, WidgetId};
 use masonry::kurbo::Axis;
+use masonry::layout::Length;
 use masonry::properties::types::CrossAxisAlignment;
 use masonry::properties::Padding;
 use masonry::widgets::{Flex, SizedBox};
@@ -20,7 +21,7 @@ pub(super) struct Sidebar {
     pub(super) sash: WidgetId,
 }
 
-pub(super) fn sidebar(tree: NewWidget<impl Widget>, workspace_name: &str, width: f64, open: bool, from: bool) -> Sidebar {
+pub(super) fn sidebar(modes: NewWidget<Flex>, tree: NewWidget<impl Widget>, workspace_name: &str, width: f64, open: bool, from: bool) -> Sidebar {
     let workspace = NewWidget::new(ItemButton::new(icons::CHEVRONS_UP_DOWN, workspace_name));
     let workspaces = workspace.id();
     let settings = NewWidget::new(IconButton::new(icons::SETTINGS, i18n::t("settings.title")));
@@ -28,7 +29,7 @@ pub(super) fn sidebar(tree: NewWidget<impl Widget>, workspace_name: &str, width:
     let footer = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with(workspace, 1.0).with_fixed(settings);
     let column = Flex::column()
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .with_fixed(panel_header(SizedBox::empty(), Padding::ZERO))
+        .with_fixed(panel_header(SizedBox::new(modes), Padding::from_vh(Length::px(size::SPACE_4), Length::px(size::SPACE_8))))
         .with_fixed(Rule::frame(Axis::Horizontal))
         .with(NewWidget::new(SizedBox::new(tree)).with_class(style::SIDEBAR), 1.0)
         .with_fixed(Rule::frame(Axis::Horizontal))

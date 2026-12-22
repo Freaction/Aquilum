@@ -10,8 +10,8 @@ const PHONE: (f64, u32) = (883.0, 412);
 
 fn phone() -> Harness {
     let mut h = Harness::new();
-    h.app.interface.set_width(Side::Sidebar, Some(180.0));
-    h.app.interface.set_width(Side::Panel, Some(180.0));
+    h.app.interface.set_width(Side::Sidebar, Some(200.0));
+    h.app.interface.set_width(Side::Panel, Some(200.0));
     resize_to(&mut h, PHONE.0, PHONE.1);
     h
 }
@@ -92,6 +92,6 @@ fn a_dragged_border_follows_the_finger_and_is_remembered() {
         h.drag_with((grab.x, grab.y), (grab.x + dx, grab.y + 4.0), TOUCH);
         h.settle();
         assert_eq!(border(&h, side), start + dx, "{side:?}");
-        assert_eq!(h.app.interface.width(side), Some(240.0), "{side:?}: ширина не сохранилась");
+        assert_eq!(h.app.interface.width(side), Some(260.0), "{side:?}: ширина не сохранилась");
     }
 }

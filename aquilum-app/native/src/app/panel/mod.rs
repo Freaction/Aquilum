@@ -13,7 +13,7 @@ use aquilum_core::files::document::head;
 use super::{App, Outcome, jobs};
 use crate::links::{self, Listing, Method, Mode, Request};
 use crate::ui::backlinks;
-use crate::ui::widgets::{IconButton, ItemAction, Pressed, Slot};
+use crate::ui::widgets::{ItemAction, Pressed, Slot};
 
 impl App {
     pub(in crate::app) fn bind_sync(&self) {
@@ -91,10 +91,7 @@ impl App {
 
     fn update_mode_buttons(&self, root: &mut RenderRoot) {
         let Some(chrome) = &self.chrome else { return };
-        let mode = self.panel_mode();
-        for (button, item) in &chrome.panel_parts.modes {
-            button.edit(root, |mut b| IconButton::set_pressed(&mut b, *item == mode));
-        }
+        chrome.panel_parts.modes.set(root, self.panel_mode());
     }
 
     pub(super) fn render_panel(&mut self, root: &mut RenderRoot) {
@@ -145,7 +142,7 @@ impl App {
                 self.toggle_panel(root);
                 return Some(Outcome::default());
             }
-            if let Some(&(_, mode)) = chrome.panel_parts.modes.iter().find(|(b, _)| b.id() == id) {
+            if let Some(mode) = chrome.panel_parts.modes.pressed(id) {
                 self.interface.set_panel_mode(mode.key());
                 self.request_panel(root);
                 return Some(Outcome::default());
@@ -162,6 +159,13 @@ impl App {
             let target = target.clone();
             let title = self.open_target(root, target, *new_tab);
             return Some(Outcome { title, ..Outcome::default() });
+        }
+        if let Some(&ItemAction::Menu(at)) = action.downcast_ref::<ItemAction>()
+            && let Some((_, crate::links::Target::Note(path, _), _)) = self.panel_body.as_ref()?.items.iter().find(|(item, _, _)| *item == id)
+        {
+            let path = path.clone();
+            self.open_file_menu(root, vec![path.clone()], path, false, at, None);
+            return Some(Outcome::default());
         }
         if let Some(ItemAction::Hover(hovered)) = action.downcast_ref::<ItemAction>()
             && let Some((_, _, reasons)) = self.panel_body.as_ref()?.items.iter().find(|(item, _, _)| *item == id)

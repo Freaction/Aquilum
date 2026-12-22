@@ -29,7 +29,7 @@ pub(super) fn snapshots(scene: &Scene) {
             wake: std::sync::Arc::new(|| {}),
         });
         p.note = page.erased();
-        let (mut root, _) = open_parts(Some(scene.vault), scene.data, p);
+        let (mut root, _) = open_parts(Some(scene.vault), p);
         let _ = root.redraw();
         for _ in 0..500 {
             if crate::cover::take_finished() {

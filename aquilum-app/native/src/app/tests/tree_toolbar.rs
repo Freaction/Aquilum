@@ -62,7 +62,7 @@ fn new_note_rename_field_has_focus_and_selected_name() {
     press(&mut h, new_note);
     let created = h.vault.path().join("Без названия.md");
     for round in 0..2 {
-        let field = h.app.tree.rename_field().expect("поле переименования");
+        let field = h.app.tree.rename_field().expect("поле переименования").id();
         assert_eq!(h.root.focused_widget(), Some(field), "фокус не в поле переименования (проход {round})");
         let editor = h.root.get_widget(field).and_then(|w| w.downcast::<crate::ui::editor::TextEditor>()).unwrap();
         assert_eq!(editor.inner().selected_text().as_deref(), Some("Без названия"), "имя не выделено (проход {round})");
@@ -97,7 +97,7 @@ fn collapse_all_closes_folders_and_remembers_it() {
     let [.., collapse] = h.app.tree.toolbar_ids().unwrap();
     press(&mut h, collapse);
     assert_eq!(h.app.tree.names(), ["Проекты", "a"]);
-    let reopened = FileTree::new(Some(h.vault.path().to_path_buf()), h._data.path(), std::sync::Arc::new(|| {}));
+    let reopened = FileTree::new(crate::memory::Memory::open(Some(h.vault.path())), None, std::sync::Arc::new(|| {}));
     assert_eq!(reopened.names(), ["Проекты", "a"], "свёрнутое дерево не запомнилось");
     press(&mut h, collapse);
     assert!(h.app.tree.names().contains(&"план".to_owned()), "повторное нажатие не раскрыло папки обратно");
@@ -132,7 +132,7 @@ fn sort_menu_reorders_the_tree_and_remembers_the_choice() {
     h.app.on_action(&mut h.root, layer, choice);
     assert!(h.app.popup.is_none(), "меню не закрылось после выбора");
     assert_eq!(h.app.tree.names(), ["c", "b", "a"]);
-    let reopened = FileTree::new(Some(vault), h._data.path(), std::sync::Arc::new(|| {}));
+    let reopened = FileTree::new(crate::memory::Memory::open(Some(&vault)), None, std::sync::Arc::new(|| {}));
     assert_eq!(reopened.sort(), Sort::ModifiedNew, "выбор сортировки не запомнился");
     press(&mut h, sort);
     assert!(matches!(h.app.popup, Some(Popup::SortMenu { .. })));
@@ -177,7 +177,7 @@ fn renaming_a_file_with_an_extension_keeps_the_extension() {
     std::fs::write(&file, "текст").unwrap();
     h.app.tree.paths_changed(&mut h.root, std::slice::from_ref(&file));
     h.app.tree.start_rename(&mut h.root, file.clone());
-    let field = h.app.tree.rename_field().expect("поле переименования");
+    let field = h.app.tree.rename_field().expect("поле переименования").id();
     let editor = h.root.get_widget(field).and_then(|w| w.downcast::<crate::ui::editor::TextEditor>()).unwrap();
     assert_eq!((editor.inner().text(), editor.inner().selected_text()), ("список.txt".to_owned(), Some("список".to_owned())));
     h.type_text("новый");

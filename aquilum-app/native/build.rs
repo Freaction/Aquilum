@@ -15,10 +15,14 @@ const TOKEN_FILES: &[&str] = &[
 const REM: f64 = 16.0;
 const DYNAMIC: &str = "динамическое значение";
 
+fn project() -> PathBuf {
+    std::env::var_os("CARGO_MANIFEST_DIR").expect("каталог проекта").into()
+}
+
 fn main() {
     icon();
     fonts();
-    let styles = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/styles");
+    let styles = project().join("assets/styles");
     let mut files: Vec<PathBuf> = TOKEN_FILES.iter().map(|f| styles.join("tokens").join(f)).collect();
     files.push(styles.join("themes/dark.tokens"));
 
@@ -80,7 +84,7 @@ fn main() {
             (Err(e), _) | (_, Err(e)) => problems.push(format!("{name}: {e}")),
         }
     }
-    let used = used_names(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
+    let used = used_names(&project().join("src"));
     theme_fields.retain(|(field, ..)| used.contains(field));
     for items in consts.values_mut() {
         items.retain(|(decl, _)| decl.split(':').next().is_some_and(|name| used.contains(name)));
@@ -256,7 +260,7 @@ fn fonts() {
     use write_fonts::types::NameId;
     use write_fonts::{FontBuilder, OffsetMarker, from_obj::ToOwnedTable};
 
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/fonts");
+    let source = project().join("assets/fonts");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("fonts");
     std::fs::create_dir_all(&out).unwrap();
     let mut list = String::from("// Сгенерировано build.rs из assets/fonts — не править.
@@ -740,7 +744,7 @@ fn icon() {
     if !target_windows || !msvc {
         return;
     }
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/icon.ico");
+    let source = project().join("assets/icon.ico");
     println!("cargo:rerun-if-changed={}", source.display());
     let ico = std::fs::read(&source).expect("assets/icon.ico");
     let u16_at = |at: usize| u16::from_le_bytes([ico[at], ico[at + 1]]);

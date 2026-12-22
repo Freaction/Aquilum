@@ -133,3 +133,18 @@ fn a_mouse_selection_fills_the_primary_selection_and_a_middle_click_pastes_it() 
     h.press(pointer_at(end.center().x, end.center().y, 1.0), PointerButton::Auxiliary, MOUSE);
     assert_eq!(h.body_text(), format!("{NOTE}первое"));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_keyboard_selection_fills_the_primary_selection_too() {
+    let (mut h, _) = opened(NOTE);
+    h.focus_editor();
+    h.key(Key::Named(NamedKey::Home), Modifiers::CONTROL);
+    h.key(Key::Named(NamedKey::ArrowRight), Modifiers::CONTROL | Modifiers::SHIFT);
+    let word = crate::clipboard::selection().expect("выделение с Shift не попало в буфер выделения");
+    assert!(NOTE.starts_with(&word) && !word.is_empty(), "{word:?}");
+    h.key(Key::Named(NamedKey::ArrowRight), Modifiers::empty());
+    assert_eq!(crate::clipboard::selection(), Some(word), "снятое выделение стёрло буфер");
+    h.key(Key::Character("a".into()), Modifiers::CONTROL);
+    assert_eq!(crate::clipboard::selection().as_deref(), Some(NOTE));
+}

@@ -16,6 +16,7 @@ mod slash;
 mod spelling;
 mod dictionaries;
 mod suggest;
+mod taken;
 mod title;
 mod reading_undo;
 mod videos;
@@ -23,7 +24,7 @@ mod videos;
 fn editing(text: &str, moves: &[NamedKey]) -> Harness {
     let mut h = Harness::new();
     let note = h.write_note("Заметка.md", text);
-    h.app.interface.set_metadata_expanded(&note, true);
+    h.app.tree.decorate(&mut h.root, crate::ui::file_tree::Decor::Properties, std::slice::from_ref(&note), true.then_some(crate::ui::file_tree::ON));
     h.open(note);
     let _ = h.root.redraw();
     h.focus_editor();

@@ -104,7 +104,7 @@ impl App {
     }
 
     fn move_vault(&mut self, root: &mut RenderRoot, vault: Uuid, from: &Path, to: &Path) -> Result<(), String> {
-        if to.exists() && !same_path(from, to) {
+        if file_ops::taken(from, to) {
             return Err(t("workspaces.nameTaken"));
         }
         let open = self.open_under(from);
@@ -112,9 +112,10 @@ impl App {
             self.leave_note(root);
         }
         self.flush_away();
+        self.tree.keep_offset();
+        crate::disk::wait();
         let moved = aquilum_core::files::gate::rename_base(&self.workspace.core, vault, from, to).map(drop).map_err(|error| error.to_string());
         if moved.is_ok() {
-            self.settle_vault(from, Some(to), true);
             self.dictation_moved(root, from, to);
         }
         match (open, &moved) {
@@ -123,11 +124,6 @@ impl App {
             (None, _) => {}
         }
         moved
-    }
-
-    fn settle_vault(&mut self, from: &Path, to: Option<&Path>, decor: bool) {
-        self.tree.settle(from, to, decor);
-        self.navigation.settle(from, to);
     }
 
     pub(super) fn delete_vault(&mut self, root: &mut RenderRoot, state: &mut WorkspacesState, vault: Uuid) {
@@ -147,7 +143,6 @@ impl App {
         }
         match self.workspace.core.ui_state.forget_workspace(vault) {
             Ok(()) => {
-                self.settle_vault(&path, None, deleted);
                 Some(path)
             }
             Err(error) => {

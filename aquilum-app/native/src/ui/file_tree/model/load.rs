@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use aquilum_core::files::models::{FileItem, FileItemType};
-use aquilum_core::files::workspace::read_directory_impl;
 
+use super::bookmarks::LIST;
 use super::{Lists, Row, TreeModel};
 use aquilum_core::search::paths::identity;
 
@@ -27,6 +27,7 @@ impl TreeModel {
         if let Some(root) = self.root.clone() {
             self.load(&root);
         }
+        self.load_bookmarks();
         self.rebuild();
     }
 
@@ -45,6 +46,7 @@ impl TreeModel {
         for dir in dirs {
             self.load(&dir);
         }
+        self.load_bookmarks();
         self.recount(changed);
         self.rebuild();
     }
@@ -57,7 +59,7 @@ impl TreeModel {
     }
 
     pub(super) fn load(&mut self, dir: &Path) {
-        match read_directory_impl(dir) {
+        match self.read(dir) {
             Ok(mut items) => {
                 if self.sort.by_time() {
                     self.stamp(&items);
@@ -82,16 +84,11 @@ impl TreeModel {
 
     pub(super) fn rebuild(&mut self) {
         let mut rows = Vec::new();
-        if let Some(root) = self.root.clone() {
-            let key = identity(&root);
-            if self.filter.is_some() {
-                let kept = self.survivors(&root);
-                if let Some(items) = kept.get(&key) {
-                    self.visit(&kept, items, 0, &[], &mut rows);
-                }
-            } else if let Some(items) = self.directories.get(&key) {
-                self.visit(&self.directories, items, 0, &[], &mut rows);
-            }
+        let key = self.root.as_deref().filter(|_| !self.bookmarks).map_or_else(|| LIST.to_owned(), identity);
+        let kept = self.filter.is_some().then(|| self.survivors(&key));
+        let lists = kept.as_ref().unwrap_or(&self.directories);
+        if let Some(items) = lists.get(&key) {
+            self.visit(lists, items, 0, &[], &mut rows);
         }
         self.rows = rows;
     }
@@ -104,7 +101,7 @@ impl TreeModel {
             let folder = item.item_type == FileItemType::Folder;
             let expanded = folder && if self.filter.is_some() { lists.contains_key(&key) } else { self.expanded.contains_key(&key) };
             let count = if folder && self.filter.is_none() { self.counts.total(&path) } else { None };
-            let [color, icon] = self.decor.get(&key).map_or([None; 2], |(_, names)| *names);
+            let [color, icon, ..] = self.decor.get(&key).map(|(_, names)| *names).unwrap_or_default();
 
             rows.push(Row {
                 path,

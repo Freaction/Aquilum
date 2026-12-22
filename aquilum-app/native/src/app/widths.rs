@@ -10,7 +10,12 @@ use crate::ui::tokens::size;
 use crate::ui::widgets::{Collapse, RAIL_WIDTH, SashAction};
 
 const MIN: f64 = 180.0;
+const PANEL_MIN: f64 = size::BUTTON_S_HEIGHT * 5.0 + size::SPACE_6 * 6.0;
 const EDITOR_MIN: f64 = 300.0;
+
+fn least(side: Side) -> f64 {
+    if DESKTOP && side == Side::Panel { PANEL_MIN } else { MIN }
+}
 
 fn default(side: Side) -> f64 {
     match side {
@@ -22,7 +27,7 @@ fn default(side: Side) -> f64 {
 
 impl App {
     fn wanted(&self, side: Side) -> f64 {
-        self.interface.width(side).unwrap_or(default(side)).max(MIN).round()
+        self.interface.width(side).unwrap_or(default(side)).max(least(side)).round()
     }
 
     fn spare(&self, sidebar: bool, panel: bool) -> f64 {
@@ -41,7 +46,7 @@ impl App {
 
     fn fit(&self, side: Side, width: f64) -> f64 {
         let (sidebar, panel) = self.visible_panels();
-        width.min(self.spare(sidebar && side != Side::Sidebar, panel && side != Side::Panel)).max(MIN).floor()
+        width.min(self.spare(sidebar && side != Side::Sidebar, panel && side != Side::Panel)).max(least(side)).floor()
     }
 
     pub(in crate::app) fn panel_width(&self, side: Side) -> f64 {

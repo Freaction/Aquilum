@@ -1,6 +1,7 @@
 use masonry::app::RenderRoot;
 use masonry::core::{ErasedAction, WidgetId};
 
+use super::file_menu::FileMenu;
 use super::{App, Outcome, Popup};
 use crate::ui::dialog::DialogAnswer;
 use crate::ui::menu::MenuChoice;
@@ -13,7 +14,7 @@ impl Popup {
         let dialog = |layer: WidgetId| (layer, Box::new(DialogAnswer::Cancel) as ErasedAction);
         let menu = |layer: WidgetId| (layer, Box::new(MenuChoice::Dismissed) as ErasedAction);
         match self {
-            Popup::FileMenu { layer, .. } | Popup::Menu { layer, .. } | Popup::SortMenu { layer, .. } | Popup::TabsMenu { layer, .. } => menu(*layer),
+            Popup::FileMenu(FileMenu { layer, .. }) | Popup::Menu { layer, .. } | Popup::SortMenu { layer, .. } | Popup::TabsMenu { layer, .. } => menu(*layer),
             Popup::Settings { menu: Some(open), .. } => menu(open.layer),
             Popup::Settings { dialog: settings, .. } => match &settings.confirm {
                 Some((confirm, _)) => dialog(confirm.layer),

@@ -15,7 +15,7 @@ fn note_page_hides_frontmatter_renames_and_navigates() {
     let toggle = h.app.note_ids.as_ref().unwrap().metadata.id();
     h.act(toggle, crate::ui::note::MetadataToggled);
     assert_eq!(h.body_text(), "---\ntype: book\n---\nновый текст");
-    assert!(h.app.interface.metadata_expanded(&note));
+    assert!(h.app.tree.decor(crate::ui::file_tree::Decor::Properties, &note).is_some());
     h.act(toggle, crate::ui::note::MetadataToggled);
     assert_eq!(h.body_text(), "новый текст");
 
@@ -30,7 +30,7 @@ fn note_page_hides_frontmatter_renames_and_navigates() {
         h.app.shows(&renamed)
     });
     assert!(h.app.shows(&renamed));
-    assert!(h.app.interface.metadata_expanded(&renamed) == h.app.interface.metadata_expanded(&note));
+    assert!(h.app.tree.decor(crate::ui::file_tree::Decor::Properties, &renamed).is_some() == h.app.tree.decor(crate::ui::file_tree::Decor::Properties, &note).is_some());
 
     let outcome = h.act(back, crate::ui::widgets::Pressed);
     assert!(outcome.title);

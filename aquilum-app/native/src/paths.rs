@@ -17,7 +17,7 @@ pub fn join(base: &Path, relative: &str) -> PathBuf {
 }
 
 pub fn relative(root: &Path, path: &Path) -> Option<String> {
-    let rest = path.strip_prefix(root).ok()?;
+    let rest = aquilum_core::search::paths::strip_root(root, path)?;
     let parts: Vec<String> = rest.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
     (!parts.is_empty()).then(|| parts.join("/"))
 }

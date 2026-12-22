@@ -24,8 +24,14 @@ impl FileTree {
         }
         if let Some(Unpin(index)) = action.downcast_ref::<Unpin>() {
             if self.model.press(*index, Modifiers::default()).is_some() {
-                self.save_expanded();
+                self.save();
                 self.show_row(root, Some(*index));
+            }
+            return None;
+        }
+        if let Some(shown) = self.modes.as_ref().and_then(|modes| modes.pressed(id)) {
+            if action.downcast_ref::<Pressed>().is_some() {
+                self.show_bookmarks(root, shown);
             }
             return None;
         }
@@ -37,7 +43,7 @@ impl FileTree {
         {
             if id == toolbar.collapse {
                 if self.model.toggle_all() {
-                    self.save_expanded();
+                    self.save();
                     self.first = Self::first_near(self.offset);
                     self.refresh(root);
                 }
@@ -74,7 +80,11 @@ impl FileTree {
                 };
             }
             return match text {
-                TextAction::Entered(name) => self.commit_rename(root, name),
+                TextAction::Changed(name) => {
+                    self.name_taken(root, name);
+                    None
+                }
+                TextAction::Entered(name) if !self.name_taken(root, name) => self.commit_rename(root, name),
                 TextAction::Cancelled => {
                     self.model.stop_rename();
                     self.refresh(root);
@@ -87,12 +97,6 @@ impl FileTree {
     }
 
     fn on_row_action(&mut self, root: &mut RenderRoot, id: WidgetId, action: &RowAction) -> Option<TreeAction> {
-        if self.model.renaming().is_some() {
-            let name = self.rename.and_then(|field| field.get(root)).map(|f| f.inner().text());
-            if let Some(name) = name {
-                return self.commit_rename(root, &name);
-            }
-        }
         match action {
             RowAction::DragMove(at) => return self.drag_to(root, *at),
             RowAction::Drop(at) => {
@@ -102,6 +106,16 @@ impl FileTree {
             _ => {}
         }
         let index = self.first + self.row_ids.iter().position(|&row| row == id)?;
+        let name = self.model.renaming().and(self.rename).and_then(|field| field.get(root)).map(|field| field.inner().text());
+        let renamed = name.and_then(|name| self.commit_rename(root, &name));
+        let then = self.row_action(root, index, action);
+        match renamed {
+            Some(TreeAction::Rename { from, to, .. }) => Some(TreeAction::Rename { from, to, then: then.map(Box::new) }),
+            _ => then,
+        }
+    }
+
+    fn row_action(&mut self, root: &mut RenderRoot, index: usize, action: &RowAction) -> Option<TreeAction> {
         let modifiers = match action {
             RowAction::Press(modifiers) => *modifiers,
             RowAction::DragStart(at) => {
@@ -114,7 +128,7 @@ impl FileTree {
         };
         match self.model.press(index, modifiers)? {
             Press::Rebuild => {
-                self.save_expanded();
+                self.save();
                 self.refresh(root);
                 None
             }
@@ -150,17 +164,18 @@ impl FileTree {
         }
     }
 
+    fn name_taken(&self, root: &mut RenderRoot, input: &str) -> bool {
+        let (Some(field), Some(from)) = (self.rename, self.model.renaming()) else { return false };
+        field.taken(root, from, crate::file_ops::rename_target(from, input))
+    }
+
     fn commit_rename(&mut self, root: &mut RenderRoot, input: &str) -> Option<TreeAction> {
         let from = self.model.renaming()?.to_path_buf();
         self.model.stop_rename();
-        let Some((to, name)) = crate::file_ops::rename_target(&from, input) else {
+        let Some((to, _)) = crate::file_ops::rename_target(&from, input).filter(|(to, _)| !crate::file_ops::taken(&from, to)) else {
             self.refresh(root);
             return None;
         };
-        self.model.patch(&from, &to, &name);
-        self.save_expanded();
-        self.save_decor();
-        self.refresh(root);
-        Some(TreeAction::Rename { from, to })
+        Some(TreeAction::Rename { from, to, then: None })
     }
 }

@@ -1,4 +1,8 @@
+mod bookmarks;
+#[cfg(test)]
+mod bookmark_tests;
 mod counts;
+mod decor;
 mod edit;
 mod filter;
 #[cfg(test)]
@@ -16,6 +20,8 @@ use std::path::{Path, PathBuf};
 use aquilum_core::search::paths::identity;
 
 pub use counts::Counts;
+use decor::Names;
+pub use decor::{Decor, ON};
 use filter::Filter;
 pub use sort::Sort;
 pub use vault::{Lists, index};
@@ -34,27 +40,6 @@ pub struct Row {
     pub marks: Vec<(usize, usize)>,
     pub active: bool,
     pub selected: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Decor {
-    Color,
-    Icon,
-}
-
-impl Decor {
-    pub const ALL: [Decor; 2] = [Decor::Color, Decor::Icon];
-
-    pub fn names(self) -> Vec<&'static str> {
-        match self {
-            Decor::Color => crate::ui::palette::NAMES.to_vec(),
-            Decor::Icon => crate::ui::icons::names(),
-        }
-    }
-
-    fn known(self, name: &str) -> Option<&'static str> {
-        self.names().into_iter().find(|known| *known == name)
-    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -86,9 +71,8 @@ pub struct TreeModel {
     times: HashMap<String, (i128, i128)>,
     counts: Counts,
     decor: BTreeMap<String, (PathBuf, Names)>,
+    bookmarks: bool,
 }
-
-type Names = [Option<&'static str>; 2];
 
 impl TreeModel {
     pub fn new(root: Option<PathBuf>, expanded: impl IntoIterator<Item = PathBuf>) -> Self {
@@ -109,34 +93,6 @@ impl TreeModel {
     pub fn set_counts(&mut self, counts: Counts) {
         self.counts = counts;
         self.rebuild();
-    }
-
-    pub fn load_decor(&mut self, decor: Decor, entries: impl IntoIterator<Item = (PathBuf, String)>) {
-        for (path, name) in entries {
-            if let Some(name) = decor.known(&name) {
-                self.decor.entry(identity(&path)).or_insert((path, [None; 2])).1[decor as usize] = Some(name);
-            }
-        }
-        self.rebuild();
-    }
-
-    pub fn decorate(&mut self, decor: Decor, paths: &[PathBuf], name: Option<&'static str>) {
-        for path in paths {
-            let key = identity(path);
-            self.decor.entry(key.clone()).or_insert((path.clone(), [None; 2])).1[decor as usize] = name;
-            if self.decor[&key].1 == [None; 2] {
-                self.decor.remove(&key);
-            }
-        }
-        self.rebuild();
-    }
-
-    pub fn decor(&self, decor: Decor, path: &Path) -> Option<&'static str> {
-        self.decor.get(&identity(path)).and_then(|(_, names)| names[decor as usize])
-    }
-
-    pub fn decor_entries(&self, decor: Decor) -> Vec<(PathBuf, &'static str)> {
-        self.decor.values().filter_map(|(path, names)| Some((path.clone(), names[decor as usize]?))).collect()
     }
 
     pub fn expanded_paths(&self) -> Vec<PathBuf> {
@@ -172,11 +128,13 @@ impl TreeModel {
         self.rows.iter().position(|r| identity(&r.path) == key)
     }
 
-    pub fn set_active(&mut self, path: Option<PathBuf>) {
+    pub fn set_active(&mut self, path: Option<PathBuf>) -> bool {
+        let moved = self.active != path;
         self.anchor = path.clone();
         self.selected.clear();
         self.active = path;
         self.rebuild();
+        moved
     }
 
     pub fn renaming(&self) -> Option<&Path> {

@@ -33,6 +33,10 @@ fn backlinks_panel_lists_and_opens_mentions() {
     assert_eq!(listing.items[0].title, "a");
 
     let item = h.app.panel_body.as_ref().unwrap().items[0].0;
+    let at = h.root.get_widget(item).unwrap().ctx().bounding_box().center();
+    h.press(pointer_at(at.x, at.y, 1.0), PointerButton::Secondary, MOUSE);
+    assert_eq!(h.app.file_menu().map(|menu| menu.clicked.clone()), Some(vault.join("a.md")), "у ссылки нет меню заметки");
+    h.escape();
     h.send(item, ItemAction::Open { new_tab: true });
     assert_eq!(h.tab_paths(), [Some("b".to_owned()), Some("a".to_owned())]);
 
@@ -61,7 +65,7 @@ fn history_panel_opens_version_and_reverts_it() {
         let hash = hash_file(&note).unwrap();
         gate::write(&h.app.workspace.core, &note, text, Some(&hash), source, None).unwrap();
     }
-    let history_button = h.app.chrome.as_ref().unwrap().panel_parts.modes.last().unwrap().0.id();
+    let history_button = h.app.chrome.as_ref().unwrap().panel_parts.modes.ids().pop().unwrap();
     h.send(history_button, Pressed);
     let rows = h.app.history_body.as_ref().expect("список версий").rows.clone();
     assert!(rows.len() >= 2, "строк версий: {}", rows.len());
