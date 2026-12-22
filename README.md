@@ -28,22 +28,22 @@
 <h3 align="center">Download</h3>
 
 <p align="center">
-  <a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.6/Aquilum_0.4.6_x64-setup.exe"><img src="https://img.shields.io/badge/Windows_x64-0078D4?style=for-the-badge&logo=data:image%2Fsvg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMGgxMS40djExLjRIMHpNMTIuNiAwSDI0djExLjRIMTIuNnpNMCAxMi42aDExLjRWMjRIMHpNMTIuNiAxMi42SDI0VjI0SDEyLjZ6Ii8%2BPC9zdmc%2B" alt="Windows x64"></a>
-  <a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.6/Aquilum_0.4.6_arm64-setup.exe"><img src="https://img.shields.io/badge/Windows_ARM64-0078D4?style=for-the-badge&logo=data:image%2Fsvg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMGgxMS40djExLjRIMHpNMTIuNiAwSDI0djExLjRIMTIuNnpNMCAxMi42aDExLjRWMjRIMHpNMTIuNiAxMi42SDI0VjI0SDEyLjZ6Ii8%2BPC9zdmc%2B" alt="Windows ARM64"></a>
+  <a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.7/Aquilum_0.4.7_x64-setup.exe"><img src="https://img.shields.io/badge/Windows_x64-0078D4?style=for-the-badge&logo=data:image%2Fsvg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMGgxMS40djExLjRIMHpNMTIuNiAwSDI0djExLjRIMTIuNnpNMCAxMi42aDExLjRWMjRIMHpNMTIuNiAxMi42SDI0VjI0SDEyLjZ6Ii8%2BPC9zdmc%2B" alt="Windows x64"></a>
+  <a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.7/Aquilum_0.4.7_arm64-setup.exe"><img src="https://img.shields.io/badge/Windows_ARM64-0078D4?style=for-the-badge&logo=data:image%2Fsvg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMGgxMS40djExLjRIMHpNMTIuNiAwSDI0djExLjRIMTIuNnpNMCAxMi42aDExLjRWMjRIMHpNMTIuNiAxMi42SDI0VjI0SDEyLjZ6Ii8%2BPC9zdmc%2B" alt="Windows ARM64"></a>
   <br>
-<a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.6/Aquilum_0.4.6_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/macOS_Apple_Silicon-FFFFFF?style=for-the-badge&logo=apple&logoColor=black"><img src="https://img.shields.io/badge/macOS_Apple_Silicon-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS Apple Silicon"></picture></a>
-  <a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.6/Aquilum_0.4.6_x64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/macOS_Intel-FFFFFF?style=for-the-badge&logo=apple&logoColor=black"><img src="https://img.shields.io/badge/macOS_Intel-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS Intel"></picture></a>
+<a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.7/Aquilum_0.4.7_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/macOS_Apple_Silicon-FFFFFF?style=for-the-badge&logo=apple&logoColor=black"><img src="https://img.shields.io/badge/macOS_Apple_Silicon-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS Apple Silicon"></picture></a>
+  <a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.7/Aquilum_0.4.7_x64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/macOS_Intel-FFFFFF?style=for-the-badge&logo=apple&logoColor=black"><img src="https://img.shields.io/badge/macOS_Intel-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS Intel"></picture></a>
   <br>
-<a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.6/Aquilum_0.4.6_amd64.AppImage"><img src="https://img.shields.io/badge/Linux_AppImage-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux AppImage"></a>
-  <a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.6/Aquilum_0.4.6_amd64.deb"><img src="https://img.shields.io/badge/Linux_.deb-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux .deb"></a>
-  <a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.6/Aquilum-0.4.6-1.x86_64.rpm"><img src="https://img.shields.io/badge/Linux_.rpm-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux .rpm"></a>
+<a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.7/Aquilum_0.4.7_amd64.AppImage"><img src="https://img.shields.io/badge/Linux_AppImage-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux AppImage"></a>
+  <a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.7/Aquilum_0.4.7_amd64.deb"><img src="https://img.shields.io/badge/Linux_.deb-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux .deb"></a>
+  <a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.7/Aquilum-0.4.7-1.x86_64.rpm"><img src="https://img.shields.io/badge/Linux_.rpm-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux .rpm"></a>
   <br>
-<a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.6/Aquilum_0.4.6_arm64.apk"><img src="https://img.shields.io/badge/Android_arm64-073042?style=for-the-badge&logo=android&logoColor=3DDC84" alt="Android arm64"></a>
-  <a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.6/Aquilum_0.4.6_armv7.apk"><img src="https://img.shields.io/badge/Android_armv7-073042?style=for-the-badge&logo=android&logoColor=3DDC84" alt="Android armv7"></a>
+<a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.7/Aquilum_0.4.7_arm64.apk"><img src="https://img.shields.io/badge/Android_arm64-073042?style=for-the-badge&logo=android&logoColor=3DDC84" alt="Android arm64"></a>
+  <a href="https://github.com/Freaction/Aquilum/releases/download/v0.4.7/Aquilum_0.4.7_armv7.apk"><img src="https://img.shields.io/badge/Android_armv7-073042?style=for-the-badge&logo=android&logoColor=3DDC84" alt="Android armv7"></a>
 </p>
 
 <p align="center">
-  Version 0.4.6. Pick x64 for most PCs and ARM64 for Snapdragon laptops, Apple Silicon for Macs with M1 or newer, armv7 only for old 32-bit phones.
+  Version 0.4.7. Pick x64 for most PCs and ARM64 for Snapdragon laptops, Apple Silicon for Macs with M1 or newer, armv7 only for old 32-bit phones.
 </p>
 
 ---
