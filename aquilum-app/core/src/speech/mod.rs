@@ -5,6 +5,7 @@ mod echo;
 mod engine;
 mod fetch;
 mod finals;
+mod merge;
 mod mix;
 mod session;
 mod store;
@@ -13,7 +14,7 @@ mod unpack;
 
 pub use catalog::Tier;
 pub use session::{Session, Update};
-pub use store::{disk_bytes, install, installed, missing_bytes, remove, tidy, Failure};
+pub use store::{disk_bytes, install, installed, missing_bytes, remove, tidy, unfinished, Failure};
 
 use std::path::{Path, PathBuf};
 

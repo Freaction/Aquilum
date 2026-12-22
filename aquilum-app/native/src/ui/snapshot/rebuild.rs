@@ -12,7 +12,7 @@ fn root_can_be_rebuilt() {
     let _theme = theme::test_lock();
     let vault = crate::test_dir::tempdir();
     std::fs::write(vault.path().join("a.md"), "").unwrap();
-    let mut tree = FileTree::new(crate::memory::Memory::open(Some(vault.path())), None, std::sync::Arc::new(|| {}));
+    let mut tree = FileTree::new(crate::memory::Memory::open(Some(vault.path()), vault.path(), ""), None, std::sync::Arc::new(|| {}));
     let (widget, mut chrome) = root(tree.widget(), parts("текст"));
     let slot = Slot::new(widget.erased()).with_tag(ROOT_TAG);
     let mut root_render = RenderRoot::new(slot.erased(), |_| {}, options(1.0, 1.0));

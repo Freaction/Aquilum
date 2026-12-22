@@ -17,7 +17,6 @@ struct Tree {
     sorts: BTreeMap<String, Sort>,
     colors: Names,
     icons: Names,
-    bookmarks: Names,
     offsets: BTreeMap<String, f64>,
 }
 
@@ -34,7 +33,7 @@ struct Interface {
     metadata_expanded: Vec<String>,
 }
 
-pub fn split(data_dir: &Path) {
+pub fn split(data_dir: &Path, device: &str) {
     let files = ["expanded-folders.json", "navigation.json"].map(|name| data_dir.join(name));
     if !files.iter().any(|file| file.exists()) {
         return;
@@ -46,16 +45,14 @@ pub fn split(data_dir: &Path) {
     let mut left = 0;
     for key in roots {
         let root = Path::new(key);
-        if root.is_dir() && !file(root).exists() {
-            let marked = |names: Vec<String>| names.into_iter().map(|path| (path, ON.to_owned())).collect();
+        if root.is_dir() && !file(root, device).exists() {
             let decor = [
                 (Decor::Color, tree.colors.get(key).cloned().unwrap_or_default()),
                 (Decor::Icon, tree.icons.get(key).cloned().unwrap_or_default()),
-                (Decor::Bookmark, marked(tree.bookmarks.get(key).into_iter().flat_map(BTreeMap::keys).cloned().collect())),
-                (Decor::Properties, marked(open.metadata_expanded.iter().filter_map(|path| relative(root, Path::new(path))).collect())),
+                (Decor::Properties, open.metadata_expanded.iter().filter_map(|path| Some((relative(root, Path::new(path))?, ON.to_owned()))).collect()),
             ];
             let visited = visits.get(key);
-            write(root, &State {
+            write(root, device, &State {
                 expanded: tree.workspaces.get(key).cloned().unwrap_or_default(),
                 sort: tree.sorts.get(key).copied().unwrap_or_default(),
                 decor: decor.into_iter().filter(|(_, names)| !names.is_empty()).collect(),
@@ -65,7 +62,7 @@ pub fn split(data_dir: &Path) {
                 ..State::default()
             });
         }
-        left += usize::from(!file(root).exists());
+        left += usize::from(!file(root, device).exists());
     }
     if left == 0 {
         for file in files.iter().filter(|file| file.exists()) {

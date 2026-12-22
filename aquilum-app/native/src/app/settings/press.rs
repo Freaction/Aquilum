@@ -1,5 +1,4 @@
 use super::*;
-use aquilum_core::speech::Tier;
 
 impl App {
     pub(super) fn press(&mut self, root: &mut RenderRoot, dialog: &mut SettingsDialog, action: Action) -> Effect {
@@ -7,10 +6,7 @@ impl App {
         let workspace = self.tree.root().map(Path::to_path_buf);
         match action {
             Action::DictationDownload => {
-                let tier = Tier::from_key(&core.settings.get_config().dictation.model);
-                let job = self.dictation.download(tier);
-                self.own(job);
-                self.spoken.track_download(self.dictation.progress());
+                self.load_dictation(crate::dictation::Dictation::download);
                 self.refresh_dictation_controls(root);
                 Effect::Content
             }

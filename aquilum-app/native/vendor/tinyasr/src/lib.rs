@@ -36,6 +36,7 @@ extern crate alloc;
 mod compat;
 mod fbank;
 mod kernels;
+pub mod merge;
 mod model;
 mod file;
 // a static library without std carries its allocator (the host's malloc) and panic handler
@@ -44,6 +45,7 @@ mod no_std_runtime;
 mod onnx;
 mod par;
 mod pool;
+mod recall;
 mod session;
 mod text;
 mod tinypar;

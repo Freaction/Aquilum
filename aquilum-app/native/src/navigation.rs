@@ -82,7 +82,7 @@ mod tests {
         for file in [&a, &b, &c] {
             std::fs::write(file, "").unwrap();
         }
-        let mut nav = Navigation::load(Memory::open(Some(&root)));
+        let mut nav = Navigation::load(Memory::open(Some(&root), &root, ""));
         assert!(!nav.can_back() && !nav.can_forward());
         nav.push(&a);
         nav.push(&a);
@@ -104,7 +104,7 @@ mod tests {
         assert!(nav.can_forward());
         nav.push(&c);
         assert!(!nav.can_forward());
-        let nav = Navigation::load(Memory::open(Some(&root)));
+        let nav = Navigation::load(Memory::open(Some(&root), &root, ""));
         assert!(nav.can_back());
         assert_eq!(nav.entries, vec![a, c]);
     }
@@ -112,14 +112,14 @@ mod tests {
     #[test]
     fn a_note_outside_the_vault_does_not_shift_the_place_in_the_kept_history() {
         let (vault, away) = (crate::test_dir::tempdir(), crate::test_dir::tempdir());
-        let mut nav = Navigation::load(Memory::open(Some(vault.path())));
+        let mut nav = Navigation::load(Memory::open(Some(vault.path()), vault.path(), ""));
         for path in [vault.path().join("a.md"), away.path().join("чужая.md"), vault.path().join("b.md"), vault.path().join("c.md")] {
             std::fs::write(&path, "").unwrap();
             nav.push(&path);
         }
         let shown = nav.step(-1, Some(&vault.path().join("c.md"))).unwrap();
         assert_eq!(shown, vault.path().join("b.md"));
-        let mut nav = Navigation::load(Memory::open(Some(vault.path())));
+        let mut nav = Navigation::load(Memory::open(Some(vault.path()), vault.path(), ""));
         assert_eq!(nav.step(-1, Some(&shown)), Some(vault.path().join("a.md")), "после перезапуска «назад» ведёт не туда");
     }
 }

@@ -4,6 +4,8 @@ use std::sync::mpsc::{Receiver, channel};
 
 use aquilum_core::{Core, CoreEvent, EventSink};
 
+use crate::memory::Memory;
+
 pub const APP_ID: &str = "com.dmitriy.aquilum-app";
 
 pub struct Workspace {
@@ -15,6 +17,10 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    pub fn memory(&self) -> Memory {
+        Memory::open(self.root.as_deref(), &self.data_dir, self.core.history.device())
+    }
+
     pub fn open(data_dir: &Path, vault: Option<&Path>, wake: Arc<dyn Fn() + Send + Sync>) -> Result<Self, String> {
         std::fs::create_dir_all(data_dir).map_err(|e| format!("{}: {e}", data_dir.display()))?;
         let (sender, events) = channel();

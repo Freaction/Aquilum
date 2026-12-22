@@ -116,7 +116,7 @@ fn a_forgotten_vault_keeps_its_state_in_its_folder_and_a_deleted_one_leaves_noth
             h.act(confirm, DialogAnswer::Confirm);
         }
         crate::disk::wait();
-        assert_eq!(vaults[0].join(".aquilum/state.json").exists(), left, "{command:?}");
+        assert_eq!(vaults[0].join(".aquilum/state").exists(), left, "{command:?}");
         assert_eq!(vaults[0].exists(), left, "{command:?}: папка удалённой базы появилась снова");
         if left {
             h.app.load_vault(&mut h.root, Some(vaults[0].clone()));

@@ -85,7 +85,7 @@ fn opened(widget: NewWidget<dyn Widget>, options: RenderRootOptions) -> RenderRo
 }
 
 fn open_parts(vault: Option<&Path>, parts: RootParts<'_>) -> (RenderRoot, Chrome) {
-    let mut tree = FileTree::new(crate::memory::Memory::open(vault), None, std::sync::Arc::new(|| {}));
+    let mut tree = FileTree::new(crate::memory::Memory::open(vault, Path::new(""), ""), None, std::sync::Arc::new(|| {}));
     let (widget, chrome) = root(tree.widget(), parts);
     (open(widget.erased(), 1.0, 1.0), chrome)
 }
@@ -99,7 +99,7 @@ fn shell_with(vault: &Path, size_scale: f64, scale_factor: f64) -> (RenderRoot, 
 }
 
 fn window(vault: &Path, size: PhysicalSize<u32>, scale_factor: f64) -> (RenderRoot, FileTree) {
-    let mut tree = FileTree::new(crate::memory::Memory::open(Some(vault)), None, std::sync::Arc::new(|| {}));
+    let mut tree = FileTree::new(crate::memory::Memory::open(Some(vault), vault, ""), None, std::sync::Arc::new(|| {}));
     let (widget, _) = root(tree.widget(), parts("# Заметка\n\nТекст заметки."));
     (opened(widget.erased(), RenderRootOptions { size, ..options(1.0, scale_factor) }), tree)
 }

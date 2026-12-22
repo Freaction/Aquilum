@@ -779,6 +779,7 @@
     "resume": "Resume",
     "stop": "Stop",
     "failed": "Dictation did not start: {{message}}",
+    "missingModel": "The accurate model is not fully downloaded, so the light one is writing. Finish the download in dictation settings.",
     "microphoneDenied": "no access to the microphone. Allow it in the app settings.",
     "muted": "The microphone sends no sound. Check that it is not muted in the system and that the app has access to it.",
     "microphoneFallback": "The chosen microphone is not connected — recording from “{{name}}”.",

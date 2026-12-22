@@ -27,7 +27,7 @@ impl Engine {
 
     pub(super) fn fine(&self, root: &Path, rate: i32) -> Option<impl FnOnce() -> Option<Fine> + Send + 'static> {
         let (api, dir) = (Arc::clone(&self.0), root.join(FINAL.folder));
-        dir.exists().then(|| move || Fine::open(api, &dir, rate))
+        super::store::model_ready(root, &FINAL).then(|| move || Fine::open(api, &dir, rate))
     }
 
     pub(super) fn resample(&self, from: u32, to: u32) -> Option<Resample> {

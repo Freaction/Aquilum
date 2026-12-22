@@ -14,6 +14,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::model::Token;
+use crate::recall::{recall, repeated};
 
 #[cfg(not(feature = "std"))]
 use crate::compat::F64Ext;
@@ -302,21 +303,10 @@ impl<'m> Session<'m> {
             (None, Vec::new())
         };
         if let Some(lw_te) = lw_te {
-            let (mut k, mut j) = (0, 0);
-            while k < tw.len() && tw[k].t < lw_te + 0.8 {
-                let nt = norm(&tw[k].w);
-                let Some(i) = last[j.min(last.len())..].iter().position(|w| {
-                    *w == nt || (!w.is_empty() && nt.chars().count() >= 2 && (w.starts_with(&nt) || nt.starts_with(w.as_str())))
-                }) else {
-                    break;
-                };
-                j += i + 1;
-                k += 1;
-            }
-            tw.drain(..k);
+            tw.drain(..repeated(&tw, &last, lw_te));
         }
         // the tail's first letter is capitalized as one string (the first word with a letter)
-        let mut open = self.cap_first(&self.open);
+        let mut open = self.cap_first(&self.recalled(&self.open));
         let from = open.last().map_or(self.last_end, |w| w.end as f64); // the tail goes on after the open words
         let mut tail: Vec<Word> = self.out(&tw, tw.iter().map(|w| w.w.clone()), from);
         if self.open.is_empty() && self.ended {
@@ -340,6 +330,17 @@ impl<'m> Session<'m> {
             self.last_shown = key;
             self.ev.push(Event::Partial { open, tail });
         }
+    }
+
+    fn recalled(&self, open: &[W]) -> Vec<W> {
+        let from = self.open0 as f64 / SR as f64;
+        let Some(end) = open.last().map(|w| w.te + 0.04) else { return Vec::new() };
+        let mut heard: Vec<W> = self.stream_words().into_iter().filter(|w| w.t >= from && w.t < end).collect();
+        if let Some((te, _)) = self.last_frozen.last() {
+            let last: Vec<String> = self.last_frozen.iter().map(|(_, w)| w.clone()).collect();
+            heard.drain(..repeated(&heard, &last, *te));
+        }
+        recall(open, &heard, from)
     }
 
     fn redecode(&mut self, final_pass: bool) {
@@ -411,7 +412,7 @@ impl<'m> Session<'m> {
         if n == 0 {
             return;
         }
-        let mut ws = self.open[..n].to_vec();
+        let mut ws = self.recalled(&self.open[..n]);
         if self.ended {
             ws[0].w = cap(&ws[0].w);
         }

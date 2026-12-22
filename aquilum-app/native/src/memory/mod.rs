@@ -7,14 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use aquilum_core::files::trash::trash_path;
 use aquilum_core::history::AQUILUM_FOLDER;
 use serde::{Deserialize, Serialize};
 
 use crate::paths::{absolute, relative};
 use crate::ui::file_tree::{Decor, Sort};
 
-pub use split::split;
+use split::split;
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
@@ -30,6 +29,7 @@ pub struct State {
 
 struct Kept {
     root: Option<PathBuf>,
+    device: String,
     state: Mutex<State>,
     queued: AtomicBool,
 }
@@ -37,31 +37,38 @@ struct Kept {
 #[derive(Clone)]
 pub struct Memory(Arc<Kept>);
 
-fn file(root: &Path) -> PathBuf {
-    root.join(AQUILUM_FOLDER).join("state.json")
+fn folder(root: &Path) -> PathBuf {
+    root.join(AQUILUM_FOLDER).join("state")
 }
 
-fn write(root: &Path, state: &State) {
-    let _ = std::fs::create_dir(root.join(AQUILUM_FOLDER));
-    crate::state_file::save(&file(root), state, "память базы");
+fn file(root: &Path, device: &str) -> PathBuf {
+    folder(root).join(format!("{device}.json"))
+}
+
+fn write(root: &Path, device: &str, state: &State) {
+    for folder in [root.join(AQUILUM_FOLDER), folder(root)] {
+        let _ = std::fs::create_dir(folder);
+    }
+    crate::state_file::save(&file(root, device), state, "память базы");
 }
 
 impl State {
-    fn load(root: &Path) -> Self {
-        let mut state: State = crate::state_file::load(&file(root)).unwrap_or_default();
-        let trash = trash_path(root);
-        let kept = |path: &str| absolute(root, path).exists() || absolute(&trash, path).exists();
-        state.expanded.retain(|path| kept(path));
-        state.decor.values_mut().for_each(|names| names.retain(|path, _| kept(path)));
+    fn load(root: &Path, device: &str) -> Self {
+        let mut state: State = crate::state_file::load(&file(root, device)).unwrap_or_default();
+        state.expanded.retain(|path| absolute(root, path).exists());
+        if let Some(open) = state.decor.get_mut(&Decor::Properties) {
+            open.retain(|path, _| absolute(root, path).exists());
+        }
         state
     }
 }
 
 impl Memory {
-    pub fn open(root: Option<&Path>) -> Self {
+    pub fn open(root: Option<&Path>, data_dir: &Path, device: &str) -> Self {
         crate::disk::wait();
-        let state = root.map(State::load).unwrap_or_default();
-        Memory(Arc::new(Kept { root: root.map(Path::to_path_buf), state: Mutex::new(state), queued: AtomicBool::new(false) }))
+        split(data_dir, device);
+        let state = root.map(|root| State::load(root, device)).unwrap_or_default();
+        Memory(Arc::new(Kept { root: root.map(Path::to_path_buf), device: device.to_owned(), state: Mutex::new(state), queued: AtomicBool::new(false) }))
     }
 
     pub fn root(&self) -> Option<&Path> {
@@ -94,7 +101,7 @@ impl Memory {
         self.0.queued.store(false, Ordering::Release);
         let state = self.state().clone();
         if let Some(root) = self.root() {
-            write(root, &state);
+            write(root, &self.0.device, &state);
         }
     }
 }

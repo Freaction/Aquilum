@@ -44,7 +44,7 @@ impl App {
         self.workspace.root = path.clone();
         self.files_undo = crate::file_ops::Journal::default();
         self.tree.keep_offset();
-        let memory = crate::memory::Memory::open(path.as_deref());
+        let memory = self.workspace.memory();
         (self.session, self.tabs) = match path.as_deref().and_then(|path| Session::open(&self.workspace.core, path)) {
             Some((session, tabs)) => (Some(session), tabs),
             None => (None, Tabs::default()),

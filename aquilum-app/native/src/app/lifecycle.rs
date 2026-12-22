@@ -69,6 +69,7 @@ impl App {
 
     pub fn shutdown(&mut self) {
         self.persist();
+        self.dictation.leave();
         for chore in self.chores.drain(..) {
             let _ = chore.join();
         }

@@ -1,5 +1,5 @@
 use super::catalog::{Engine, Model, Tier, DRAFT, ECHO, ENGINE, ENGINE_FOLDER, FINAL, VAD};
-use super::fetch::fetch;
+use super::fetch::{fetch, part};
 use super::unpack::unpack;
 use crate::web_agent::{agent, TRANSFER_TIMEOUT};
 use std::fs;
@@ -39,12 +39,22 @@ pub fn missing_bytes(root: &Path, tier: Tier) -> u64 {
 
 pub fn install(root: &Path, tier: Tier, progress: &mut dyn FnMut(u64, u64), cancel: &AtomicBool) -> Result<(), Failure> {
     let result = download(root, tier, progress, cancel);
-    if result.is_err() {
-        tidy(root);
-    } else if tier == Tier::Light {
-        remove_folder(&root.join(FINAL.folder)).map_err(Failure::Disk)?;
+    match &result {
+        Ok(()) => {
+            if tier == Tier::Light {
+                remove_folder(&root.join(FINAL.folder)).map_err(Failure::Disk)?;
+            }
+            tidy(root);
+        }
+        Err(Failure::Disk(error)) if error.kind() == ErrorKind::StorageFull => tidy(root),
+        Err(_) => {}
     }
     result
+}
+
+pub fn unfinished(root: &Path, tier: Tier) -> bool {
+    let engine = ENGINE.as_ref().is_some_and(|engine| root.join(ENGINE_FOLDER).exists() && !engine_ready(root, engine));
+    engine || tier.models().into_iter().any(|model| root.join(model.folder).exists() && !model_ready(root, model))
 }
 
 pub fn remove(root: &Path) -> io::Result<()> {
@@ -77,25 +87,38 @@ fn download(root: &Path, tier: Tier, progress: &mut dyn FnMut(u64, u64), cancel:
     let engine = ENGINE.as_ref().ok_or(Failure::Unsupported)?;
     let total = missing_bytes(root, tier);
     let agent = agent("speech", TRANSFER_TIMEOUT);
-    let mut done = 0;
-    let mut step = |bytes: u64| {
-        done += bytes;
-        progress(done, total);
+    for model in tier.models() {
+        clear(&root.join(model.folder), model).map_err(Failure::Disk)?;
+    }
+    let mut before = 0;
+    let mut load = |url: &str, target: &Path, sha256: &str, bytes: u64| {
+        fetch(&agent, url, target, sha256, bytes, &mut |done| progress(before + done, total), cancel)?;
+        before += bytes;
+        Ok(())
     };
     if let Some(source) = engine.archive.as_ref().filter(|_| !engine_ready(root, engine)) {
         let dir = root.join(ENGINE_FOLDER);
         fs::create_dir_all(&dir).map_err(Failure::Disk)?;
         let archive = dir.join(ARCHIVE);
-        fetch(&agent, &source.url(), &archive, source.sha256, &mut step, cancel)?;
+        load(&source.url(), &archive, source.sha256, source.bytes)?;
         let unpacked = unpack(&archive, source.folder, engine.files(), &dir);
         fs::remove_file(&archive).map_err(Failure::Disk)?;
         unpacked.map_err(Failure::Disk)?;
     }
     for model in tier.models() {
         let dir = root.join(model.folder);
-        fs::create_dir_all(&dir).map_err(Failure::Disk)?;
         for item in model.files.iter().filter(|item| !present(&dir.join(item.name), item.bytes)) {
-            fetch(&agent, &model.url(item), &dir.join(item.name), item.sha256, &mut step, cancel)?;
+            load(&model.url(item), &dir.join(item.name), item.sha256, item.bytes)?;
+        }
+    }
+    Ok(())
+}
+
+fn clear(dir: &Path, model: &Model) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    for file in fs::read_dir(dir)?.flatten().map(|entry| entry.path()) {
+        if !model.files.iter().map(|item| dir.join(item.name)).any(|name| file == name || file == part(&name)) {
+            fs::remove_file(file)?;
         }
     }
     Ok(())
@@ -112,7 +135,7 @@ fn engine_ready(root: &Path, engine: &Engine) -> bool {
     engine.archive.is_none() || engine.files().iter().all(|library| present(&root.join(ENGINE_FOLDER).join(library.name), library.bytes))
 }
 
-fn model_ready(root: &Path, model: &Model) -> bool {
+pub(super) fn model_ready(root: &Path, model: &Model) -> bool {
     model.files.iter().all(|item| present(&root.join(model.folder).join(item.name), item.bytes))
 }
 

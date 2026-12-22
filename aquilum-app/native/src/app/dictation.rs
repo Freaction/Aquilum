@@ -101,7 +101,7 @@ impl App {
         }
         let Some(editor) = self.note_ids.as_ref().map(|ids| ids.body).filter(|_| self.note.is_some()) else { return };
         root.focus_on(Some(editor.id()));
-        self.spoken.error = None;
+        self.spoken.error = self.missing_model();
         self.attach_dictation(root, editor);
         self.start_dictation(root);
     }

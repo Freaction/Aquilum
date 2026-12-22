@@ -2,8 +2,7 @@ use super::*;
 
 impl App {
     pub fn new(workspace: Workspace, initial_text: String) -> Self {
-        crate::memory::split(&workspace.data_dir);
-        let memory = crate::memory::Memory::open(workspace.root.as_deref());
+        let memory = workspace.memory();
         let interface = Interface::load(&workspace.data_dir);
         let (session, tabs) = match workspace.root.as_deref().and_then(|root| Session::open(&workspace.core, root)) {
             Some((session, tabs)) => (Some(session), tabs),
@@ -107,6 +106,7 @@ impl App {
         } else if auto_update {
             app.updater.install();
         }
+        app.load_dictation(crate::dictation::Dictation::resume);
         app.refresh_home();
         app.clean_up();
         app

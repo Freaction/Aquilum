@@ -1,12 +1,13 @@
 use super::{App, Popup, Source};
 use crate::app::MenuCommand;
-use crate::dictation::Chosen;
+use crate::dictation::{Chosen, Dictation};
 use crate::i18n::t;
 use crate::ui::menu::Menu;
 use crate::ui::settings::schema::DictationState;
 use aquilum_core::speech::Tier;
 use masonry::app::RenderRoot;
 use masonry::core::WidgetId;
+use std::thread::JoinHandle;
 
 impl App {
     pub(in crate::app) fn chosen_devices(&self) -> Chosen {
@@ -14,12 +15,27 @@ impl App {
         Chosen { microphone: config.microphone, playback: config.playback }
     }
 
+    fn chosen_model(&self) -> Tier {
+        Tier::from_key(&self.workspace.core.settings.get_config().dictation.model)
+    }
+
+    pub(in crate::app) fn load_dictation(&mut self, load: fn(&mut Dictation, Tier) -> Option<JoinHandle<()>>) {
+        let tier = self.chosen_model();
+        let job = load(&mut self.dictation, tier);
+        self.own(job);
+        self.spoken.track_download(self.dictation.progress());
+    }
+
+    pub(in crate::app) fn missing_model(&self) -> Option<String> {
+        (self.dictation.missing(self.chosen_model()) > 0).then(|| t("dictation.missingModel"))
+    }
+
     pub(in crate::app) fn dictation_state(&self) -> DictationState {
         DictationState {
             installed: self.dictation.installed(),
             progress: self.dictation.progress(),
             disk: self.dictation.disk(),
-            missing: self.dictation.missing(Tier::from_key(&self.workspace.core.settings.get_config().dictation.model)),
+            missing: self.dictation.missing(self.chosen_model()),
             devices: self.dictation.audio_devices(),
         }
     }

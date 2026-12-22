@@ -1,6 +1,6 @@
 use super::catalog::Library;
 use super::unpack::unpack;
-use super::{installed, missing_bytes, tidy, Tier};
+use super::{installed, missing_bytes, tidy, unfinished, Tier};
 use bzip2::write::BzEncoder;
 use std::fs;
 use std::path::Path;
@@ -17,6 +17,17 @@ fn archive(path: &Path, files: &[(&str, usize)]) {
         builder.append_data(&mut header, format!("pack/lib/{name}"), data.as_slice()).unwrap();
     }
     builder.into_inner().unwrap().finish().unwrap();
+}
+
+fn sized(root: &Path, folder: &str, name: &str, bytes: u64) {
+    fs::create_dir_all(root.join(folder)).unwrap();
+    fs::File::create(root.join(folder).join(name)).unwrap().set_len(bytes).unwrap();
+}
+
+fn light(root: &Path) {
+    for model in Tier::Light.models() {
+        model.files.iter().for_each(|item| sized(root, model.folder, item.name, item.bytes));
+    }
 }
 
 #[test]
@@ -80,33 +91,25 @@ fn an_unfinished_download_or_an_old_draft_is_cleared_away_entirely() {
 
 #[test]
 fn cleanup_keeps_the_draft_and_drops_an_outdated_accurate_model() {
-    use super::catalog::{DRAFT, ECHO, ECHO_NEEDED, ENGINE, ENGINE_FOLDER, FINAL, VAD};
+    use super::catalog::{ENGINE, ENGINE_FOLDER, FINAL};
     let Some(engine) = ENGINE.as_ref() else { return };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let sized = |folder: &str, name: &str, bytes: u64| {
-        fs::create_dir_all(root.join(folder)).unwrap();
-        fs::File::create(root.join(folder).join(name)).unwrap().set_len(bytes).unwrap();
-    };
     for item in engine.files() {
-        sized(ENGINE_FOLDER, item.name, item.bytes);
+        sized(root, ENGINE_FOLDER, item.name, item.bytes);
     }
-    sized("vosk", "model.conf", 1_024);
-    for model in [&DRAFT, &VAD].into_iter().chain(ECHO_NEEDED.then_some(&ECHO)) {
-        for item in model.files {
-            sized(model.folder, item.name, item.bytes);
-        }
-    }
+    sized(root, "removed", "model.conf", 1_024);
+    light(root);
     for item in FINAL.files {
-        sized(FINAL.folder, item.name, item.bytes + 1);
+        sized(root, FINAL.folder, item.name, item.bytes + 1);
     }
     assert_eq!(installed(root), Some(Tier::Light));
     tidy(root);
     assert_eq!(installed(root), Some(Tier::Light));
     assert!(!root.join(FINAL.folder).exists());
-    assert!(!root.join("vosk").exists(), "папка убранной из каталога модели осталась на диске");
+    assert!(!root.join("removed").exists(), "папка убранной из каталога модели осталась на диске");
     for item in FINAL.files {
-        sized(FINAL.folder, item.name, item.bytes);
+        sized(root, FINAL.folder, item.name, item.bytes);
     }
     tidy(root);
     assert_eq!(installed(root), Some(Tier::Accurate));
@@ -115,4 +118,29 @@ fn cleanup_keeps_the_draft_and_drops_an_outdated_accurate_model() {
     tidy(root);
     assert_eq!(installed(root), engine.archive.is_none().then_some(Tier::Accurate));
     assert_eq!(missing_bytes(root, Tier::Accurate), engine.archive.as_ref().map_or(0, |archive| archive.bytes), "без движка стёрлись модели");
+}
+
+#[test]
+fn a_restart_finds_the_download_it_interrupted() {
+    use super::catalog::FINAL;
+    let encoder = &FINAL.files[0];
+    let part = format!("{}.part", encoder.name);
+    let whole: Vec<(&str, u64)> = FINAL.files.iter().map(|item| (item.name, item.bytes)).collect();
+    let cases: [(&str, bool, &[(&str, u64)], [bool; 2]); 7] = [
+        ("ничего не ставили", false, &[], [false, false]),
+        ("стоит лёгкая, точную не качали", true, &[], [false, false]),
+        ("оборвался первый файл точной", true, &[(&part, 1_000)], [false, true]),
+        ("оборвалось между файлами", true, &[(encoder.name, encoder.bytes)], [false, true]),
+        ("файл точной от прошлой версии", true, &[(encoder.name, encoder.bytes + 1)], [false, true]),
+        ("оборвалась самая первая загрузка", false, &[(&part, 1_000)], [false, true]),
+        ("всё докачано", true, &whole, [false, false]),
+    ];
+    for (name, ready, files, expected) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        if ready {
+            light(dir.path());
+        }
+        files.iter().for_each(|&(file, bytes)| sized(dir.path(), FINAL.folder, file, bytes));
+        assert_eq!(Tier::ALL.map(|tier| unfinished(dir.path(), tier)), expected, "{name}");
+    }
 }

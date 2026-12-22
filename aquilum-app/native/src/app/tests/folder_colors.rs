@@ -45,7 +45,7 @@ fn folder_menu_opens_the_palette_on_hover_and_paints_the_folder() {
     h.act(layer, MenuChoice::Sub(color, 3));
     assert_eq!(h.app.tree.decor(Decor::Color, &folder), Some("green"));
     assert!(h.app.popup.is_none(), "меню осталось после выбора цвета");
-    let reopened = FileTree::new(crate::memory::Memory::open(Some(h.vault.path())), None, std::sync::Arc::new(|| {}));
+    let reopened = FileTree::new(h.app.workspace.memory(), None, std::sync::Arc::new(|| {}));
     assert_eq!(reopened.decor(Decor::Color, &folder), Some("green"), "цвет не сохранился");
     let layer = open_menu(&mut h, &folder);
     h.act(layer, MenuChoice::Hover(color));
@@ -74,7 +74,7 @@ fn a_file_gets_a_color_and_an_icon_from_its_own_submenus() {
     let cells = icon_grid(h.root.get_widget(layer).unwrap()).expect("сетка иконок");
     let _ = h.click(cells.x0 + 8.0, cells.y0 + 8.0);
     assert_eq!((h.app.tree.decor(Decor::Color, &note), h.app.tree.decor(Decor::Icon, &note)), (Some("blue"), Some("star")), "поиск «звезда» не дал звезду первой");
-    let reopened = FileTree::new(crate::memory::Memory::open(Some(h.vault.path())), None, std::sync::Arc::new(|| {}));
+    let reopened = FileTree::new(h.app.workspace.memory(), None, std::sync::Arc::new(|| {}));
     assert_eq!(reopened.decor(Decor::Icon, &note), Some("star"), "иконка не сохранилась");
     let layer = open_menu(&mut h, &note);
     h.act(layer, MenuChoice::Sub(symbol, 0));

@@ -20,6 +20,7 @@ pub enum Progress {
 pub(super) struct Downloads {
     progress: Arc<Mutex<Progress>>,
     cancel: Arc<AtomicBool>,
+    discard: Arc<AtomicBool>,
 }
 
 impl Downloads {
@@ -32,7 +33,8 @@ impl Downloads {
             return None;
         }
         self.cancel.store(false, Ordering::Relaxed);
-        let (progress, cancel) = (Arc::clone(&self.progress), Arc::clone(&self.cancel));
+        self.discard.store(false, Ordering::Relaxed);
+        let (progress, cancel, discard) = (Arc::clone(&self.progress), Arc::clone(&self.cancel), Arc::clone(&self.discard));
         let set = move |value: Progress| {
             *progress.lock().unwrap_or_else(|e| e.into_inner()) = value;
             wake();
@@ -48,6 +50,9 @@ impl Downloads {
                 }
             };
             let result = speech::install(&root, tier, &mut step, &cancel);
+            if discard.load(Ordering::Relaxed) {
+                speech::tidy(&root);
+            }
             set(match result {
                 Ok(()) | Err(Failure::Cancelled) => Progress::Idle,
                 Err(failure) => Progress::Failed(describe(failure)),
@@ -63,13 +68,18 @@ impl Downloads {
     }
 
     pub(super) fn cancel(&self) {
+        self.discard.store(true, Ordering::Relaxed);
+        self.stop();
+    }
+
+    pub(super) fn stop(&self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
 }
 
 impl Drop for Downloads {
     fn drop(&mut self) {
-        self.cancel();
+        self.stop();
     }
 }
 

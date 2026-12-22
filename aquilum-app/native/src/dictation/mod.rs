@@ -32,9 +32,7 @@ pub struct Dictation {
 
 impl Dictation {
     pub fn new(data_dir: &Path, wake: Wake) -> Dictation {
-        let root = speech::root(data_dir);
-        speech::tidy(&root);
-        Dictation { root, wake, downloads: download::Downloads::default(), watch: devices::Watch::default(), shared: Arc::default(), worker: None }
+        Dictation { root: speech::root(data_dir), wake, downloads: download::Downloads::default(), watch: devices::Watch::default(), shared: Arc::default(), worker: None }
     }
 
     pub fn watch(&self, on: bool) {
@@ -60,6 +58,18 @@ impl Dictation {
     pub fn download(&mut self, tier: Tier) -> Option<JoinHandle<()>> {
         self.close();
         self.downloads.start(self.root.clone(), tier, Arc::clone(&self.wake))
+    }
+
+    pub fn resume(&mut self, tier: Tier) -> Option<JoinHandle<()>> {
+        if speech::unfinished(&self.root, tier) {
+            return self.download(tier);
+        }
+        speech::tidy(&self.root);
+        None
+    }
+
+    pub fn leave(&self) {
+        self.downloads.stop();
     }
 
     pub fn cancel(&self) {

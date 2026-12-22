@@ -1,4 +1,5 @@
 use super::engine::Fine;
+use super::merge::merged;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -30,7 +31,7 @@ impl Finals {
                     Job::Terms(terms) => if let Some(fine) = &mut fine { fine.set_terms(&terms) },
                     Job::Phrase(round, ..) if round != current.load(Ordering::Relaxed) => {}
                     Job::Phrase(round, channel, audio, draft) => {
-                        let text = match &fine { Some(fine) => kept(fine.transcribe(&audio), draft), None => draft };
+                        let text = match &fine { Some(fine) => merged(fine.transcribe(&audio), draft), None => draft };
                         if finished.send((round, channel, text)).is_err() { return; }
                     }
                 }
@@ -72,11 +73,6 @@ impl Finals {
     }
 }
 
-fn kept(fine: String, draft: String) -> String {
-    let words = |text: &str| text.split_whitespace().filter(|word| word.chars().any(char::is_alphanumeric)).count();
-    if words(&fine) * 5 < words(&draft) * 3 { draft } else { fine }
-}
-
 impl Drop for Finals {
     fn drop(&mut self) {
         drop(self.jobs.take());
@@ -106,28 +102,5 @@ mod tests {
         assert!(finals.transcribe(0, vec![0.0; 16], "три".into()));
         finals.discard();
         assert!(finals.rest().is_empty());
-    }
-
-    #[test]
-    fn a_draft_stays_when_the_accurate_model_lost_much_of_it() {
-        let cases = [
-            ("", "Делаю pull request, потом commit и push.", false),
-            ("   ", "Нет.", false),
-            ("—", "Нет, подожди.", false),
-            ("Почему пытаешься текст?", "Почему ты не пытаешься во втором текст?", false),
-            ("Почему можно нормально распознать предложение?", "Я говорю с малыми предложениями, почему можно нормально распознать это предложение.", false),
-            ("Подожди.", "Нет, подожди.", false),
-            ("Что такое несёшь?", "Ты что такое несёшь?", true),
-            ("Раз два три", "Раз два три четыре пять", true),
-            ("Раз два", "Раз два три четыре пять", false),
-            ("Проверяем диктовку.", "Проверяем диктовку.", true),
-            ("Добрый день, проверяем диктовку в приложении.", "Добрый день.", true),
-            ("Да.", "", true),
-            ("", "", true),
-            ("Короче, дедлайн в пятницу — митинг в 3 часа.", "Короче, дедлайн в пятницу, митинг, 3 часа.", true),
-        ];
-        for (fine, draft, accurate) in cases {
-            assert_eq!(kept(fine.to_owned(), draft.to_owned()), if accurate { fine } else { draft }, "{fine:?} {draft:?}");
-        }
     }
 }
