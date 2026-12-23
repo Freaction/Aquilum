@@ -18,6 +18,7 @@ pub(in crate::app) enum Picked {
     Book(PathBuf, Option<PathBuf>),
     Pdf(PathBuf, crate::native_dialog::Destination),
     Exported(Result<(), String>),
+    Stats(String, aquilum_core::text::cancel::Cancel),
     Dictionaries((Vec<crate::spelling::Listed>, Option<String>), bool),
     #[cfg(any(target_os = "android", test))]
     Shared(Option<String>, String, Vec<PathBuf>),
@@ -125,10 +126,11 @@ impl App {
             }
             Picked::Pdf(note, dest) if current(&note) => self.write_pdf(root, dest),
             Picked::Exported(written) => self.pdf_written(root, written),
+            Picked::Stats(text, cancel) if !cancel.is_cancelled() => self.show_stats(root, text),
             Picked::Dictionaries(listed, changed) => self.respelled(root, listed, changed),
             #[cfg(any(target_os = "android", test))]
             Picked::Shared(title, text, files) => return self.save_shared(root, title.as_deref(), &text, &files),
-            Picked::PageCover(..) | Picked::BookCover(..) | Picked::Attachment(..) | Picked::Pdf(..) => {}
+            Picked::PageCover(..) | Picked::BookCover(..) | Picked::Attachment(..) | Picked::Pdf(..) | Picked::Stats(..) => {}
         }
         false
     }

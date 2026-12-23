@@ -5,24 +5,12 @@ impl GraphView {
         let total = graph.len();
         let first = if self.visible < total { t_with("graph.notesVisible", &[("visible", &self.visible.to_string()), ("total", &total.to_string())]) } else { plural("graph.notes", total as u64) };
         let parts = [first, plural("graph.edges", graph.edges.len() as u64), t_with("graph.scale", &[("scale", &format!("{:.2}", self.camera.scale))])];
-        self.pill(ctx, painter, &parts);
+        self.paint_facts(ctx, painter, parts.join(Facts::GAP));
     }
 
-    pub(super) fn pill(&mut self, ctx: &mut PaintCtx<'_>, painter: &mut Painter<'_>, parts: &[String]) {
-        let tm = theme::current();
-        let line = (f64::from(theme::ui_font_settings().size) * number::FONT_LINE_HEIGHT_NORMAL).round();
-        self.status_lines.resize_with(parts.len(), Line::default);
-        let widths: Vec<f64> = parts.iter().zip(&mut self.status_lines).map(|(text, cache)| f64::from(cache.layout(ctx, text, f64::MAX, Style::ui(line)).width()).ceil()).collect();
-        let width = widths.iter().sum::<f64>() + size::SPACE_12 * (widths.len().saturating_sub(1)) as f64 + size::SPACE_8 * 2.0;
-        let height = line + size::SPACE_4 * 2.0;
-        let rect = Rect::new(size::SPACE_12, self.size.height - size::SPACE_12 - height, size::SPACE_12 + width, self.size.height - size::SPACE_12);
-        painter.fill(RoundedRect::from_rect(rect, size::ROUNDED_SM), tm.graph_status_bg).draw();
-        let mut x = rect.x0 + size::SPACE_8;
-        for ((text, cache), w) in parts.iter().zip(&mut self.status_lines).zip(widths) {
-            let layout = cache.layout(ctx, text, f64::MAX, Style::ui(line));
-            render_text(painter, Affine::translate((x, rect.y0 + size::SPACE_4)), layout, &[tm.graph_status_fg.into()], true);
-            x += w + size::SPACE_12;
-        }
+    pub(super) fn paint_facts(&mut self, ctx: &mut PaintCtx<'_>, painter: &mut Painter<'_>, text: String) {
+        self.facts.text = text;
+        self.facts.draw(ctx, painter, Point::new(Facts::INSET, self.size.height - Facts::INSET - Facts::HEIGHT));
     }
 
     pub(super) fn paint_notice(&mut self, ctx: &mut PaintCtx<'_>, painter: &mut Painter<'_>, title: &str, description: Option<&str>, action: Option<&str>) {

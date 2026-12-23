@@ -110,7 +110,7 @@ impl TextEditor {
             }
             PointerEvent::Move(PointerUpdate { current, pointer: device, .. }) => {
                 let point = ctx.local_position(current.position);
-                if self.media_move(ctx, point, pointer::reach(device.pointer_type)) || self.table_move(ctx, point, !current.buttons.is_empty()) || self.bar_drag(ctx, point) {
+                if self.media_move(ctx, point, pointer::reach(device.pointer_type)) || self.table_move(ctx, point, !current.buttons.is_empty(), device.pointer_type) || self.bar_drag(ctx, point) {
                     ctx.set_handled();
                     return;
                 }
@@ -143,7 +143,7 @@ impl TextEditor {
                 let point = ctx.local_position(scroll.state.position);
                 let d = crate::ui::scroll::pixels(&scroll.delta, ctx.scale_factor(), ctx.content_box().width());
                 let dx = crate::ui::scroll::sideways(d, pointer::sideways(scroll.state.modifiers));
-                if dx != 0.0 && (self.table_scroll(ctx, point, -dx) || self.block_scroll(ctx, point, -dx)) {
+                if dx != 0.0 && (self.table_scroll(ctx, point, -dx, scroll.pointer.pointer_type) || self.block_scroll(ctx, point, -dx)) {
                     ctx.set_handled();
                 }
             }

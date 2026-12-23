@@ -62,7 +62,9 @@ fn a_finger_takes_the_bar_of_another_table_while_a_cell_is_open() {
     open(&mut root, 12);
     root.handle_pointer_event(moved(TOUCH, pointer_at(at.x, at.y, 1.0)));
     assert!(crate::ui::keymap::pointer::thumb(root.cursor_icon()), "палец над ползунком соседней таблицы видит {:?}", root.cursor_icon());
-    assert_eq!(root.get_widget_with_tag(TAG).unwrap().inner().hovered_table(), Some(0), "соседняя таблица не подсвечена под указателем");
+    assert_eq!(root.get_widget_with_tag(TAG).unwrap().inner().hovered_table(), None, "палец оставил наведение на таблице");
+    root.handle_pointer_event(moved(MOUSE, pointer_at(at.x, at.y, 1.0)));
+    assert_eq!(root.get_widget_with_tag(TAG).unwrap().inner().hovered_table(), Some(0), "соседняя таблица не подсвечена под мышью");
     assert!(in_cell(&root), "наведение на соседнюю таблицу закрыло ячейку");
 }
 
@@ -111,4 +113,30 @@ fn a_finger_takes_columns_rows_and_borders_only_after_a_hold() {
     assert_eq!(probe.seen(), Vec::<String>::new(), "после переноса открылось меню");
     hold_touch(&mut root, (wide.x, wide.y), (wide.x + 40.0, wide.y));
     assert!(text(&root).contains("[190,150]"), "удержанная граница не сдвинулась: {}", text(&root));
+}
+
+#[test]
+fn a_border_lights_up_under_the_mouse_or_a_held_finger_but_never_while_a_finger_scrolls() {
+    let lit = |root: &RenderRoot| root.get_widget_with_tag(TAG).unwrap().inner().table_line();
+    for (scroll, expected) in [(wheel as fn(&mut RenderRoot, (f64, f64), (f64, f64)), true), (swipe, false)] {
+        let (mut root, _) = bench(NOTE);
+        let mut seen = false;
+        for _ in 0..60 {
+            scroll(&mut root, (300.0, 50.0), (-10.0, 0.0));
+            seen |= lit(&root);
+        }
+        assert_eq!(seen, expected, "граница под указателем подсвечена не так при прокрутке");
+    }
+    let (mut root, _) = bench(GRID);
+    let cell = root.get_widget_with_tag(TAG).unwrap().inner().cell_rects()[0].2;
+    let border = crate::ui::tokens::size::EDITOR_TABLE_CELL_PADDING;
+    for at in [Point::new(cell.x1 + border, cell.center().y), Point::new(cell.center().x, cell.y1 + border)] {
+        let state = PointerState { count: 0, ..pointer_at(at.x, at.y, 1.0) };
+        root.handle_pointer_event(moved(TOUCH, state.clone()));
+        assert!(!lit(&root), "граница подсвечена до удержания");
+        root.handle_pointer_event(PointerEvent::Down(PointerButtonEvent { pointer: TOUCH, button: Some(PointerButton::Primary), state: state.clone() }));
+        assert!(lit(&root), "взятая пальцем граница не подсвечена");
+        root.handle_pointer_event(PointerEvent::Up(PointerButtonEvent { pointer: TOUCH, button: Some(PointerButton::Primary), state }));
+        assert!(!lit(&root), "отпущенная граница осталась подсвеченной");
+    }
 }

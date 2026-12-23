@@ -116,3 +116,20 @@ fn a_printed_table_takes_the_whole_page_and_keeps_its_proportions() {
     }
     span(&table("| a | b |\n| --- | --- |\n| 1 | 2 |").layout(686.0, None, true, &mut Blank), 686.0);
 }
+
+#[test]
+fn the_scrollbar_stands_apart_from_the_add_row_button_and_is_taken_from_the_whole_gap_around_it() {
+    use super::view::Hit;
+    use masonry::kurbo::Point;
+    let view = blank_view(&table(&format!("|{}\n|{}\n|{}", " a |".repeat(10), " --- |".repeat(10), " 1 |".repeat(10))));
+    let track = view.bar_track().unwrap();
+    for scroll in [0.0, view.max_scroll() / 2.0, view.max_scroll()] {
+        let at = |x: f64, y: f64| view.hit(Point::new(x, y), scroll, crate::ui::keymap::gesture::GRIP);
+        let x = (0..500).map(f64::from).find(|x| at(*x, track.center().y) == Hit::Thumb).unwrap() + 10.0;
+        let add = (0..).map(|y| track.y0 - f64::from(y)).find(|y| at(x, *y) == Hit::AddRow).unwrap();
+        assert!(track.y0 - add >= 4.0, "между кнопкой и полосой {}", track.y0 - add);
+        let grab = (0..).map(|y| add + 1.0 + f64::from(y)).take_while(|y| *y < track.y1 + 4.0).inspect(|y| assert_eq!(at(x, *y), Hit::Thumb, "ползунок не взялся на высоте {y}")).count();
+        assert!(grab >= 20, "ползунок берётся на высоте {grab}");
+    }
+    assert!(!matches!(view.hit(Point::new(track.x1 - 2.0, track.y0 - 2.0), 0.0, 0.0), Hit::Bar | Hit::Thumb | Hit::AddRow), "пустой отступ листает таблицу");
+}

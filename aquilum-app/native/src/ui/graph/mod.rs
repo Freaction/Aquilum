@@ -4,14 +4,14 @@ use std::time::{Duration, Instant};
 
 use masonry::core::{BrushIndex, EventCtx, PaintCtx, PointerEvent, PointerScrollEvent, ScrollDelta, Widget, WidgetPod, render_text};
 use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, Point, Rect, RoundedRect, Size, Vec2};
+use masonry::kurbo::{Affine, Point, Rect, Size, Vec2};
 use masonry::parley::{FontContext, Layout, LayoutContext, StyleProperty};
 use masonry::peniko::{Color, ImageBrush};
 
 use super::text::{Line, Style};
 use super::theme;
 use super::tokens::{number, size};
-use super::widgets::{ControlSize, Look, Variant, paint_button};
+use super::widgets::{ControlSize, Facts, Look, Variant, paint_button};
 use crate::graph::camera::{Camera, approach};
 use crate::graph::raster::{self, Sprite, Stamp};
 use crate::graph::{self, Graph};
@@ -116,7 +116,7 @@ pub struct GraphView {
     sprites: HashMap<usize, Sprite>,
     sprite_scale: f64,
     moved_at: Option<Instant>,
-    status_lines: Vec<Line>,
+    facts: Facts,
     notice: [Line; 2],
     pub(super) action_rect: Option<Rect>,
     over_action: bool,

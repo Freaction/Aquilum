@@ -150,3 +150,15 @@ fn the_padding_of_a_cell_puts_the_caret_into_the_nearest_line() {
         }
     }
 }
+
+#[test]
+fn a_finger_adds_a_row_only_with_a_button_it_can_see() {
+    let (mut root, _) = bench(GRID);
+    let cell = root.get_widget_with_tag(TAG).unwrap().inner().cell_rects()[4].2;
+    let below = (cell.center().x, cell.y1 + crate::ui::tokens::size::EDITOR_TABLE_CELL_PADDING + 12.0);
+    tap_touch(&mut root, below.0, below.1);
+    assert_eq!(text(&root), GRID, "касание пустого места под таблицей добавило строку");
+    tap_touch(&mut root, cell.center().x, cell.center().y);
+    tap_touch(&mut root, below.0, below.1);
+    assert_ne!(text(&root), GRID, "видимая кнопка не добавила строку");
+}

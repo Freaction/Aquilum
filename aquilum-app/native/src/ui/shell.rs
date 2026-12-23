@@ -1,9 +1,10 @@
+mod dock;
 mod scrim;
 mod stage;
 
 use masonry::app::RenderRoot;
 use masonry::core::{NewWidget, PropertySet, Widget, WidgetId};
-use masonry::layout::{Dim, UnitPoint};
+use masonry::layout::UnitPoint;
 use masonry::properties::Dimensions;
 use masonry::properties::types::CrossAxisAlignment;
 use masonry::widgets::{ChildAlignment, Flex, IndexedStack, SizedBox, ZStack};
@@ -15,9 +16,10 @@ use super::rail::rail;
 use super::sidebar::sidebar;
 use super::settings::controls::DropdownButton;
 use super::titlebar::TabStrip;
-use super::widgets::{Collapse, Slot};
+use super::widgets::{Collapse, Facts, Slot};
 use super::{backlinks, style, workspaces};
 use crate::interface::Screen;
+use dock::Dock;
 use stage::Stage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +45,7 @@ pub struct Chrome {
     pub panel_parts: backlinks::Panel,
     pub pages: Handle<IndexedStack>,
     pub dictation: Handle<Slot>,
+    pub facts: Handle<Facts>,
     pub version_page: Handle<Slot>,
     pub create_note: WidgetId,
     pub open_file: WidgetId,
@@ -126,9 +129,9 @@ pub fn root(tree: NewWidget<impl Widget>, parts: RootParts<'_>) -> (NewWidget<im
     let pages = IndexedStack::new().with(note_page).with(empty).with(version_page).with(no_vault).with(graph_page).with(reader_page).with_active_child(page as usize);
     let pages = NewWidget::new(pages).with_props(PropertySet::new().with(Dimensions::STRETCH));
     let pages_handle = Handle::of(&pages);
-    let dictation = Slot::fit(dictation).with_props(PropertySet::new().with(Dimensions::new(Dim::Stretch, Dim::MaxContent)));
-    let dictation_handle = Handle::of(&dictation);
-    let content = NewWidget::new(ZStack::new().with(pages, ChildAlignment::ParentAligned).with(dictation, UnitPoint::BOTTOM));
+    let (facts, dictation) = (NewWidget::new(Facts::new()), Slot::fit(dictation));
+    let (facts_handle, dictation_handle) = (Handle::of(&facts), Handle::of(&dictation));
+    let content = NewWidget::new(ZStack::new().with(pages, ChildAlignment::ParentAligned).with(Dock::new(facts, dictation), UnitPoint::BOTTOM));
     let notice = Slot::fit(NewWidget::new(SizedBox::empty()).erased());
     let notice_handle = Handle::of(&notice);
     let main = Flex::column()
@@ -154,6 +157,7 @@ pub fn root(tree: NewWidget<impl Widget>, parts: RootParts<'_>) -> (NewWidget<im
         panel_parts,
         pages: pages_handle,
         dictation: dictation_handle,
+        facts: facts_handle,
         version_page: version_handle,
         create_note,
         open_file,

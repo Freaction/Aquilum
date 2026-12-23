@@ -8,9 +8,13 @@ impl TableView {
         let (n, m) = (self.ys.len() - 1, self.xs.len() - 1);
         let tx = self.table_x(scroll_x);
         let table_bottom = TOP + self.ys[n];
-        if self.bar_track().is_some_and(|t| t.contains(p)) {
-            let thumb = self.bar_span(scroll_x).is_some_and(|span| Scrollbar::new(Axis::Horizontal).over(p, &span));
-            return if thumb { Hit::Thumb } else { Hit::Bar };
+        if let Some(span) = self.bar_span(scroll_x) {
+            if Scrollbar::new(Axis::Horizontal).over(p, &span) {
+                return Hit::Thumb;
+            }
+            if span.track.contains(p) {
+                return Hit::Bar;
+            }
         }
         if p.y < PAD_Y - grip || p.y > table_bottom + ADD + grip {
             return Hit::Outside;

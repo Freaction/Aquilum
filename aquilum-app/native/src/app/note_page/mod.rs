@@ -4,6 +4,7 @@ pub mod edit;
 pub mod export;
 pub mod focus;
 pub mod menu;
+pub mod stats;
 pub mod text;
 pub mod view;
 pub mod wide;
@@ -131,6 +132,7 @@ impl App {
         let metadata = note::metadata_widget(self.metadata_state());
         ids.metadata.edit(root, |mut slot| Slot::set_child(&mut slot, metadata));
         self.refresh_outline();
+        self.refresh_stats(root);
     }
 
     pub(in crate::app) fn refresh_note_names(&mut self, root: &mut RenderRoot) {

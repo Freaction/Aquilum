@@ -131,8 +131,17 @@ pub(super) fn wheel(root: &mut RenderRoot, at: (f64, f64), delta: (f64, f64)) {
     let _ = root.redraw();
 }
 
+pub(super) fn swipe(root: &mut RenderRoot, at: (f64, f64), delta: (f64, f64)) {
+    scroll_with(root, TOUCH, at, ScrollDelta::PixelDelta(PhysicalPosition::new(delta.0, delta.1)));
+    let _ = root.redraw();
+}
+
 pub(super) fn turned(root: &mut RenderRoot, at: (f64, f64), delta: ScrollDelta) {
-    root.handle_pointer_event(PointerEvent::Scroll(PointerScrollEvent { pointer: MOUSE, delta, state: pointer_at(at.0, at.1, 1.0) }));
+    scroll_with(root, MOUSE, at, delta);
+}
+
+fn scroll_with(root: &mut RenderRoot, pointer: masonry::core::PointerInfo, at: (f64, f64), delta: ScrollDelta) {
+    root.handle_pointer_event(PointerEvent::Scroll(PointerScrollEvent { pointer, delta, state: pointer_at(at.0, at.1, 1.0) }));
 }
 
 pub(super) fn edit(root: &mut RenderRoot, change: impl FnOnce(&mut WidgetMut<'_, TextEditor>)) {

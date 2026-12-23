@@ -154,6 +154,15 @@ impl Harness {
         }
     }
 
+    pub(super) fn animations_switch(&self) -> masonry::core::WidgetId {
+        self.binding("переключатель анимаций", |b| {
+            let crate::ui::settings::Binding::Switch(crate::ui::settings::schema::Setter::Config(set)) = b else { return false };
+            let mut config = AppConfig::default();
+            set(&mut config, &crate::ui::settings::schema::Value::Bool(false));
+            !config.ui.animations
+        })
+    }
+
     pub(super) fn choose(&mut self, index: usize) -> Outcome {
         let Some(Popup::Settings { menu: Some(menu), .. }) = &self.app.popup else { panic!("список выбора не открыт") };
         let layer = menu.layer;

@@ -46,6 +46,7 @@ impl App {
             panel_key: None,
             panel_generation: 0,
             outline_scan: Default::default(),
+            stats_scan: Default::default(),
             panel_tx,
             panel_rx,
             panel_body: None,

@@ -37,7 +37,7 @@ pub(super) struct OpenMenu {
 }
 
 pub(super) enum Effect {
-    Dictation,
+    Dock,
     None,
     Smart(crate::ui::editor::Smart),
     Rescale,
@@ -121,8 +121,9 @@ impl App {
         self.apply_reader_settings(root);
         match effect {
             Effect::None => Outcome::default(),
-            Effect::Dictation => {
+            Effect::Dock => {
                 self.refresh_dictation_controls(root);
+                self.refresh_stats(root);
                 Outcome::default()
             }
             Effect::Smart(smart) => {

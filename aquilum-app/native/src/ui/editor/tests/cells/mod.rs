@@ -5,7 +5,7 @@ use masonry::core::keyboard::{Key, Modifiers, NamedKey};
 use masonry::core::{NewWidget, PointerButton, PointerButtonEvent, PointerEvent, PointerState};
 use masonry::kurbo::{Point, Rect};
 
-use super::support::{TAG, click, command_key, drag, drag_touch, editor_id, hold_touch, named, press, tap, tap_touch, text, typing};
+use super::support::{TAG, click, command_key, drag, drag_touch, editor_id, hold_touch, named, press, swipe, tap, tap_touch, text, typing, wheel};
 use crate::test_dir::{MOUSE, command, moved, pointer_at};
 use crate::ui::editor::TextEditor;
 use crate::ui::editor::resolve::{Book, Fetch, Grid, Media, Request, Resolver};

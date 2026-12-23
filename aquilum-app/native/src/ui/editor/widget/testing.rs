@@ -15,6 +15,12 @@ impl TextEditor {
         self.table_hover.map(|(start, _)| start)
     }
 
+    pub fn table_line(&self) -> bool {
+        use crate::ui::editor::table::Hit;
+        let hovered = self.table_hover.is_some_and(|(_, hit)| matches!(hit, Hit::ColumnBorder(_) | Hit::RowBorder(_)));
+        hovered || self.table.as_ref().is_some_and(|s| s.line != Default::default())
+    }
+
     pub fn table_marks(&self) -> Option<bool> {
         self.table.as_ref().map(|s| s.range.is_some())
     }

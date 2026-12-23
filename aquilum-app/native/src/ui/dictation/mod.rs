@@ -5,7 +5,7 @@ mod round;
 mod segment;
 mod signal;
 
-pub use capsule::{Capsule, Dock};
+pub use capsule::Capsule;
 pub use chip::Chip;
 pub use clock::Clock;
 pub use round::{Glyph, RoundButton};

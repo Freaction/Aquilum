@@ -54,7 +54,7 @@ impl Widget for GraphView {
             Update::FontsChanged => {
                 self.labels.clear();
                 self.sprites.clear();
-                self.status_lines.clear();
+                self.facts.line.clear();
                 self.notice = [Line::default(), Line::default()];
                 self.animating = true;
                 ctx.request_anim_frame();
@@ -127,7 +127,7 @@ impl Widget for GraphView {
             }
             Status::Loading if self.graph.is_none() => {
                 painter.fill(bounds, tm.graph_backdrop).draw();
-                self.pill(ctx, painter, &[t("graph.loading")]);
+                self.paint_facts(ctx, painter, t("graph.loading"));
                 return;
             }
             _ => {}

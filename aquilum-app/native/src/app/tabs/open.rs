@@ -146,6 +146,7 @@ impl App {
             });
         }
         self.refresh_dictation_controls(root);
+        self.refresh_stats(root);
     }
 
     pub(crate) fn open(&mut self, root: &mut RenderRoot, path: PathBuf) -> bool {

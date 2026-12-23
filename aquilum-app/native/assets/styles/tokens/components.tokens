@@ -307,8 +307,6 @@
   --q-graph-label: var(--q-text-secondary);
   --q-graph-label-focus: var(--q-text-primary);
   --q-graph-label-halo: var(--q-bg-primary);
-  --q-graph-status-bg: var(--q-bg-surface-raised);
-  --q-graph-status-fg: var(--q-text-primary);
   --q-graph-settings-width: 15rem;
   --q-graph-settings-bg: var(--q-bg-surface-raised);
 
@@ -361,8 +359,6 @@
   --q-dialog-bg: var(--q-gray-750);
   --q-dialog-border: var(--q-border-default);
   --q-dialog-overlay-bg: var(--q-bg-overlay);
-  --q-graph-status-bg: var(--q-gray-900);
-  --q-graph-status-fg: var(--q-gray-50);
   --q-graph-settings-bg: var(--q-bg-surface);
   --q-list-callout-highlight: var(--q-yellow-alpha-main);
   --q-list-callout-question: var(--q-amber-400);

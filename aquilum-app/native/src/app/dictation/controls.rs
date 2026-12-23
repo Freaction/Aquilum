@@ -3,7 +3,7 @@ use super::{App, Phase, Source};
 use crate::dictation::Level;
 use crate::i18n::{t, t_with};
 use crate::ui::Page;
-use crate::ui::dictation::{Capsule, Chip, Clock, Dock, Glyph, Lanes, METRICS, Mode, RoundButton, Segment, Signal};
+use crate::ui::dictation::{Capsule, Chip, Clock, Glyph, Lanes, METRICS, Mode, RoundButton, Segment, Signal};
 use crate::ui::handle::Handle;
 use crate::ui::icons;
 use crate::ui::keymap::{Command, Scope};
@@ -35,7 +35,7 @@ impl App {
             Phase::Loading => self.loading_capsule(),
             Phase::Listening | Phase::Paused => self.running_capsule(phase == Phase::Paused, &config.source),
         };
-        Dock::new(NewWidget::new(capsule)).erased()
+        NewWidget::new(capsule).erased()
     }
 
     fn control<W: Widget + ?Sized>(&mut self, widget: NewWidget<W>, control: Control) -> NewWidget<W> {
@@ -99,10 +99,14 @@ impl App {
         capsule.divider().with(pause).close(stop)
     }
 
+    pub(in crate::app) fn on_note_page(&self, root: &RenderRoot) -> bool {
+        let pages = self.chrome.as_ref().and_then(|chrome| chrome.pages.get(root));
+        pages.is_some_and(|pages| pages.inner().active_child() == Page::Note as usize)
+    }
+
     pub(in crate::app) fn refresh_dictation_controls(&mut self, root: &mut RenderRoot) {
-        let Some((slot, pages)) = self.chrome.as_ref().map(|chrome| (chrome.dictation, chrome.pages)) else { return };
-        let note_page = pages.get(root).is_some_and(|pages| pages.inner().active_child() == Page::Note as usize);
-        let widget = self.dictation_controls(note_page);
+        let Some(slot) = self.chrome.as_ref().map(|chrome| chrome.dictation) else { return };
+        let widget = self.dictation_controls(self.on_note_page(root));
         slot.edit(root, |mut slot| Slot::set_child(&mut slot, widget));
     }
 

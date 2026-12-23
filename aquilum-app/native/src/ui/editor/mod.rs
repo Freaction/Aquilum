@@ -17,7 +17,7 @@ mod widget;
 mod tests;
 
 pub use rename::rename_editor;
-pub use table::Command as TableCommand;
+pub use table::{Command as TableCommand, is_meta};
 pub use embed::media::media_line;
 pub use embed::trim;
 pub use change::Change;

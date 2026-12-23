@@ -4,11 +4,11 @@ use masonry::core::BrushIndex;
 use masonry::kurbo::{Point, Rect};
 use masonry::parley::{Alignment, Layout};
 
-use super::{ADD, GAP, Line, PAD_Y, STRIP, STRIP_PAD, TOP, Cell, TableView, letters};
+use super::{ADD, BAR_GAP, GAP, Line, PAD_Y, STRIP, STRIP_PAD, TOP, Cell, TableView, letters};
 use crate::ui::editor::document::Document;
 use crate::ui::editor::table::{NARROWEST, fit_columns};
 use crate::ui::editor::table::model::{Align, DEFAULT_COL, Range2, Table};
-use crate::ui::scroll::bar::Span;
+use crate::ui::scroll::bar::{Span, THUMB_INSET};
 use crate::ui::tokens::size;
 
 pub type Laid = (Document, Option<f64>);
@@ -82,7 +82,7 @@ impl Table {
             .into_iter()
             .map(|(row, col, region, doc, natural)| Cell { row, col, rect: Rect::new(xs[col], ys[row], xs[region.right + 1], ys[region.bottom + 1]), doc, natural })
             .collect();
-        let bar = if layout_w > scroll_w { size::SCROLLBAR_WIDTH } else { 0.0 };
+        let bar = if layout_w > scroll_w { BAR_GAP + size::SCROLLBAR_WIDTH } else { 0.0 };
         TableView { model: self.clone(), height: TOP + ys[n] + ADD + bar + PAD_Y, corner, scroll_w, layout_w, xs, ys, cells, columns, numbers }
     }
 }
@@ -107,12 +107,12 @@ impl TableView {
     }
 
     pub fn bar_track(&self) -> Option<Rect> {
-        let bottom = TOP + self.ys[self.ys.len() - 1] + ADD;
-        (self.max_scroll() > 0.0).then(|| Rect::new(0.0, bottom, self.scroll_w, bottom + size::SCROLLBAR_WIDTH))
+        let top = TOP + self.ys[self.ys.len() - 1] + ADD + BAR_GAP;
+        (self.max_scroll() > 0.0).then(|| Rect::new(0.0, top, self.scroll_w, top + size::SCROLLBAR_WIDTH))
     }
 
     pub fn bar_span(&self, scroll_x: f64) -> Option<Span> {
-        Some(Span { track: self.bar_track()?, viewport: self.scroll_w, content: self.layout_w, offset: scroll_x })
+        Some(Span { track: self.bar_track()?, viewport: self.scroll_w, content: self.layout_w, offset: scroll_x, reach: THUMB_INSET + BAR_GAP })
     }
 
     pub(super) fn table_x(&self, scroll_x: f64) -> f64 {

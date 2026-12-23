@@ -5,8 +5,9 @@ use crate::ui::editor::table::model::Range2;
 use crate::ui::editor::table::view::{Hit, TableView};
 
 impl Session {
-    pub fn press(&mut self, view: &TableView, p: Point, shift: bool, grip: f64) -> Outcome {
-        match view.hit(p, self.scroll_x, grip) {
+    pub fn press(&mut self, view: &TableView, hit: Hit, p: Point, shift: bool) -> Outcome {
+        self.line = view.border_line(hit, self.scroll_x);
+        match hit {
             Hit::Cell(r, c, _) => self.press_cell(view, (r, c), shift),
             Hit::Column(c) => self.press_strip(view, p, shift, false, c),
             Hit::Row(r) => self.press_strip(view, p, shift, true, r),

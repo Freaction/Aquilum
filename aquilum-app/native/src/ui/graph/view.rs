@@ -4,8 +4,7 @@ use std::sync::Arc;
 use masonry::core::{NewWidget, Widget, WidgetMut, WidgetPod};
 use masonry::kurbo::{Rect, Size};
 
-use crate::ui::text::Line;
-use super::{Display, GraphView, Status};
+use super::{Display, Facts, GraphView, Line, Status};
 use crate::graph::Graph;
 use crate::graph::camera::Camera;
 
@@ -43,7 +42,7 @@ impl GraphView {
             sprites: HashMap::new(),
             sprite_scale: 0.0,
             moved_at: None,
-            status_lines: Vec::new(),
+            facts: Facts::new(),
             notice: [Line::default(), Line::default()],
             action_rect: None,
             over_action: false,

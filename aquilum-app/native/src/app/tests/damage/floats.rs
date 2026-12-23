@@ -21,7 +21,7 @@ fn text_scrolls_under_a_resting_overlay_without_repainting_it() {
     if !aquilum_core::speech::supported() { return; }
     let mut h = setup(DESK, &plain_body(80));
     let slot = h.app.chrome.as_ref().unwrap().dictation.get(&h.root).unwrap();
-    let pill = slot.children()[0].children()[0].ctx().bounding_box().scale_from_origin(DESK.scale);
+    let pill = slot.children()[0].ctx().bounding_box().scale_from_origin(DESK.scale);
     let control = |h: &Harness, which| rect_of(h, h.app.spoken.control(which).unwrap(), DESK.scale).center();
     let mut frames = Frames::new(&mut h, DESK, true);
     let rests = |report: Report, label: &str| assert!(report.rects.iter().all(|r| f64::from(r.3) < pill.height() / 2.0), "{label}: под накладкой перерисовано больше открывшейся полосы: {:?}", report.rects);

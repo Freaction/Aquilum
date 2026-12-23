@@ -74,7 +74,13 @@ pub fn plural(key: &str, count: u64) -> String {
         "other"
     };
     let template = translate(&format!("{key}.{form}")).or_else(|| translate(&format!("{key}.other"))).unwrap_or(key);
-    template.replace("{{count}}", &count.to_string())
+    template.replace("{{count}}", &grouped(count))
+}
+
+fn grouped(count: u64) -> String {
+    let digits = count.to_string();
+    let groups: Vec<_> = digits.as_bytes().rchunks(3).rev().map(String::from_utf8_lossy).collect();
+    groups.join(if is_russian() { "\u{a0}" } else { "," })
 }
 
 #[cfg(test)]

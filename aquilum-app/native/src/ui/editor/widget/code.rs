@@ -12,7 +12,7 @@ impl TextEditor {
         }
         let content = self.sheet().shown_lines(&code.body).filter_map(|j| self.doc.paragraph(j).laid()).map(|layout| f64::from(layout.width())).fold(0.0, f64::max);
         let track = Rect::new(code.area.x0, code.area.y1 - size::SCROLLBAR_WIDTH, code.area.x1, code.area.y1);
-        let span = Span { track, viewport: track.width(), content, offset: self.doc.scroll_of(self.doc.paragraph(*code.body.start()).start) };
+        let span = Span { track, viewport: track.width(), content, offset: self.doc.scroll_of(self.doc.paragraph(*code.body.start()).start), reach: 0.0 };
         (span.max() > 0.0).then(|| Span { offset: span.offset.min(span.max()), ..span })
     }
 

@@ -34,6 +34,7 @@ impl App {
         root.edit_widget_with_tag(ROOT_TAG, |mut slot| Slot::set_child(&mut slot, widget));
         self.place_dictation(root, spot);
         self.render_panel(root);
+        self.refresh_stats(root);
         self.update.bar = None;
         self.show_update_bar(root);
         if reading {

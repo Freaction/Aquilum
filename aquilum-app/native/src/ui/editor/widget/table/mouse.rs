@@ -1,4 +1,4 @@
-use masonry::core::{PointerButtonEvent, PointerEvent, PointerUpdate};
+use masonry::core::{PointerButtonEvent, PointerEvent, PointerType, PointerUpdate};
 
 use super::*;
 use crate::ui::editor::markdown::Link;
@@ -9,11 +9,11 @@ use crate::ui::keymap::gesture::GRIP;
 
 impl TextEditor {
     pub(in super::super) fn table_context(&mut self, ctx: &mut EventCtx<'_>, point: Point) -> bool {
-        let Some((start, local)) = self.table_under(point) else { return false };
+        let Some((start, hit)) = self.table_hit(point) else { return false };
         self.open_session(start);
         let Some((session, view)) = self.table_parts() else { return false };
         let last = (view.model.rows() - 1, view.model.cols() - 1);
-        let (r, c, strip) = match view.hit(local, session.scroll_x, GRIP) {
+        let (r, c, strip) = match hit {
             Hit::Cell(r, c, _) => (r, c, None),
             Hit::Row(r) => (r, 0, Some(Range2 { top: r, bottom: r, left: 0, right: last.1 })),
             Hit::Column(c) => (0, c, Some(Range2 { top: 0, bottom: last.0, left: c, right: c })),
@@ -33,7 +33,7 @@ impl TextEditor {
     }
 
     pub(in super::super) fn table_press(&mut self, ctx: &mut EventCtx<'_>, point: Point, shift: bool, new_tab: bool, held: bool) -> bool {
-        let Some((start, local)) = self.table_under(point) else {
+        let Some((start, hit)) = self.table_hit(point) else {
             if self.table_active() {
                 self.leave_table();
                 self.sync_editing();
@@ -42,8 +42,9 @@ impl TextEditor {
             return false;
         };
         self.media.selected = None;
+        let (local, hovered) = (self.embed_local_at(start, point), self.table_hover.is_some_and(|(at, _)| at == start));
         self.open_session(start);
-        if let Some(link) = self.link_under(start, local)
+        if let Some(link) = self.doc.table_at(start).and_then(|(_, view)| self.cell_link(view, start, hit))
             && let Some(resolver) = &self.doc.resolver
         {
             resolver.request(Request::Open { target: link.target.clone(), wiki: link.wiki, new_tab });
@@ -51,10 +52,11 @@ impl TextEditor {
             return true;
         }
         let Some((session, view)) = self.table_parts() else { return false };
-        if !matches!(view.hit(local, session.scroll_x, GRIP), Hit::Bar | Hit::Thumb) {
+        if !matches!(hit, Hit::Bar | Hit::Thumb) {
             ctx.request_focus();
         }
-        let outcome = session.press(view, local, shift, GRIP);
+        let hidden = matches!(hit, Hit::AddRow | Hit::AddCol) && session.active.is_none() && !hovered;
+        let outcome = if hidden { Outcome::Leave } else { session.press(view, hit, local, shift) };
         if !matches!(outcome, Outcome::Cell) {
             ctx.capture_pointer();
         }
@@ -65,7 +67,7 @@ impl TextEditor {
         true
     }
 
-    pub(in super::super) fn table_move(&mut self, ctx: &mut EventCtx<'_>, point: Point, pressed: bool) -> bool {
+    pub(in super::super) fn table_move(&mut self, ctx: &mut EventCtx<'_>, point: Point, pressed: bool, pointer: PointerType) -> bool {
         if !pressed {
             self.table_release(ctx);
         }
@@ -80,11 +82,15 @@ impl TextEditor {
             }
             return true;
         }
-        let hover = self.table_hit(point);
-        if std::mem::replace(&mut self.table_hover, hover) != hover {
+        if self.hover_table(point, pointer) {
             ctx.request_render();
         }
         false
+    }
+
+    fn hover_table(&mut self, point: Point, pointer: PointerType) -> bool {
+        let hover = self.table_hit(point).filter(|_| crate::ui::keymap::pointer::hovers(pointer));
+        std::mem::replace(&mut self.table_hover, hover) != hover
     }
 
     pub(in super::super) fn cell_pointer(&mut self, ctx: &mut EventCtx<'_>, event: &PointerEvent) {
@@ -101,8 +107,8 @@ impl TextEditor {
                     }
                 }
             }
-            PointerEvent::Move(PointerUpdate { current, .. }) if !current.buttons.is_empty() => {
-                self.table_move(ctx, ctx.local_position(current.position), true);
+            PointerEvent::Move(PointerUpdate { current, pointer, .. }) if !current.buttons.is_empty() => {
+                self.table_move(ctx, ctx.local_position(current.position), true, pointer.pointer_type);
             }
             PointerEvent::Up(up) => {
                 let ranged = self.table.as_ref().is_some_and(|s| s.range.is_some());
@@ -130,7 +136,7 @@ impl TextEditor {
         self.apply(ctx, outcome);
     }
 
-    pub(in super::super) fn table_scroll(&mut self, ctx: &mut EventCtx<'_>, point: Point, dx: f64) -> bool {
+    pub(in super::super) fn table_scroll(&mut self, ctx: &mut EventCtx<'_>, point: Point, dx: f64, pointer: PointerType) -> bool {
         let Some((start, _)) = self.table_under(point) else { return false };
         if self.doc.table_at(start).is_none_or(|(_, view)| view.max_scroll() <= 0.0) {
             return false;
@@ -139,17 +145,12 @@ impl TextEditor {
         if let Some((session, view)) = self.table_parts() {
             session.scroll_x = (session.scroll_x + dx).clamp(0.0, view.max_scroll());
         }
-        self.table_hover = self.table_hit(point);
+        self.hover_table(point, pointer);
         if self.remember_scroll() {
             ctx.request_layout();
         }
         ctx.request_render();
         true
-    }
-
-    fn link_under(&self, start: usize, local: Point) -> Option<&Link> {
-        let (_, view) = self.doc.table_at(start)?;
-        self.cell_link(view, start, view.hit(local, self.embed_scroll_x(start), GRIP))
     }
 
     fn cell_link<'v>(&self, view: &'v TableView, start: usize, hit: Hit) -> Option<&'v Link> {

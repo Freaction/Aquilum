@@ -11,7 +11,7 @@ fn bounds(h: &Harness, id: masonry::core::WidgetId) -> masonry::kurbo::Rect {
 
 fn capsule(h: &Harness) -> masonry::kurbo::Rect {
     let slot = h.root.get_widget(h.app.chrome.as_ref().unwrap().dictation.id()).unwrap();
-    placed(slot.children()[0].children()[0])
+    placed(slot.children()[0])
 }
 
 fn control(h: &Harness, which: crate::app::dictation::Control) -> masonry::kurbo::Rect {
@@ -76,7 +76,7 @@ fn a_lost_microphone_shows_a_chip_and_the_other_note_chip_opens_the_dictated_not
     h.app.dictation.level(vec![Level { source: Source::Microphone, value: 0, lost: true, devices: Vec::new() }]);
     h.app.on_dictation(&mut h.root);
     let slot = h.root.get_widget(h.app.chrome.as_ref().unwrap().dictation.id()).unwrap();
-    let chips = slot.children()[0].children()[0].children().into_iter().filter(|child| child.downcast::<crate::ui::dictation::Chip>().is_some()).count();
+    let chips = slot.children()[0].children().into_iter().filter(|child| child.downcast::<crate::ui::dictation::Chip>().is_some()).count();
     assert_eq!(chips, 1, "плашка «Нет микрофона»");
     h.open(b);
     h.settle();

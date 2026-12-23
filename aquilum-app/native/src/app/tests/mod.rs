@@ -22,6 +22,7 @@ mod memory;
 mod misc;
 mod moves;
 mod navigation;
+mod note_stats;
 mod notes;
 mod page_favorites;
 mod panels;

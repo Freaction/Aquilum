@@ -147,7 +147,7 @@ impl<W: Widget> ScrollArea<W> {
     }
 
     pub(super) fn span(&self) -> Span {
-        Span { track: self.track(), viewport: self.view(), content: self.content, offset: self.offset }
+        Span { track: self.track(), viewport: self.view(), content: self.content, offset: self.offset, reach: 0.0 }
     }
 
     pub(super) fn layout_child(&mut self, ctx: &mut LayoutCtx<'_>, size: Size, bar: f64) -> Size {

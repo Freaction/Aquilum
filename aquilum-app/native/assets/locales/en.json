@@ -1,5 +1,12 @@
 {
   "editor": {
+    "words": {
+      "one": "{{count}} word",
+      "other": "{{count}} words"
+    },
+    "characters": {
+      "other": "{{count}} chars"
+    },
     "saveFailed": "Changes are not saved to disk: {{reason}}. The text is not lost, the app still holds it.",
     "conflictCopy": "The file was changed outside the app. Your edit was saved next to it as “{{name}}”.",
     "conflictUnsaved": "The file was changed outside the app and the copy with your edit could not be written. The text is not lost, the app still holds it.",
@@ -240,7 +247,10 @@
       "homePageHint": "Note for the home button in this knowledge base; empty — no button",
       "primaryColor": "Accent color",
       "animations": "Animations",
-      "animationsHint": "Smooth dialogs, panels and tabs, switches, focus mode and graph transitions. When off, everything changes at once"
+      "animationsHint": "Smooth dialogs, panels and tabs, switches, focus mode and graph transitions. When off, everything changes at once",
+      "stats": "Note statistics",
+      "noteStats": "Words and characters in the bottom left",
+      "noteStatsHint": "A counter in the corner of the note. Characters include spaces and markup"
     },
     "editor": {
       "lineHeight": "Line height",

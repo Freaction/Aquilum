@@ -140,7 +140,7 @@ fn a_thumb_under_the_dictation_capsule_scrolls_without_traces_and_rests_without_
     let scroll = rect_of(&h, h.app.note_ids.as_ref().unwrap().scroll.id(), FIXED.scale);
     let thumb = scroll.x1 - (crate::ui::tokens::size::SCROLLBAR_WIDTH - crate::ui::scroll::bar::THUMB_INSET) * FIXED.scale;
     let slot = h.app.chrome.as_ref().unwrap().dictation.get(&h.root).unwrap();
-    let shadow = slot.children()[0].children()[0].ctx().bounding_box().scale_from_origin(FIXED.scale);
+    let shadow = slot.children()[0].ctx().bounding_box().scale_from_origin(FIXED.scale);
     assert!(shadow.x1 > thumb + 1.0, "тень капсулы не достаёт до ползунка: {shadow:?}, ползунок с {thumb}");
     let mut frames = fixed_frames(&mut h);
     for (i, dy) in [-100_000.0, 19.0, 19.0, -31.0, 19.0, 19.0, -31.0, -100_000.0].into_iter().enumerate() {

@@ -14,6 +14,7 @@ pub struct Span {
     pub viewport: f64,
     pub content: f64,
     pub offset: f64,
+    pub reach: f64,
 }
 
 impl Span {
@@ -67,16 +68,15 @@ impl Scrollbar {
     }
 
     pub fn press(&mut self, at: Point, span: &Span) -> Option<f64> {
-        if span.max() <= 0.0 || !span.track.contains(at) {
-            return None;
-        }
-        let thumb = self.thumb(span);
-        if thumb.contains(at) {
+        if self.over(at, span) {
             self.drag = Some((self.along(at), span.offset));
             return Some(span.offset);
         }
+        if span.max() <= 0.0 || !span.track.contains(at) {
+            return None;
+        }
         let page = span.viewport * super::PAGE;
-        let before = self.along(at) < self.along(thumb.origin());
+        let before = self.along(at) < self.along(self.thumb(span).origin());
         Some((span.offset + if before { -page } else { page }).clamp(0.0, span.max()))
     }
 
@@ -99,7 +99,8 @@ impl Scrollbar {
     }
 
     pub fn over(&self, at: Point, span: &Span) -> bool {
-        span.max() > 0.0 && self.thumb(span).contains(at)
+        let reach = self.axis.pack_size(0.0, span.reach);
+        span.max() > 0.0 && self.thumb(span).inflate(reach.width, reach.height).contains(at)
     }
 
     pub fn cursor(&self, at: Point, span: &Span) -> masonry::core::CursorIcon {

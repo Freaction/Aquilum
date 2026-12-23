@@ -69,7 +69,7 @@ impl Drawing {
 
     pub fn scrollbar(&self, x: f64, y: f64, offset: f64) -> Option<Span> {
         let track = Rect::new(x, y + self.height - size::SCROLLBAR_WIDTH, x + self.view, y + self.height);
-        (self.max_scroll() > 0.0).then(|| Span { track, viewport: self.view, content: self.width, offset: self.scrolled(offset) })
+        (self.max_scroll() > 0.0).then(|| Span { track, viewport: self.view, content: self.width, offset: self.scrolled(offset), reach: 0.0 })
     }
 
     pub fn row_at(&self, y: f64) -> (usize, f64) {

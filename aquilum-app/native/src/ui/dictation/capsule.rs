@@ -2,7 +2,7 @@ use masonry::accesskit::{Node, Role};
 use masonry::core::{AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NewWidget, PaintCtx, PropertiesRef, RegisterCtx, Widget, WidgetPod};
 use masonry::imaging::Painter;
 use masonry::kurbo::{Axis, Insets, Point, Rect, RoundedRect, Size, Stroke};
-use masonry::layout::{LenDef, LenReq, Length};
+use masonry::layout::{LenReq, Length};
 
 use super::METRICS;
 use crate::ui::menu::{box_shadow, shadow_reach};
@@ -155,55 +155,5 @@ impl Widget for Capsule {
             Item::Child { pod, .. } => Some(pod.id()),
             Item::Divider { .. } => None,
         }).collect()
-    }
-}
-
-pub struct Dock {
-    child: WidgetPod<dyn Widget>,
-}
-
-impl Dock {
-    pub fn new(child: NewWidget<impl Widget + ?Sized>) -> NewWidget<Self> {
-        NewWidget::new(Dock { child: child.erased().to_pod() })
-    }
-}
-
-impl Widget for Dock {
-    type Action = masonry::core::NoAction;
-
-    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
-        ctx.register_child(&mut self.child);
-    }
-
-    fn measure(&mut self, ctx: &mut MeasureCtx<'_>, _props: &PropertiesRef<'_>, axis: Axis, len_req: LenReq, _cross: Option<Length>) -> Length {
-        match (axis, len_req) {
-            (Axis::Vertical, _) => Length::px(ctx.max_content(&mut self.child, Axis::Vertical, None).get() + size::DICTATION_INSET),
-            (Axis::Horizontal, LenReq::FitContent(space)) => space,
-            (Axis::Horizontal, _) => Length::px(ctx.max_content(&mut self.child, Axis::Horizontal, None).get() + size::DICTATION_INSET * 2.0),
-        }
-    }
-
-    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size_: Size) {
-        let room = (size_.width - size::DICTATION_INSET * 2.0).max(0.0);
-        let width = ctx.compute_length(&mut self.child, LenDef::FitContent(Length::px(room)), size_.into(), Axis::Horizontal, None).get();
-        let height = ctx.max_content(&mut self.child, Axis::Vertical, Some(Length::px(width))).get();
-        ctx.run_layout(&mut self.child, Size::new(width, height));
-        ctx.place_child(&mut self.child, Point::new((size_.width - size::DICTATION_INSET - width).max(0.0).round(), size_.height - size::DICTATION_INSET - height));
-    }
-
-    fn paint(&mut self, _ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, _painter: &mut Painter<'_>) {}
-
-    fn accepts_pointer_interaction(&self) -> bool {
-        false
-    }
-
-    fn accessibility_role(&self) -> Role {
-        Role::GenericContainer
-    }
-
-    fn accessibility(&mut self, _ctx: &mut AccessCtx<'_>, _props: &PropertiesRef<'_>, _node: &mut Node) {}
-
-    fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::from_slice(&[self.child.id()])
     }
 }

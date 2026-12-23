@@ -54,7 +54,7 @@ impl App {
                 let before = core.settings.get_config();
                 let mut after = before.clone();
                 set(&mut after, &value);
-                let dictation_changed = before.dictation.show_button != after.dictation.show_button || before.dictation.source != after.dictation.source;
+                let dock_changed = before.dictation.show_button != after.dictation.show_button || before.dictation.source != after.dictation.source || before.ui.note_stats != after.ui.note_stats;
                 let language_changed = before.ui.language != after.ui.language;
                 let colors_changed = before.ui.theme != after.ui.theme || before.ui.night != after.ui.night || before.ui.primary_color != after.ui.primary_color;
                 let fonts_changed = before.ui.font != after.ui.font
@@ -93,8 +93,8 @@ impl App {
                     Effect::Everything
                 } else if fonts_changed || colors_changed {
                     Effect::Restyle(fonts_changed, rows_changed)
-                } else if dictation_changed {
-                    Effect::Dictation
+                } else if dock_changed {
+                    Effect::Dock
                 } else if rows_changed {
                     Effect::Content
                 } else if analysis_changed {
