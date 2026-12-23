@@ -20,6 +20,27 @@ fn clicks_taps_and_double_clicks_land_on_the_same_places_in_a_cell_as_in_a_note(
 }
 
 #[test]
+fn the_first_press_on_a_closed_cell_does_what_it_does_in_a_note() {
+    for value in VALUES.into_iter().filter(|value| !value.starts_with('[')) {
+        for (count, drags) in [(1, 0.0), (2, 0.0), (3, 0.0), (1, 70.0)] {
+            for x in [6.0, 40.0, 90.0, 180.0] {
+                let run = |cell: bool| {
+                    let (mut root, probe) = bench(&if cell { table(value) } else { value.to_owned() });
+                    if !cell {
+                        named(&mut root, NamedKey::End);
+                    }
+                    let origin = if cell { root.get_widget_with_tag(TAG).unwrap().inner().cell_rects()[0].2.origin() } else { Point::new(crate::ui::tokens::size::CARET_WIDTH, 0.0) };
+                    let from = (origin.x + x, origin.y + 12.0);
+                    if drags > 0.0 { drag(&mut root, from, (from.0 + drags, from.1)) } else { tap(&mut root, from.0, from.1, count, 0.0) }
+                    outcome(&root, &probe, cell)
+                };
+                assert_eq!(run(true), run(false), "нажатий {count}, протяжка {drags}, в {x} по {value:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn dragging_inside_a_cell_selects_text_like_a_note() {
     for value in VALUES {
         for (from, to) in [(4, 60), (60, 4), (20, 150), (150, 0), (40, 380)] {
@@ -112,4 +133,20 @@ fn a_tap_on_a_phone_puts_the_keyboard_into_the_cell() {
     typing(&mut root, "- п");
     assert_eq!(focus(&root), ("aт\n- п".to_owned(), "aт\n- п".len(), String::new()));
     assert!(text(&root).starts_with("| aт<br>- п | b |"), "{}", text(&root));
+}
+
+#[test]
+fn the_padding_of_a_cell_puts_the_caret_into_the_nearest_line() {
+    for open in [false, true] {
+        for line in ["верхняя", "нижняя"] {
+            let (mut root, _) = bench(&table("верхняя<br>нижняя"));
+            let (.., cell) = root.get_widget_with_tag(TAG).unwrap().inner().cell_rects()[0];
+            if open {
+                click(&mut root, cell.x0 + 300.0, cell.y0 + 12.0);
+            }
+            let (y, end) = if line == "верхняя" { (cell.y0 - 1.0, line.len()) } else { (cell.y1 + 1.0, "верхняя\nнижняя".len()) };
+            click(&mut root, cell.x0 + 200.0, y);
+            assert_eq!(focus(&root), ("верхняя\nнижняя".to_owned(), end, String::new()), "ячейка открыта: {open}, строка {line}");
+        }
+    }
 }

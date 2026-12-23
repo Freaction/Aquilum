@@ -20,20 +20,22 @@ impl Resolver for Embeds {
         })
     }
 
-    fn media(&self, source: &str, wiki: bool) -> (Fetch<Media>, u64) {
+    fn media(&self, source: &str, wiki: bool, width: Option<f64>) -> (Fetch<Media>, u64) {
         let key = format!("{}{source}", if wiki { "[[" } else { "" });
         {
             let mut entries = self.0.media.entries.lock().unwrap_or_else(|e| e.into_inner());
-            if !entries.contains_key(&key)
-                && let Some(media) = media::recent(&self.0.shared(&key))
-            {
+            if let Some(entry) = entries.get_mut(&key) {
+                if matches!(&entry.value, Fetch::Ready(Media { image: Some(image), natural, vector: true, .. }) if crate::images::blurry(image, *natural, width)) {
+                    entry.epoch = u64::MAX;
+                }
+            } else if let Some(media) = media::recent(&self.0.shared(&key), width) {
                 let epoch = self.0.media.epoch.load(Ordering::Acquire);
                 let stamp = self.0.stamps.fetch_add(1, Ordering::AcqRel) + 1;
                 entries.insert(key.clone(), Entry { value: Fetch::Ready(media), epoch, running: false, stamp, used: true, next: None });
             }
         }
         self.fetch(&MEDIA, |i| &i.media, &key, move |inner, key| {
-            let fetched = media::load(inner, &key[if wiki { 2 } else { 0 }..], wiki);
+            let fetched = media::load(inner, &key[if wiki { 2 } else { 0 }..], wiki, width);
             if let Fetch::Ready(media) = &fetched {
                 media::remember(inner.shared(key), media);
             }

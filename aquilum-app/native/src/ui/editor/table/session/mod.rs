@@ -35,6 +35,7 @@ pub struct Session {
 pub enum Outcome {
     None,
     Repaint,
+    Cell,
     Write(Table),
     Leave,
     Remove,
@@ -57,14 +58,10 @@ impl Session {
         self.entry = Some(selection);
     }
 
-    fn activate(&mut self, view: &TableView, r: usize, c: usize, at: Option<Point>) {
+    fn activate(&mut self, view: &TableView, r: usize, c: usize) {
         let (r, c) = view.model.anchor(r, c);
-        let value = view.model.value(r, c);
-        let caret = match (at, view.cell(r, c)) {
-            (Some(p), Some(cell)) => cell.doc.hit(p).0,
-            _ => value.len(),
-        };
-        self.enter((r, c), (caret, caret));
+        let end = view.model.value(r, c).len();
+        self.enter((r, c), (end, end));
     }
 
     fn select(&mut self, view: &TableView, range: Range2) {

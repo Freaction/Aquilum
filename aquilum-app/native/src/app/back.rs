@@ -4,6 +4,7 @@ use masonry::core::{ErasedAction, WidgetId};
 use super::file_menu::FileMenu;
 use super::{App, Outcome, Popup};
 use crate::ui::dialog::DialogAnswer;
+use crate::ui::editor::TextAction;
 use crate::ui::menu::MenuChoice;
 use crate::ui::settings::Pane;
 use crate::ui::viewer::ViewerAction;
@@ -19,6 +20,7 @@ impl Popup {
             Popup::Settings { dialog: settings, .. } => match &settings.confirm {
                 Some((confirm, _)) => dialog(confirm.layer),
                 None if settings.pane() == Pane::Detail => (settings.back, Box::new(Pressed)),
+                None if settings.pane() == Pane::List && settings.terms.is_some() => (settings.filter.field.id(), Box::new(TextAction::Cancelled)),
                 None => dialog(settings.layer),
             },
             Popup::Confirm(ids, _) => dialog(ids.layer),

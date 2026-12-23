@@ -75,11 +75,7 @@ fn home_button_appears_only_for_resolved_home_page() {
     let root = h.vault.path().to_string_lossy().into_owned();
     h.app.workspace.core.ui_state.set_home_page(&root, "a").unwrap();
     h.app.refresh_home();
-    wait_until(250, 20, || {
-        h.app.on_core_events(&mut h.root);
-        h.app.home.is_some()
-    });
-    assert!(h.app.home.as_ref().is_some_and(|p| p.ends_with("a.md")));
+    assert!(h.wait_for(|h| h.app.home.as_ref().is_some_and(|p| p.ends_with("a.md"))));
     let button = h.app.chrome.as_ref().unwrap().home_button.expect("кнопка главной");
     h.act(button, crate::ui::widgets::Pressed);
     assert!(h.app.shows(&h.vault.path().join("a.md")));
@@ -96,9 +92,9 @@ fn pasted_image_is_saved_and_embedded() {
     let ids = h.app.note_ids.as_ref().unwrap();
     let (title, body) = (ids.title.id(), ids.body.id());
     h.root.focus_on(Some(title));
-    assert!(!h.app.paste_image(&mut h.root, png.get_ref()), "картинка вставилась из заголовка");
+    assert!(!h.app.paste_image(&mut h.root, png.get_ref(), "image.png"), "картинка вставилась из заголовка");
     h.root.focus_on(Some(body));
-    assert!(h.app.paste_image(&mut h.root, png.get_ref()));
+    assert!(h.app.paste_image(&mut h.root, png.get_ref(), "image.png"));
     h.deliver();
     let text = h.body_text();
     let (path, width) = embedded_image(&text).unwrap_or_else(|| panic!("нет встраивания: {text:?}"));

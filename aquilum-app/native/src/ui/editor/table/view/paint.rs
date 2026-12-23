@@ -12,7 +12,6 @@ use crate::ui::tokens::size;
 
 impl TableView {
     pub fn paint(&self, painter: &mut Painter<'_>, x: f64, y: f64, palette: &[Brush], overlay: &Overlay) {
-        let x = if overlay.print { x - self.corner } else { x };
         let tm = theme::current();
         let s = overlay.scroll_x;
         let n = self.ys.len() - 1;

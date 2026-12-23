@@ -7,7 +7,7 @@ use crate::ui::editor::TextEditor;
 use crate::ui::scroll::ScrollArea;
 use crate::ui::settings::schema::Section;
 use crate::ui::settings::{self, Binding, SettingsDialog};
-use crate::ui::widgets::{ItemButton, Label};
+use crate::ui::widgets::Label;
 
 impl App {
     pub(super) fn reload_settings(&mut self, root: &mut RenderRoot) {
@@ -17,16 +17,21 @@ impl App {
         }
         let offset = dialog.content.get(root).map(|area| area.inner().offset());
         let travel = travels(root, &dialog.bindings);
+        let query = dialog.filter.field.get(root).map(|field| field.inner().text()).unwrap_or_default();
         let config = self.workspace.core.settings.get_config();
         let ctx = self.settings_context(dialog.section, dialog.copied, dialog.trash_page);
         let (card, finish) = settings::card(&config, &ctx, dialog.section);
         root.edit_widget(dialog.layer, |mut w| Modal::set_card(&mut w.downcast(), card, &crate::i18n::t("settings.title")));
-        let fresh = SettingsDialog { listing: dialog.listing, ..finish(dialog.layer) };
+        let mut fresh = SettingsDialog { listing: dialog.listing, ..finish(dialog.layer) };
         root.focus_on(Some(fresh.layer));
         if let Some(offset) = offset {
             fresh.content.edit(root, |mut area| ScrollArea::set_offset(&mut area, offset));
         }
         resume_travels(root, &fresh.bindings, &travel);
+        if !query.is_empty() {
+            fresh.filter.set(root, &query);
+            self.find_settings(root, &mut fresh, &query);
+        }
         self.popup = Some(Popup::Settings { dialog: fresh, menu: None });
         self.fit_settings(root);
         self.refocus(root);
@@ -68,9 +73,6 @@ impl App {
         if dialog.section == section {
             return;
         }
-        for &(nav, item) in &dialog.nav {
-            root.edit_widget(nav, |mut w| ItemButton::set_active(&mut w.downcast(), item == section));
-        }
         dialog.title.edit(root, |mut title| Label::set_text(&mut title, &section.label()));
         dialog.section = section;
         dialog.copied = None;
@@ -81,12 +83,8 @@ impl App {
         if section == Section::Spelling {
             self.look_up_dictionaries();
         }
-        let (content, bindings) = settings::content(&config, &ctx, section);
-        dialog.bindings = bindings;
-        dialog.content.edit(root, |mut area| {
-            ScrollArea::set_child(&mut area, content);
-            ScrollArea::set_offset(&mut area, 0.0);
-        });
+        dialog.show(root, settings::content(&config, &ctx, section));
+        dialog.content.edit(root, |mut area| ScrollArea::set_offset(&mut area, 0.0));
     }
 
     pub(in crate::app) fn refresh_section(&mut self, root: &mut RenderRoot, section: Section) {
@@ -100,11 +98,10 @@ impl App {
         let (section, copied, page) = (dialog.section, dialog.copied, dialog.trash_page);
         let config = self.workspace.core.settings.get_config();
         let ctx = self.settings_context(section, copied, page);
-        let (content, bindings) = settings::content(&config, &ctx, section);
+        let page = settings::content(&config, &ctx, section);
         let Some(Popup::Settings { dialog, .. }) = &mut self.popup else { return };
         let travel = travels(root, &dialog.bindings);
-        dialog.bindings = bindings;
-        dialog.content.edit(root, |mut area| ScrollArea::set_child(&mut area, content));
+        dialog.show(root, page);
         resume_travels(root, &dialog.bindings, &travel);
         self.refocus(root);
     }

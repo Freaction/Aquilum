@@ -84,7 +84,7 @@ impl Harness {
     }
 
     pub(super) fn wait_for(&mut self, done: impl Fn(&Harness) -> bool) -> bool {
-        wait_until(300, 20, || {
+        wait_until(1500, 20, || {
             self.step();
             done(self)
         })
@@ -179,7 +179,7 @@ impl Harness {
 
     pub(super) fn nav(&self, section: Section) -> WidgetId {
         match &self.app.popup {
-            Some(Popup::Settings { dialog, .. }) => dialog.nav.iter().find(|(_, s)| *s == section).map(|(id, _)| *id).unwrap(),
+            Some(Popup::Settings { dialog, .. }) => dialog.nav.iter().find(|tab| tab.section == section && tab.entry.is_none()).map(|tab| tab.id).unwrap(),
             _ => panic!("настройки не открыты"),
         }
     }

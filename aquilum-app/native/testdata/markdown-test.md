@@ -614,6 +614,41 @@ www.example.com — ссылка без протокола (GFM).
 
 [img1]: https://via.placeholder.com/200x80?text=Ref
 
+### Векторные картинки (SVG)
+
+Файл из базы, с текстом, градиентом и тенью:
+
+![610](Files/svg-схема.svg)
+
+Вики-ссылка, прижатая вправо:
+
+![[Files/svg-схема.svg|300|right]]
+
+Обрезка — видна только левая треть, края остаются чёткими:
+
+![300|crop=0,0,33,100](Files/svg-схема.svg)
+
+Значок 24×24, растянутый до 200 px, не мутнеет:
+
+![200|left](Files/svg-значок.svg)
+
+По ссылке из интернета:
+
+![300](https://upload.wikimedia.org/wikipedia/commons/f/fd/Ghostscript_Tiger.svg)
+
+Значок без расширения в адресе: ![](https://img.shields.io/badge/Aquilum-SVG-1471eb)
+
+Посреди текста ![|24](Files/svg-значок.svg) и прямо в адресе ![|24](data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2060%2060'%3E%3Ccircle%20cx='30'%20cy='30'%20r='28'%20fill='%2329a36a'/%3E%3C/svg%3E) без файла.
+
+- Пункт списка ![|32](Files/svg-значок.svg) с рисунком
+
+> ![200|left](Files/svg-схема.svg)
+
+| Рисунок | Что это |
+| --- | --- |
+| ![48](Files/svg-значок.svg) | значок в ячейке |
+| ![160](Files/svg-схема.svg) | схема в ячейке |
+
 ## 10. Горизонтальные линии
 
 ---

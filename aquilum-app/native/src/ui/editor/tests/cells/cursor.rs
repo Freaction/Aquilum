@@ -82,3 +82,33 @@ fn a_held_bar_keeps_the_hand_wherever_the_pointer_goes() {
     root.handle_pointer_event(moved(MOUSE, pointer_at(at.x + 60.0, at.y + 90.0, 1.0)));
     assert_ne!(root.cursor_icon(), CursorIcon::Grab, "ползунок отпущен, а рука осталась");
 }
+
+#[test]
+fn a_finger_takes_columns_rows_and_borders_only_after_a_hold() {
+    use crate::ui::keymap::pointer::{drags, holds};
+    let (mut root, probe) = bench(GRID);
+    let cells = centers(&mut root);
+    let edge = root.get_widget_with_tag(TAG).unwrap().inner().cell_rects()[0].2;
+    let border = crate::ui::tokens::size::EDITOR_TABLE_CELL_PADDING;
+    let column = Point::new(cells[0].x, edge.y0 - border - 14.0);
+    let row = Point::new(edge.x0 - border - 14.0, cells[2].y);
+    let (wide, tall) = (Point::new(edge.x1 + border, cells[0].y), Point::new(cells[0].x, edge.y1 + border));
+    for at in [column, row, wide, tall] {
+        root.handle_pointer_event(moved(TOUCH, pointer_at(at.x, at.y, 1.0)));
+        assert!(holds(root.cursor_icon()) && !drags(root.cursor_icon()), "палец без удержания берёт {at:?}: {:?}", root.cursor_icon());
+        root.handle_pointer_event(moved(MOUSE, pointer_at(at.x, at.y, 1.0)));
+        assert!(drags(root.cursor_icon()), "мышь не берёт {at:?}: {:?}", root.cursor_icon());
+    }
+    probe.seen();
+    for at in [column, row] {
+        hold_touch(&mut root, (at.x, at.y), (at.x, at.y));
+        let seen = probe.seen();
+        assert!(seen.len() == 1 && seen[0].starts_with("меню"), "удержание без сдвига не открыло меню: {seen:?}");
+        assert_eq!(text(&root), GRID);
+    }
+    hold_touch(&mut root, (column.x, column.y), (cells[1].x + 60.0, column.y));
+    assert!(text(&root).starts_with("| b | a |"), "удержанный столбец не переехал: {}", text(&root));
+    assert_eq!(probe.seen(), Vec::<String>::new(), "после переноса открылось меню");
+    hold_touch(&mut root, (wide.x, wide.y), (wide.x + 40.0, wide.y));
+    assert!(text(&root).contains("[190,150]"), "удержанная граница не сдвинулась: {}", text(&root));
+}

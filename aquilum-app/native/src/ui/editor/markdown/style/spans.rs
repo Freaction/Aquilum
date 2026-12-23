@@ -15,7 +15,7 @@ use crate::ui::palette;
 
 fn picture(builder: &mut RangedBuilder<'_, BrushIndex>, source: &str, at: usize, shown: bool, resolver: &dyn Resolver, room: f64, decor: &mut Decor) {
     let line = media::parse(source);
-    let fetched = decor.needs.media(resolver, &line.src, line.wiki);
+    let fetched = decor.needs.media(resolver, &line);
     let Fetch::Ready(Media { image: Some(image), .. }) = &fetched else { return };
     if shown {
         return;

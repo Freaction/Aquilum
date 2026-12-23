@@ -32,8 +32,11 @@ impl Table {
         let (n, m) = (self.rows(), self.cols());
         let numbers: Vec<Layout<BrushIndex>> = (0..n).map(|r| set.label(&(r + 1).to_string())).collect();
         let columns: Vec<Layout<BrushIndex>> = (0..m).map(|c| set.label(&letters(c))).collect();
-        let corner = numbers.iter().map(|l| f64::from(l.width()) + STRIP_PAD * 2.0).fold(STRIP, f64::max);
-        let scroll_w = (available - ADD).max(STRIP * 2.0);
+        let (corner, scroll_w) = match print {
+            true => (0.0, available),
+            false => (numbers.iter().map(|l| f64::from(l.width()) + STRIP_PAD * 2.0).fold(STRIP, f64::max), (available - ADD).max(STRIP * 2.0)),
+        };
+        let room = scroll_w - corner - GAP - size::BORDER_1;
         let pad = size::EDITOR_TABLE_CELL_PADDING;
         let mut natural = vec![DEFAULT_COL; m];
         let mut laid = Vec::new();
@@ -54,12 +57,13 @@ impl Table {
                 laid.push((r, c, region, doc, width));
             }
         }
-        let widths = if self.explicit { self.widths.clone() } else { fit_columns(&natural, scroll_w - corner - GAP - size::BORDER_1, if print { 0.0 } else { NARROWEST }) };
+        let widths = if self.explicit { self.widths.clone() } else { fit_columns(&natural, room, if print { 0.0 } else { NARROWEST }) };
+        let scale = if print { room / widths.iter().sum::<f64>() } else { 1.0 };
         let mut xs = vec![0.0];
         for w in &widths {
-            xs.push(xs.last().copied().unwrap_or(0.0) + w);
+            xs.push(xs.last().copied().unwrap_or(0.0) + w * scale);
         }
-        let layout_w = xs[m] + corner + GAP + size::BORDER_1;
+        let layout_w = if print { scroll_w } else { xs[m] + corner + GAP + size::BORDER_1 };
         let mut heights = self.heights.clone();
         for (r, c, region, doc, _) in &mut laid {
             set.fit(doc, Some((xs[region.right + 1] - xs[*c] - pad * 2.0).max(1.0)));

@@ -18,6 +18,7 @@ mod bindings;
 mod cleanup;
 mod press;
 mod refresh;
+mod search;
 
 use crate::system;
 use crate::i18n::t;

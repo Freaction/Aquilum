@@ -57,11 +57,7 @@ impl TextEditor {
         let removed = self.doc.copy(range.clone());
         self.doc.replace(range.clone(), &inserted);
         let change = Change { at: range.start, removed, inserted };
-        let map = |at: usize| self.doc.floor(change.map(at));
-        let span = |range: &Range<usize>| {
-            let range = change.map_range(range);
-            self.doc.floor(range.start)..self.doc.floor(range.end)
-        };
+        let map = |at: usize| change.map(at);
         for (anchor, focus) in &mut self.extra_cursors {
             (*anchor, *focus) = (map(*anchor), map(*focus));
         }
@@ -69,13 +65,15 @@ impl TextEditor {
             session.start = map(session.start);
         }
         if let Some((place, _)) = &mut self.speech_preview {
-            *place = span(place);
+            *place = change.map_range(place);
         }
         self.embed_scrolls = self.embed_scrolls.drain().map(|(start, x)| (map(start), x)).collect();
         self.table_hover = self.table_hover.map(|(start, hit)| (map(start), hit));
         self.hovered_link = self.hovered_link.map(|(start, hit)| (map(start), hit));
-        self.unit = self.unit.take().map(|(count, range)| (count, span(&range)));
-        self.flash = self.flash.take().map(|(range, at)| (span(&range), at));
+        self.unit = self.unit.take().map(|(count, range)| (count, change.map_range(&range)));
+        if let Some(flash) = &mut self.flash {
+            flash.range = change.map_range(&flash.range);
+        }
         self.media.remap(map);
         change
     }
@@ -164,6 +162,19 @@ mod tests {
         assert_eq!((editor.anchor, editor.focus), (end + 1, end + 1));
         editor.rewind(false);
         assert_eq!(editor.doc.whole(), "![](a.png|300)\nтекст");
+    }
+
+    #[test]
+    fn a_caret_inside_a_rewritten_line_never_splits_a_letter() {
+        let (old, new) = ("![48](Files/значок.svg)", "![300|left](Files/значок.svg)");
+        for (old, new) in [(old, new), (new, old)] {
+            for at in (0..=old.len()).filter(|&at| old.is_char_boundary(at)) {
+                let mut editor = TextEditor::new(old);
+                (editor.anchor, editor.focus) = (at, at);
+                editor.dispatch(vec![(0..old.len(), new.into())], None, Kind::Block);
+                assert!(new.is_char_boundary(editor.focus) && new.is_char_boundary(editor.anchor), "каретка {at} попала внутрь буквы: {}", editor.focus);
+            }
+        }
     }
 
     #[test]

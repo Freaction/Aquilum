@@ -49,14 +49,10 @@ impl Document {
         digits
     }
 
-    pub(super) fn lay(&self, line: usize, fcx: &mut FontContext, lcx: &mut LayoutContext<BrushIndex>, styles: &StyleSet, composing: Option<(usize, &str)>, selection: Option<&Range<usize>>) -> Laid {
-        let range = self.span(line);
+    pub(super) fn lay(&self, line: usize, fcx: &mut FontContext, lcx: &mut LayoutContext<BrushIndex>, styles: &StyleSet, selection: Option<&Range<usize>>) -> Laid {
         let source = self.line(line);
-        let (text, underline) = match composing {
-            Some((at, preedit)) => {
-                let local = at - range.start;
-                (Cow::Owned(format!("{}{preedit}{}", &source[..local], &source[local..])), Some(local..local + preedit.len()))
-            }
+        let (text, underline) = match self.typed_in(line) {
+            Some((local, preedit)) => (Cow::Owned(format!("{}{preedit}{}", &source[..local], &source[local..])), Some(local..local + preedit.len())),
             None => (Cow::Borrowed(source), None),
         };
         let inside = self.inside(line);

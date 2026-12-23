@@ -31,6 +31,7 @@ pub mod tokens;
 pub mod widgets;
 pub mod workspaces;
 
+pub mod flash;
 mod frame;
 mod header;
 mod new_tab;

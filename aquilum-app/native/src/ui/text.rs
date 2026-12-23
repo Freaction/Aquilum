@@ -2,6 +2,7 @@ use masonry::core::{BrushIndex, PaintCtx};
 use masonry::imaging::Painter;
 use masonry::kurbo::{Point, Rect, RoundedRect};
 use masonry::parley::style::StyleProperty;
+use masonry::peniko::Color;
 use masonry::parley::{Affinity, Cursor, FontContext, FontFamily, FontWeight, Layout, LayoutContext, LineHeight, RangedBuilder, Selection};
 
 use super::theme;
@@ -153,7 +154,10 @@ pub fn selectable(text: &str, paint: super::widgets::Paint, weight: Option<f32>,
 }
 
 pub fn paint_marks(painter: &mut Painter<'_>, layout: &Layout<BrushIndex>, marks: &[(usize, usize)], origin: Point) {
-    let color = theme::current().search_match_bg;
+    paint_ranges(painter, layout, marks, origin, theme::current().search_match_bg);
+}
+
+pub fn paint_ranges(painter: &mut Painter<'_>, layout: &Layout<BrushIndex>, marks: &[(usize, usize)], origin: Point, color: Color) {
     for &(start, end) in marks {
         let selection = Selection::new(Cursor::from_byte_index(layout, start, Affinity::Downstream), Cursor::from_byte_index(layout, end, Affinity::Upstream));
         for (rect, _) in selection.geometry(layout) {

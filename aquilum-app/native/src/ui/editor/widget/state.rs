@@ -15,8 +15,7 @@ pub struct TextEditor {
     pub(super) past_end: f64,
     pub(super) caret_visible: bool,
     pub(super) follow_caret: bool,
-    pub(super) follow_speech: bool,
-    pub(super) view: (f64, f64),
+    pub(super) spoken: Option<f64>,
     pub(super) drag_at: Option<Point>,
     pub(in crate::ui::editor) painted: (f64, f64),
     pub(super) blink_start: std::time::Instant,
@@ -48,7 +47,7 @@ pub struct TextEditor {
     pub(super) menu: menu::Menu,
     pub(super) grips: grips::Grips,
     pub(super) hover_terms: Vec<String>,
-    pub(super) flash: Option<(Range<usize>, std::time::Instant)>,
+    pub(super) flash: Option<crate::ui::flash::Flash>,
     pub(super) extra_cursors: Vec<(usize, usize)>,
     pub(super) wake: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
 }

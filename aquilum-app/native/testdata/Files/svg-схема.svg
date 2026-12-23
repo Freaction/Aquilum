@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" font-family="Inter, Segoe UI, sans-serif" font-size="18" text-anchor="middle">
+  <defs>
+    <linearGradient id="fill" x1="0" x2="1"><stop offset="0" stop-color="#1471eb"/><stop offset="1" stop-color="#8b3fd9"/></linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8a94a6"/></marker>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-opacity=".45"/></filter>
+  </defs>
+  <g filter="url(#shadow)" fill="url(#fill)"><rect x="20" y="60" width="160" height="80" rx="14"/><rect x="240" y="60" width="160" height="80" rx="14"/><rect x="460" y="60" width="160" height="80" rx="14"/></g>
+  <g stroke="#8a94a6" stroke-width="2.5" fill="none" marker-end="url(#arrow)"><path d="M182 100H236"/><path d="M402 100H456"/><path d="M540 144C540 190 100 190 100 146" stroke-dasharray="6 5"/></g>
+  <g fill="#fff"><text x="100" y="106">Заметка</text><text x="320" y="106">Рисунок SVG</text><text x="540" y="106">Экран</text></g>
+</svg>

@@ -81,7 +81,7 @@ impl Session {
             }
             match &self.blocks[item] {
                 Block::Image { src, .. } => {
-                    let image = self.book.resource(self.section, src).and_then(|b| crate::images::decode(&b));
+                    let image = self.book.resource(self.section, src).and_then(|b| crate::images::decode_shown(&b, None)).map(|picture| picture.image);
                     self.images.insert(src.clone(), image);
                 }
                 block => {

@@ -5,7 +5,7 @@ use masonry::core::keyboard::{Key, Modifiers, NamedKey};
 use masonry::core::{NewWidget, PointerButton, PointerButtonEvent, PointerEvent, PointerState};
 use masonry::kurbo::{Point, Rect};
 
-use super::support::{TAG, click, command_key, drag, drag_touch, editor_id, named, press, tap, tap_touch, text, typing};
+use super::support::{TAG, click, command_key, drag, drag_touch, editor_id, hold_touch, named, press, tap, tap_touch, text, typing};
 use crate::test_dir::{MOUSE, command, moved, pointer_at};
 use crate::ui::editor::TextEditor;
 use crate::ui::editor::resolve::{Book, Fetch, Grid, Media, Request, Resolver};
@@ -23,7 +23,7 @@ impl Resolver for Probe {
     fn dataview(&self, _query: &str) -> (Fetch<Grid>, u64) {
         (Fetch::Pending, 0)
     }
-    fn media(&self, _source: &str, _wiki: bool) -> (Fetch<Media>, u64) {
+    fn media(&self, _source: &str, _wiki: bool, _width: Option<f64>) -> (Fetch<Media>, u64) {
         (Fetch::Pending, 0)
     }
     fn book(&self, _target: &str) -> (Fetch<Book>, u64) {
@@ -138,3 +138,4 @@ mod closed;
 mod cursor;
 mod editing;
 mod gestures;
+mod pictures;

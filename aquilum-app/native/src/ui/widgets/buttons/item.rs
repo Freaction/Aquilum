@@ -13,20 +13,26 @@ use crate::ui::widgets::{Press, Pressed, fixed_height};
 use crate::ui::{text, theme};
 
 pub struct ItemButton {
-    icon: Icon,
+    icon: Option<Icon>,
     text: String,
+    marks: Vec<(usize, usize)>,
     line: text::Line,
     press: Press,
     active: bool,
 }
 
 impl ItemButton {
-    pub fn new(icon: Icon, text: impl Into<String>) -> Self {
-        ItemButton { icon, text: text.into(), line: text::Line::default(), press: Press::default(), active: false }
+    pub fn new(icon: impl Into<Option<Icon>>, text: impl Into<String>) -> Self {
+        ItemButton { icon: icon.into(), text: text.into(), marks: Vec::new(), line: text::Line::default(), press: Press::default(), active: false }
     }
 
     pub fn active(mut self, active: bool) -> Self {
         self.active = active;
+        self
+    }
+
+    pub fn marks(mut self, marks: Vec<(usize, usize)>) -> Self {
+        self.marks = marks;
         self
     }
 
@@ -73,13 +79,16 @@ impl Widget for ItemButton {
         let glyph = size::SIZE_16;
         let inset = (slot - glyph) / 2.0;
         let icon_color = if hovered { t.sidebar_icon_hover } else { t.sidebar_icon };
-        self.icon.draw(painter, Point::new(bounds.x0 + pad + inset, bounds.center().y - glyph / 2.0), glyph, 1.6, icon_color);
-
-        let text_x = pad + slot + size::SIDEBAR_ITEM_GAP;
+        let mut text_x = pad;
+        if let Some(icon) = self.icon {
+            icon.draw(painter, Point::new(bounds.x0 + pad + inset, bounds.center().y - glyph / 2.0), glyph, 1.6, icon_color);
+            text_x += slot + size::SIDEBAR_ITEM_GAP;
+        }
         let available = (bounds.width() - text_x - pad).max(0.0);
         let layout = self.line.layout(ctx, &self.text, available, text::Style::ui(slot));
-        let origin = Affine::translate((bounds.x0 + text_x, bounds.center().y - slot / 2.0));
-        render_text(painter, origin, layout, &[t.sidebar_text.into()], true);
+        let origin = Point::new(bounds.x0 + text_x, bounds.center().y - slot / 2.0);
+        text::paint_marks(painter, layout, &self.marks, origin);
+        render_text(painter, Affine::translate(origin.to_vec2()), layout, &[t.sidebar_text.into()], true);
     }
 
     fn get_cursor(&self, _ctx: &QueryCtx<'_>, _pos: Point) -> CursorIcon {

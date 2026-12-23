@@ -1,5 +1,6 @@
 use super::*;
 use crate::ui::editor::caret;
+use crate::ui::editor::embed::View;
 
 impl TextEditor {
     pub(super) fn local(&self, offset: usize) -> (usize, usize, Option<&Layout<BrushIndex>>) {
@@ -32,13 +33,22 @@ impl TextEditor {
         self.caret_at(self.focus, compose, self.affinity)
     }
 
-    pub(super) fn caret_at(&self, offset: usize, compose: usize, affinity: Affinity) -> Rect {
+    pub(in crate::ui::editor) fn caret_at(&self, offset: usize, compose: usize, affinity: Affinity) -> Rect {
         let (start, end) = self.doc.loaded_range();
         if offset < start || offset > end {
             let y = self.doc.y_of(offset);
             return Rect::new(0.0, y, size::CARET_WIDTH, y + self.doc.line_height()) + self.shift();
         }
-        let (i, local, layout) = self.local(offset);
+        let (i, mut local, layout) = self.local(offset);
+        let p = self.doc.paragraph(i);
+        let picture = p.embed.filter(|_| p.fold == Fold::Head).and_then(|embed| match &embed.view {
+            View::Media(view) => Some(embed.x + view.frame.x1),
+            _ => None,
+        });
+        let after = picture.filter(|_| local > p.frame.lead);
+        if picture.is_some() {
+            local = p.frame.lead;
+        }
         let Some(layout) = layout else {
             let origin = self.doc.origin(i);
             return Rect::new(origin.x, self.doc.top(i), origin.x + size::CARET_WIDTH, self.doc.bottom(i)) + self.shift();
@@ -49,8 +59,12 @@ impl TextEditor {
         let half = (bottom - top) / 2.0;
         let origin = self.doc.origin(i);
         let center = (top + bottom) / 2.0 + origin.y;
-        let line = line + Vec2::new(origin.x, 0.0);
-        Rect::new(line.x0, center - half, line.x0 + size::CARET_WIDTH, center + half) + self.shift()
+        let x = after.unwrap_or(line.x0 + origin.x);
+        Rect::new(x, center - half, x + size::CARET_WIDTH, center + half) + self.shift()
+    }
+
+    pub(in crate::ui::editor) fn caret_shown(&self) -> bool {
+        self.caret_visible && !self.table_active() && self.media.selected.is_none()
     }
 
     pub(super) fn reveal_caret(&mut self) {
@@ -66,25 +80,6 @@ impl TextEditor {
         }
         let content = f64::from(self.doc.paragraph(0).layout().width());
         self.scroll_x = self.scroll_x.min((content - inner).max(0.0)).max(0.0);
-    }
-
-    pub(super) fn hit(&self, point: Point) -> (usize, Affinity) {
-        let point = point - self.shift();
-        if point.y < 0.0 && !self.single_line {
-            return (0, Affinity::Downstream);
-        }
-        if point.y >= self.doc.height() && !self.single_line {
-            return (self.doc.len(), Affinity::Downstream);
-        }
-        let y = point.y.clamp(0.0, self.doc.height());
-        if let Some((line, _)) = self.drawn_row(y) {
-            return (self.doc.paragraph(line).start, Affinity::Downstream);
-        }
-        if let Some(head) = self.doc.fold_head(self.doc.at_y(y)) {
-            let below = point.y > (self.doc.top(head) + self.doc.bottom(head)) / 2.0;
-            return (if below { (self.doc.folded_end(head) + 1).min(self.doc.len()) } else { self.doc.paragraph(head).start }, Affinity::Downstream);
-        }
-        self.doc.hit(point)
     }
 
     pub(super) fn drawn_row(&self, y: f64) -> Option<(usize, f64)> {

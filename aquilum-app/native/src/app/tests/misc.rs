@@ -35,7 +35,7 @@ fn removed_images_leave_caches() {
     assert_eq!(cached(&h), 1, "общий кэш не забыл удалённый файл");
     let gone = wait_until(100, 10, || {
         h.step();
-        !matches!(embeds.media("pic.png", false).0, Fetch::Ready(_))
+        !matches!(embeds.media("pic.png", false, None).0, Fetch::Ready(_))
     });
     assert!(gone, "удалённый файл остался в кэше заметки");
 }
@@ -47,14 +47,14 @@ fn a_changed_picture_stays_until_its_new_version_loads() {
     h.open(note);
     wait_cached(&mut h);
     let embeds = h.app.embeds.clone().unwrap();
-    let (_, before) = embeds.media("pic.png", false);
+    let (_, before) = embeds.media("pic.png", false, None);
     image::RgbaImage::new(40, 60).save(h.vault.path().join("pic.png")).unwrap();
     embeds.forget_paths(&[h.vault.path().join("pic.png")]);
-    let (shown, stamp) = embeds.media("pic.png", false);
+    let (shown, stamp) = embeds.media("pic.png", false, None);
     assert!(matches!(shown, Fetch::Ready(_)) && stamp == before, "картинка пропала до загрузки новой версии, высота заметки прыгнет без пересчёта");
     let loaded = wait_until(100, 10, || {
         h.step();
-        embeds.media("pic.png", false).1 != before
+        embeds.media("pic.png", false, None).1 != before
     });
     assert!(loaded, "новая версия картинки не загрузилась");
 }

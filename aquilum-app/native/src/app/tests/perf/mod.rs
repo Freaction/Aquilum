@@ -7,6 +7,7 @@ mod atlas;
 #[cfg(feature = "memory-probe")]
 mod big;
 mod cost;
+mod dictation;
 mod frames;
 #[cfg(feature = "memory-probe")]
 mod open_memory;

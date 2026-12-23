@@ -121,7 +121,7 @@ impl Widget for EditorColumn {
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size_: Size) {
         let max = self.ch.as_ref().map_or(size_.width, |(_, w)| *w);
         let inner = self.inner(size_.width, max);
-        crate::images::show(inner * ctx.scale_factor().max(1.0));
+        crate::images::show(inner, ctx.scale_factor().max(1.0));
         let auto = SizeDef::new(LenDef::Fixed(Length::px(inner)), LenDef::MaxContent);
         let child = ctx.compute_size(&mut self.child, auto, Size::new(inner, size_.height).into());
         ctx.run_layout(&mut self.child, Size::new(inner, child.height.max(size_.height)));

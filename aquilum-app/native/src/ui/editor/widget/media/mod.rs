@@ -47,7 +47,7 @@ impl MediaState {
 }
 
 impl TextEditor {
-    pub(super) fn allows_media(&self) -> bool {
+    pub fn allows_media(&self) -> bool {
         if self.single_line || self.doc.markdown.is_none() {
             return false;
         }
@@ -66,15 +66,8 @@ impl TextEditor {
         if self.doc.markdown.is_none() || !self.laid_out() {
             return None;
         }
-        let i = self.doc.at_y(point.y.max(0.0));
-        let p = self.doc.paragraph(i);
-        let Some(View::Media(view)) = p.embed.map(|e| &e.view).filter(|_| matches!(p.fold, Fold::Head | Fold::Above)) else { return None };
-        let local = self.embed_local(i, point);
-        if local.y >= view.height {
-            return None;
-        }
-        let overlay = self.media_overlay(p.start);
-        Some((p.start, view.hit(local, &overlay, reach))).filter(|(_, hit)| *hit != MediaHit::Outside)
+        let (start, view, local) = self.doc.media_at(point - self.shift())?;
+        Some((start, view.hit(local, &self.media_overlay(start), reach))).filter(|(_, hit)| *hit != MediaHit::Outside)
     }
 
     pub(super) fn paint_videos(&self, ctx: &mut PaintCtx<'_>, painter: &mut masonry::imaging::Painter<'_>) {

@@ -8,36 +8,36 @@ use crate::ui::keymap::Command;
 use crate::ui::settings::{Binding, SettingsDialog};
 use crate::ui::tokens::size;
 
-const LIST: [bool; 4] = [true, false, false, true];
-const DETAIL: [bool; 4] = [false, true, true, false];
+pub(super) const LIST: [bool; 4] = [true, false, false, true];
+pub(super) const DETAIL: [bool; 4] = [false, true, true, false];
 const BOTH: [bool; 4] = [true, true, false, true];
 
-fn dialog(h: &Harness) -> &SettingsDialog {
+pub(super) fn dialog(h: &Harness) -> &SettingsDialog {
     match &h.app.popup {
         Some(Popup::Settings { dialog, .. }) => dialog,
         _ => panic!("настройки не открыты"),
     }
 }
 
-fn opened(width: f64) -> Harness {
+pub(super) fn opened(width: f64) -> Harness {
     let mut h = at_width(width);
     h.app.open_settings(&mut h.root);
     h.settle();
     h
 }
 
-fn shown(h: &Harness) -> [bool; 4] {
+pub(super) fn shown(h: &Harness) -> [bool; 4] {
     let d = dialog(h);
     [d.list.id(), d.content.id(), d.back, d.close].map(|id| !hidden(h, id))
 }
 
-fn press(h: &mut Harness, id: WidgetId) {
+pub(super) fn press(h: &mut Harness, id: WidgetId) {
     let center = bounds(h, id).center();
     h.click(center.x, center.y);
     h.settle();
 }
 
-fn back(h: &mut Harness) {
+pub(super) fn back(h: &mut Harness) {
     h.app.command(&mut h.root, Command::Back).expect("«Назад» обработан");
     h.deliver();
     h.settle();

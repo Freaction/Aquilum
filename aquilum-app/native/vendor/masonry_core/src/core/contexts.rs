@@ -468,6 +468,11 @@ impl EventCtx<'_> {
         self.global_state.needs_pointer_pass = true;
     }
 
+    pub fn forward_pointer(&mut self, child: WidgetId) {
+        self.global_state.pointer_forward_target = Some(child);
+        self.is_handled = true;
+    }
+
     /// Releases the pointer previously [captured] through [`capture_pointer`].
     ///
     /// [captured]: crate::doc::masonry_concepts#pointer-capture
@@ -510,7 +515,7 @@ impl_context_method!(ActionCtx<'_>, EventCtx<'_>, LayoutCtx<'_>, {
         let rect = rect + self.widget_state.border_box_translation();
         self.global_state
             .scroll_request_targets
-            .push((self.widget_state.id, rect));
+            .push((self.widget_state.id, rect, None));
     }
 });
 
@@ -521,7 +526,7 @@ impl_context_method!(ActionCtx<'_>, EventCtx<'_>, {
         let rect = self.widget_state.border_box();
         self.global_state
             .scroll_request_targets
-            .push((self.widget_state.id, rect));
+            .push((self.widget_state.id, rect, None));
     }
 
     /// Sets the event as "handled", which stops its propagation to parent
@@ -1124,6 +1129,11 @@ impl LayoutCtx<'_> {
 
     pub fn request_scroll_by(&mut self, dy: f64) {
         self.global_state.scroll_shifts.push((self.widget_state.id, dy));
+    }
+
+    pub fn request_follow(&mut self, rect: Rect, grown: f64) {
+        let rect = rect + self.widget_state.border_box_translation();
+        self.global_state.scroll_request_targets.push((self.widget_state.id, rect, Some(grown)));
     }
 }
 

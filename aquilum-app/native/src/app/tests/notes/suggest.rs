@@ -71,17 +71,7 @@ fn typing_suggests_notes_and_enter_links_them() {
         for ch in round.chars().chain("Прое".chars()) {
             h.key(Key::Character(ch.to_string().into()), Modifiers::empty());
         }
-        let mut shown = false;
-        for _ in 0..200 {
-            h.app.on_core_events(&mut h.root);
-            let _ = h.root.redraw();
-            if h.app.suggest_layer.is_some() {
-                shown = true;
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        assert!(shown, "список подсказок не появился ({round:?}): {:?}", text(&h));
+        assert!(h.wait_for(|h| h.app.suggest_layer.is_some()), "список подсказок не появился ({round:?}): {:?}", text(&h));
         if let Ok(out) = std::env::var("AQ_OUT") {
             let (layers, _) = h.root.redraw();
             let mut r = crate::render::Renderer::new(2);

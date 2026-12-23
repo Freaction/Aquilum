@@ -113,6 +113,19 @@ fn glide_to_is_smooth_faster_when_far_and_instant_without_motion() {
 }
 
 #[test]
+fn a_shorter_page_does_not_cut_the_glide_to_its_end() {
+    let mut root = root();
+    root.edit_widget_with_tag(TAG, |mut area| ScrollArea::set_offset(&mut area, 4500.0));
+    root.edit_widget_with_tag(TAG, |mut area| ScrollArea::glide_to(&mut area, 4700.0));
+    let mut trace = Vec::new();
+    frames(&mut root, 6, &mut trace);
+    root.edit_widget_with_tag(TAG, |mut area| SizedBox::set_height(&mut ScrollArea::child_mut(&mut area), Length::px(4960.0)));
+    frames(&mut root, 60, &mut trace);
+    assert_eq!(offset(&root), 4660.0, "прокрутка оборвалась: {trace:.1?}");
+    assert!(trace.windows(2).all(|w| (0.0..20.0).contains(&(w[1] - w[0]))), "прокрутка дёрнулась: {trace:.1?}");
+}
+
+#[test]
 fn continuous_wheel_moves_every_frame_without_jolts() {
     let mut root = root();
     let mut trace = vec![offset(&root)];

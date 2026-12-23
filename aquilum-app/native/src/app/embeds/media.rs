@@ -11,10 +11,10 @@ const RECENT: usize = 24;
 
 static LOADED: Mutex<Recent<String, (PathBuf, bool)>> = Mutex::new(Recent::new(RECENT, usize::MAX));
 
-pub(super) fn recent(key: &str) -> Option<Media> {
+pub(super) fn recent(key: &str, width: Option<f64>) -> Option<Media> {
     let (path, video) = LOADED.lock().unwrap_or_else(|e| e.into_inner()).get(key).cloned()?;
-    let picture = crate::images::cached(&path)?;
-    Some(Media { image: Some(picture.image), natural: picture.natural, video, path: Some(path) })
+    let picture = crate::images::cached(&path, width)?;
+    Some(Media { image: Some(picture.image), natural: picture.natural, vector: picture.vector, video, path: Some(path) })
 }
 
 #[cfg(test)]
@@ -74,25 +74,26 @@ fn download(inner: &Inner, url: &str) -> Option<PathBuf> {
     (copied.is_ok() && std::fs::rename(&partial, &target).is_ok()).then_some(target)
 }
 
-fn inline_image(source: &str) -> Option<Fetch<Media>> {
+fn inline_image(source: &str, width: Option<f64>) -> Option<Fetch<Media>> {
     use base64::Engine;
     let (header, data) = source.strip_prefix("data:image/")?.split_once(',')?;
-    let picture = header.ends_with(";base64").then(|| base64::engine::general_purpose::STANDARD.decode(data.trim()).ok()).flatten().and_then(|bytes| crate::images::decode_shown(&bytes));
+    let bytes = if header.ends_with(";base64") { base64::engine::general_purpose::STANDARD.decode(data.trim()).ok() } else { Some(aquilum_core::paths::percent_decode(data).into_bytes()) };
+    let picture = bytes.and_then(|bytes| crate::images::decode_shown(&bytes, width));
     Some(match picture {
-        Some(picture) => Fetch::Ready(Media { image: Some(picture.image), natural: picture.natural, video: false, path: None }),
+        Some(picture) => Fetch::Ready(Media { image: Some(picture.image), natural: picture.natural, vector: picture.vector, video: false, path: None }),
         None => Fetch::Missing(source.to_owned()),
     })
 }
 
-pub(super) fn load(inner: &Inner, source: &str, wiki: bool) -> Fetch<Media> {
-    if let Some(fetched) = inline_image(source) {
+pub(super) fn load(inner: &Inner, source: &str, wiki: bool, width: Option<f64>) -> Fetch<Media> {
+    if let Some(fetched) = inline_image(source, width) {
         return fetched;
     }
     let video = crate::images::kind(source) == Some(crate::images::MediaKind::Video);
     let remote = source.starts_with("http://") || source.starts_with("https://");
     let path = if remote {
         if video {
-            return Fetch::Ready(Media { image: None, natural: (0, 0), video, path: None });
+            return Fetch::Ready(Media { image: None, natural: (0, 0), vector: false, video, path: None });
         }
         download(inner, source)
     } else if wiki {
@@ -101,12 +102,12 @@ pub(super) fn load(inner: &Inner, source: &str, wiki: bool) -> Fetch<Media> {
         find(&inner.root, &inner.document, source)
     };
     let Some(path) = path else { return Fetch::Missing(source.to_owned()) };
-    let picture = if video { crate::images::poster(&path) } else { crate::images::picture(&path) };
+    let picture = if video { crate::images::poster(&path) } else { crate::images::picture(&path, width) };
     if picture.is_none() && !video {
         return Fetch::Missing(source.to_owned());
     }
-    let natural = picture.as_ref().map_or((0, 0), |p| p.natural);
-    Fetch::Ready(Media { image: picture.map(|p| p.image), natural, video, path: Some(path) })
+    let (natural, vector) = picture.as_ref().map_or(((0, 0), false), |p| (p.natural, p.vector));
+    Fetch::Ready(Media { image: picture.map(|p| p.image), natural, vector, video, path: Some(path) })
 }
 
 #[cfg(test)]
@@ -120,8 +121,8 @@ mod tests {
         let mut png = Vec::new();
         image::RgbaImage::new(3, 2).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
         let source = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&png));
-        assert!(matches!(inline_image(&source), Some(Fetch::Ready(media)) if media.image.is_some()));
-        assert!(matches!(inline_image("data:image/png;base64,!!!"), Some(Fetch::Missing(_))));
-        assert!(inline_image("pic.png").is_none());
+        assert!(matches!(inline_image(&source, None), Some(Fetch::Ready(media)) if media.image.is_some()));
+        assert!(matches!(inline_image("data:image/png;base64,!!!", None), Some(Fetch::Missing(_))));
+        assert!(inline_image("pic.png", None).is_none());
     }
 }

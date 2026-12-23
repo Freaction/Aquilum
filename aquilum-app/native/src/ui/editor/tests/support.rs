@@ -1,6 +1,6 @@
 use masonry::app::RenderRoot;
 use masonry::core::keyboard::{Key, Modifiers, NamedKey};
-use masonry::core::{NewWidget, PointerButton, PointerButtonEvent, PointerEvent, PointerScrollEvent, PointerState, ScrollDelta, TextEvent, Widget, WidgetId, WidgetTag};
+use masonry::core::{NewWidget, PointerButton, PointerButtonEvent, PointerEvent, PointerScrollEvent, PointerState, ScrollDelta, TextEvent, Widget, WidgetId, WidgetMut, WidgetTag};
 
 use crate::test_dir::{MOUSE, TOUCH, moved, pointer_at};
 use masonry::dpi::PhysicalPosition;
@@ -118,12 +118,23 @@ pub(super) fn tap_touch(root: &mut RenderRoot, x: f64, y: f64) {
     let _ = root.redraw();
 }
 
+pub(super) fn hold_touch(root: &mut RenderRoot, from: (f64, f64), to: (f64, f64)) {
+    gesture_with(root, from, to, 0, TOUCH);
+}
+
 pub(super) fn drag_touch(root: &mut RenderRoot, from: (f64, f64), to: (f64, f64)) {
     gesture_with(root, from, to, 1, TOUCH);
 }
 
 pub(super) fn wheel(root: &mut RenderRoot, at: (f64, f64), delta: (f64, f64)) {
-    let event = PointerScrollEvent { pointer: MOUSE, delta: ScrollDelta::PixelDelta(PhysicalPosition::new(delta.0, delta.1)), state: pointer_at(at.0, at.1, 1.0) };
-    root.handle_pointer_event(PointerEvent::Scroll(event));
+    turned(root, at, ScrollDelta::PixelDelta(PhysicalPosition::new(delta.0, delta.1)));
     let _ = root.redraw();
+}
+
+pub(super) fn turned(root: &mut RenderRoot, at: (f64, f64), delta: ScrollDelta) {
+    root.handle_pointer_event(PointerEvent::Scroll(PointerScrollEvent { pointer: MOUSE, delta, state: pointer_at(at.0, at.1, 1.0) }));
+}
+
+pub(super) fn edit(root: &mut RenderRoot, change: impl FnOnce(&mut WidgetMut<'_, TextEditor>)) {
+    root.edit_widget_with_tag(TAG, |mut editor| change(&mut editor));
 }

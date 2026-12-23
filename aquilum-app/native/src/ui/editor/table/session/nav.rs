@@ -14,12 +14,12 @@ impl Session {
         let i = anchors.iter().position(|a| *a == (r, c)).unwrap_or(0);
         if back {
             let (r, c) = anchors[i.saturating_sub(1)];
-            self.activate(view, r, c, None);
+            self.activate(view, r, c);
             return Outcome::Repaint;
         }
         match anchors.get(i + 1) {
             Some(&(r, c)) => {
-                self.activate(view, r, c, None);
+                self.activate(view, r, c);
                 Outcome::Repaint
             }
             None => self.append_row(view, 0),
@@ -30,7 +30,7 @@ impl Session {
         let Some((r, c)) = self.active else { return Outcome::None };
         let below = view.model.region(r, c).bottom + 1;
         if below < view.model.rows() {
-            self.activate(view, below, c, None);
+            self.activate(view, below, c);
             return Outcome::Repaint;
         }
         self.append_row(view, c)

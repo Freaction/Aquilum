@@ -1,6 +1,7 @@
 mod fold;
 mod lines;
 mod starts;
+mod terms;
 #[cfg(test)]
 mod tests;
 
@@ -8,6 +9,7 @@ pub use fold::{fold, Fold, Folded};
 pub use lines::Lines;
 use fold::expand;
 use starts::Starts;
+pub use terms::Terms;
 
 use super::cancel::Cancel;
 use std::ops::Range;

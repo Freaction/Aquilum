@@ -1,15 +1,9 @@
 use std::ops::Range;
 
 use masonry::app::RenderRoot;
-use masonry::core::WidgetMut;
 
-use super::support::{TAG, click, editor_id, markdown_root, root, text};
+use super::support::{TAG, click, edit, markdown_root, root, text};
 use crate::ui::editor::TextEditor;
-
-fn edit(root: &mut RenderRoot, change: impl FnOnce(&mut WidgetMut<'_, TextEditor>)) {
-    let id = editor_id(root);
-    root.edit_widget(id, |mut widget| change(&mut widget.downcast()));
-}
 
 fn place(root: &RenderRoot) -> Option<Range<usize>> {
     root.get_widget_with_tag(TAG).unwrap().inner().dictation_place()

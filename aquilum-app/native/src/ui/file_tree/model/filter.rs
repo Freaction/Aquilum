@@ -1,33 +1,15 @@
 use std::path::Path;
 
 use aquilum_core::files::models::{FileItem, FileItemType};
-use aquilum_core::text::matcher::{EXACT, Fold, Matcher, Mode, Options};
+use aquilum_core::text::matcher::Terms;
 
 use super::vault::Lists;
 use super::{Sort, TreeModel};
 use aquilum_core::search::paths::identity;
 
-const NAME: Options = Options { fold: Fold::Ascii, mode: Mode::Substring, ..EXACT };
-
 pub struct Filter {
     query: String,
-    each: Vec<Matcher>,
-    marks: Matcher,
-}
-
-impl Filter {
-    fn new(query: &str) -> Option<Self> {
-        let terms: Vec<&str> = query.split_whitespace().collect();
-        (!terms.is_empty()).then(|| Filter { query: query.to_owned(), each: terms.iter().map(|term| Matcher::new(term, NAME)).collect(), marks: Matcher::any(&terms, NAME) })
-    }
-
-    fn matches(&self, name: &str) -> bool {
-        self.each.iter().all(|matcher| matcher.first(name).is_some())
-    }
-
-    pub(super) fn marks(&self, name: &str) -> Vec<(usize, usize)> {
-        self.marks.find_all(name).into_iter().map(|found| (found.start, found.end)).collect()
-    }
+    pub(super) terms: Terms,
 }
 
 fn keep(source: &Lists, filter: &Filter, key: &str, items: &[FileItem], kept: &mut Lists) -> bool {
@@ -36,7 +18,7 @@ fn keep(source: &Lists, filter: &Filter, key: &str, items: &[FileItem], kept: &m
         .filter(|item| {
             let folder = identity(Path::new(&item.id));
             let inside = item.item_type == FileItemType::Folder && source.get(&folder).is_some_and(|items| keep(source, filter, &folder, items, kept));
-            inside || filter.matches(&item.name)
+            inside || filter.terms.matches(&[&item.name])
         })
         .cloned()
         .collect();
@@ -49,7 +31,7 @@ fn keep(source: &Lists, filter: &Filter, key: &str, items: &[FileItem], kept: &m
 
 impl TreeModel {
     pub fn set_filter(&mut self, query: &str) {
-        self.filter = Filter::new(query);
+        self.filter = Terms::new(query).map(|terms| Filter { query: query.to_owned(), terms });
         if self.filter.is_none() {
             self.index = None;
         }

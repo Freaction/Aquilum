@@ -59,34 +59,35 @@ impl<W: Widget> Widget for ScrollArea<W> {
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
         let before = self.offset;
-        if let Update::ScrollBy(dy) = event
-            && self.axis == Axis::Vertical
-        {
-            self.offset += dy;
-            if let Some(glide) = &mut self.glide {
-                glide.shift(*dy);
+        match event {
+            Update::ScrollBy(dy) if self.axis == Axis::Vertical => {
+                self.offset += dy;
+                if let Some(glide) = &mut self.glide {
+                    glide.shift(*dy);
+                }
             }
-            self.clamp();
-            ctx.request_compose();
-            ctx.request_post_paint();
-        }
-        if let Update::RequestPanToChild(target) = event {
-            self.glide = None;
-            let (start, end) = match self.axis {
-                Axis::Vertical => (target.y0, target.y1),
-                Axis::Horizontal => (target.x0, target.x1),
-            };
-            let room = ((self.view() - (end - start)) / 2.0).clamp(0.0, size::SPACE_24);
-            let (start, end) = (start - room, end + room);
-            if start < self.offset {
-                self.offset = start;
-            } else if end > self.offset + self.view() {
-                self.offset = end - self.view();
+            Update::Follow(target, grown) => {
+                let Some(to) = self.follow(target, *grown) else { return };
+                if self.steer(to) {
+                    ctx.request_anim_frame();
+                } else {
+                    self.jump(to);
+                }
             }
-            self.clamp();
-            ctx.request_compose();
-            ctx.request_post_paint();
+            Update::RequestPanToChild(target) => {
+                self.glide = None;
+                let (start, end) = match self.axis {
+                    Axis::Vertical => (target.y0, target.y1),
+                    Axis::Horizontal => (target.x0, target.x1),
+                };
+                let room = self.room(end - start);
+                self.offset = self.showing(self.offset, start - room, end + room);
+            }
+            _ => return,
         }
+        self.clamp();
+        ctx.request_compose();
+        ctx.request_post_paint();
         if self.announce && self.offset != before {
             ctx.submit_action::<Scrolled>(Scrolled(self.offset));
         }

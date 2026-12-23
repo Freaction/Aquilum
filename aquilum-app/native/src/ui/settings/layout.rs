@@ -1,12 +1,10 @@
-use std::collections::HashMap;
-
-use masonry::core::{NewWidget, PropertySet, Widget, WidgetId};
+use masonry::core::{NewWidget, PropertySet, Widget};
 use masonry::layout::Length;
 use masonry::properties::types::{CrossAxisAlignment, MainAxisAlignment};
 use masonry::properties::{BorderWidth, CornerRadius, Gap, Padding};
 use masonry::widgets::Flex;
 
-use super::Binding;
+use super::{Binding, Parts};
 use super::control::{LEADING, control_widget, status};
 use super::row::SettingRow;
 use super::schema::{Action, Block, Control, Row, Tone};
@@ -16,11 +14,11 @@ use crate::ui::tokens::{number, size};
 use crate::ui::widgets::{Countdown, Font, IconView, Label, Leading, LogoView, Rule, Scale};
 use crate::ui::{icons, style};
 
-pub(super) fn rows_column(rows: Vec<Row>, bindings: &mut HashMap<WidgetId, Binding>) -> Flex {
+pub(super) fn rows_column(rows: Vec<Row>, parts: &mut Parts) -> Flex {
     let mut column = Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch);
     let count = rows.len();
     for (i, row) in rows.into_iter().enumerate() {
-        column = column.with_fixed(row_widget(row, bindings));
+        column = column.with_fixed(row_widget(row, parts));
         if i + 1 < count {
             column = column.with_fixed(Rule::divider());
         }
@@ -28,15 +26,17 @@ pub(super) fn rows_column(rows: Vec<Row>, bindings: &mut HashMap<WidgetId, Bindi
     column
 }
 
-pub(super) fn block_widget(block: Block, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<Flex> {
-    let title = NewWidget::new(Flex::row().with(selectable(&block.title, |t| t.text_secondary, Some(600.0), Leading::Px(size::SIZE_20 as f32)), 1.0))
+pub(super) fn block_widget(block: Block, parts: &mut Parts) -> NewWidget<Flex> {
+    let title = selectable(&block.title, |t| t.text_secondary, Some(600.0), Leading::Px(size::SIZE_20 as f32));
+    parts.entry(&title, None);
+    let title = NewWidget::new(Flex::row().with(title, 1.0))
         .with_props(PropertySet::new().with(Padding {
             top: Length::px(size::GAP_XL),
             bottom: Length::px(size::GAP_LG),
             left: Length::px(size::GAP_LG),
             right: Length::px(size::GAP_LG),
         }));
-    let card = NewWidget::new(rows_column(block.rows, bindings)).with_class(style::CARD).with_props(
+    let card = NewWidget::new(rows_column(block.rows, parts)).with_class(style::CARD).with_props(
         PropertySet::new()
             .with(CornerRadius { radius: Length::px(size::RADIUS_2XL) })
             .with(Padding { top: Length::ZERO, bottom: Length::ZERO, left: Length::px(size::GAP_XL), right: Length::px(size::GAP_XL) }),
@@ -44,21 +44,23 @@ pub(super) fn block_widget(block: Block, bindings: &mut HashMap<WidgetId, Bindin
     NewWidget::new(Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch).with_fixed(title).with_fixed(card))
 }
 
-fn row_widget(mut row: Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWidget<dyn Widget> {
+fn row_widget(mut row: Row, parts: &mut Parts) -> NewWidget<dyn Widget> {
     let nested = std::mem::take(&mut row.nested);
+    let name = selectable(&row.label, |t| t.text_secondary, None, LEADING);
+    let description = row.description.as_ref().map(|text| if row.alert { status(text, Tone::Danger) } else { selectable(text, crate::ui::theme::hint, None, LEADING) });
+    parts.entry(&name, description.as_ref());
     let below = match &row.code {
         Some(code) => Some(code_block(code)),
-        None if !nested.is_empty() => Some(framed(rows_column(nested, bindings), size::GAP_XL)),
+        None if !nested.is_empty() => Some(framed(rows_column(nested, parts), size::GAP_XL)),
         None => None,
     };
     let mut text = Flex::column().main_axis_alignment(MainAxisAlignment::Center).cross_axis_alignment(CrossAxisAlignment::Stretch);
-    let name = selectable(&row.label, |t| t.text_secondary, None, LEADING);
     text = match &row.tag {
         Some((tag, tone)) => text.with_fixed(NewWidget::new(Flex::row().with_fixed(name).with_fixed(status(tag, *tone))).with_props(PropertySet::new().with(Gap::new(Length::px(size::GAP_LG))))),
         None => text.with_fixed(name),
     };
-    if let Some(description) = &row.description {
-        text = text.with_fixed(if row.alert { alert(description) } else { selectable(description, crate::ui::theme::hint, None, LEADING).erased() });
+    if let Some(description) = description {
+        text = text.with_fixed(if row.alert { alert(description) } else { description.erased() });
     }
     if let Some((at, format)) = row.countdown {
         text = text.with_fixed(Countdown::new(at, format, crate::ui::theme::hint, LEADING));
@@ -75,13 +77,13 @@ fn row_widget(mut row: Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWid
         Some(action) => {
             let sign = if matches!(action, Action::Menu(_)) { icons::MORE_HORIZONTAL } else { icons::CHEVRON_RIGHT };
             let chevron = IconView::new(sign, size::SIZE_20, size::SIZE_16, number::ICON_BUTTON_ICON_STROKE, |t| t.icon_muted);
-            NewWidget::new(Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(control_widget(&row, bindings)).with_fixed(chevron)).erased()
+            NewWidget::new(Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(control_widget(&row, &mut parts.bindings)).with_fixed(chevron)).erased()
         }
-        None => control_widget(&row, bindings),
+        None => control_widget(&row, &mut parts.bindings),
     };
     let line = SettingRow::new(text, control, row.press.is_some());
     if let Some(action) = row.press.clone() {
-        bindings.insert(line.id(), Binding::Button(action));
+        parts.bindings.insert(line.id(), Binding::Button(action));
     }
     let Some(below) = below else {
         return line.with_props(PropertySet::new().with(Padding::from_vh(Length::px(size::GAP_XL), Length::ZERO))).erased();
@@ -100,15 +102,15 @@ fn row_widget(mut row: Row, bindings: &mut HashMap<WidgetId, Binding>) -> NewWid
         right: Length::ZERO,
     }));
     if row.code.is_none() {
-        bindings.insert(column.id(), Binding::Group);
+        parts.bindings.insert(column.id(), Binding::Group);
     }
     column.erased()
 }
 
-fn alert(description: &str) -> NewWidget<dyn Widget> {
+fn alert(description: NewWidget<Label>) -> NewWidget<dyn Widget> {
     let line = (crate::ui::theme::ui_font_settings().size * 1.21).round() as f64;
     let icon = IconView::new(icons::TRIANGLE_ALERT, line, size::ICON_BUTTON_ICON_SIZE, number::ICON_BUTTON_ICON_STROKE, |t| t.icon_danger);
-    let row = Flex::row().cross_axis_alignment(CrossAxisAlignment::Start).with_fixed(icon).with(status(description, Tone::Danger), 1.0);
+    let row = Flex::row().cross_axis_alignment(CrossAxisAlignment::Start).with_fixed(icon).with(description, 1.0);
     NewWidget::new(row).with_props(PropertySet::new().with(Gap::new(Length::px(size::GAP_SM)))).erased()
 }
 

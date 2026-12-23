@@ -199,6 +199,7 @@
     "title": "Settings",
     "close": "Close settings",
     "back": "Back to sections",
+    "find": "Search settings",
     "nav": {
       "ui": "Interface",
       "editor": "Editor",

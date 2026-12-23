@@ -61,14 +61,14 @@ impl Viewer {
     }
 
     pub fn video(path: PathBuf, owner: WidgetId) -> NewWidget<Self> {
-        let poster = crate::images::cached(&path).map(|picture| picture.image);
+        let poster = crate::images::cached(&path, None).map(|picture| picture.image);
         Self::open(Shown::Video { path, owner: Some(owner) }, poster, None, false)
     }
 
     pub fn tab(path: PathBuf) -> (NewWidget<Self>, Vec<WidgetId>) {
         let view = match crate::images::file_kind(&path) {
             Some(MediaKind::Video) => Self::open(Shown::Video { path: path.clone(), owner: None }, None, Some(picture::load(path, None)), true),
-            _ => Self::still(crate::images::cached(&path).map(|picture| picture.image), Some(path), true),
+            _ => Self::still(crate::images::cached(&path, None).map(|picture| picture.image), Some(path), true),
         };
         let controls = view.widget.bar.ids();
         (view, controls)

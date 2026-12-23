@@ -1,12 +1,12 @@
 use std::ops::Range;
 
-pub fn shift(at: usize, range: &Range<usize>, inserted: usize) -> usize {
+pub fn shift(at: usize, range: &Range<usize>, inserted: &str) -> usize {
     if at < range.start || at == range.start && !range.is_empty() {
         at
     } else if at < range.end {
-        range.start + inserted.min(at - range.start)
+        range.start + inserted.floor_char_boundary(at - range.start)
     } else {
-        at - range.len() + inserted
+        at - range.len() + inserted.len()
     }
 }
 
@@ -19,7 +19,7 @@ pub struct Change {
 
 impl Change {
     pub fn map(&self, at: usize) -> usize {
-        shift(at, &(self.at..self.at + self.removed.len()), self.inserted.len())
+        shift(at, &(self.at..self.at + self.removed.len()), &self.inserted)
     }
 
     pub fn map_range(&self, range: &Range<usize>) -> Range<usize> {

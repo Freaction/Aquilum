@@ -14,7 +14,7 @@ impl Resolver for FakeMedia {
     fn dataview(&self, _query: &str) -> (Fetch<Grid>, u64) {
         (Fetch::Pending, 0)
     }
-    fn media(&self, _source: &str, _wiki: bool) -> (Fetch<Media>, u64) {
+    fn media(&self, _source: &str, _wiki: bool, _width: Option<f64>) -> (Fetch<Media>, u64) {
         let data = ImageData {
             data: Blob::new(Arc::new([200u8, 60, 60, 255].repeat(300 * 200))),
             format: ImageFormat::Rgba8,
@@ -22,7 +22,7 @@ impl Resolver for FakeMedia {
             width: 300,
             height: 200,
         };
-        (Fetch::Ready(Media { image: Some(ImageBrush::new(data)), natural: (300, 200), video: false, path: None }), 0)
+        (Fetch::Ready(Media { image: Some(ImageBrush::new(data)), natural: (300, 200), vector: false, video: false, path: None }), 0)
     }
     fn book(&self, _target: &str) -> (Fetch<Book>, u64) {
         (Fetch::Pending, 0)
@@ -162,9 +162,9 @@ impl Resolver for Later {
     fn dataview(&self, _query: &str) -> (Fetch<Grid>, u64) {
         (Fetch::Pending, 0)
     }
-    fn media(&self, source: &str, wiki: bool) -> (Fetch<Media>, u64) {
+    fn media(&self, source: &str, wiki: bool, _width: Option<f64>) -> (Fetch<Media>, u64) {
         match self.0.load(std::sync::atomic::Ordering::Relaxed) {
-            true => (FakeMedia.media(source, wiki).0, 7),
+            true => (FakeMedia.media(source, wiki, None).0, 7),
             false => (Fetch::Pending, 0),
         }
     }

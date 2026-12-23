@@ -1,7 +1,6 @@
 use std::ops::{Range, RangeInclusive};
-use std::time::{Duration, Instant};
 
-use masonry::core::{UpdateCtx, WidgetMut};
+use masonry::core::WidgetMut;
 use masonry::imaging::Painter;
 use masonry::peniko::Color;
 
@@ -9,12 +8,8 @@ use aquilum_core::text::matcher::Matcher;
 
 use super::TextEditor;
 use super::matching::{HOVER, SELECTION};
-use crate::ui::motion::{self, EASE_DEFAULT};
+use crate::ui::flash::Flash;
 use crate::ui::theme;
-use crate::ui::widgets::bezier;
-
-const FLASH: Duration = Duration::from_millis(2000);
-const FADE: Duration = Duration::from_millis(1000);
 
 impl TextEditor {
     pub(super) fn shown_bytes(&self, shown: &RangeInclusive<usize>) -> Range<usize> {
@@ -50,27 +45,8 @@ impl TextEditor {
     }
 
     pub(super) fn paint_flash(&self, painter: &mut Painter<'_>, shown: RangeInclusive<usize>) {
-        let Some((range, start)) = &self.flash else { return };
-        let faded = start.elapsed().saturating_sub(FLASH - FADE).as_secs_f64() / FADE.as_secs_f64();
-        let alpha = if motion::on() { 1.0 - bezier(EASE_DEFAULT, faded.min(1.0)) } else { 1.0 };
-        self.paint_range(painter, shown, range.clone(), theme::current().search_match_bg.multiply_alpha(alpha as f32));
-    }
-
-    pub(super) fn tick_flash(&mut self, ctx: &mut UpdateCtx<'_>) -> Option<Instant> {
-        let start = self.flash.as_ref()?.1;
-        let (fade, end) = (start + FLASH - FADE, start + FLASH);
-        match Instant::now() {
-            now if now >= end => {
-                self.flash = None;
-                ctx.request_render();
-                None
-            }
-            now if motion::on() && now >= fade => {
-                ctx.request_anim_frame();
-                ctx.request_render();
-                None
-            }
-            _ => Some(if motion::on() { fade } else { end }),
+        if let Some(flash) = &self.flash {
+            self.paint_range(painter, shown, flash.range.clone(), flash.color());
         }
     }
 
@@ -82,7 +58,7 @@ impl TextEditor {
     }
 
     pub fn flash(this: &mut WidgetMut<'_, Self>, range: Range<usize>) {
-        this.widget.flash = Some((range, Instant::now()));
+        this.widget.flash = Some(Flash::new(range));
         this.ctx.request_anim_frame();
         this.ctx.request_paint_only();
     }

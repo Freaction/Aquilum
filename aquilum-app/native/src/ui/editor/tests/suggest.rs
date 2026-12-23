@@ -12,7 +12,7 @@ impl Resolver for Titles {
     fn dataview(&self, _query: &str) -> (Fetch<Grid>, u64) {
         (Fetch::Pending, 0)
     }
-    fn media(&self, _source: &str, _wiki: bool) -> (Fetch<Media>, u64) {
+    fn media(&self, _source: &str, _wiki: bool, _width: Option<f64>) -> (Fetch<Media>, u64) {
         (Fetch::Pending, 0)
     }
     fn book(&self, _target: &str) -> (Fetch<Book>, u64) {

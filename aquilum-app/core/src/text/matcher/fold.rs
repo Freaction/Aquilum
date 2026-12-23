@@ -11,6 +11,7 @@ pub enum Fold {
 
 const EXPANSION: usize = 8;
 const TABLE: usize = 0x800;
+pub(super) const FOLDABLE: u32 = 0x2_0000;
 const EXPANDS: char = '\u{FFFF}';
 
 fn ascii_folds() -> &'static HashMap<char, Box<[char]>> {
@@ -50,7 +51,7 @@ pub(super) fn sources(folded: char, fold: Fold) -> &'static [char] {
     static ASCII: OnceLock<HashMap<char, Vec<char>>> = OnceLock::new();
     let build = || {
         let mut sources: HashMap<char, Vec<char>> = HashMap::new();
-        for original in (0..=char::MAX as u32).filter_map(char::from_u32) {
+        for original in (0..FOLDABLE).filter_map(char::from_u32) {
             expand(original, fold, |part| {
                 if part != original {
                     sources.entry(part).or_default().push(original);

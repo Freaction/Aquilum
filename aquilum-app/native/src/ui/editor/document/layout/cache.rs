@@ -8,7 +8,7 @@ use crate::ui::editor::resolve::Resolver;
 use crate::ui::editor::markdown::{Block, Callout, Part, Reveal};
 
 impl Document {
-    pub fn invalidate(&mut self, offset: usize) {
+    pub(in super::super) fn invalidate(&mut self, offset: usize) {
         let i = self.at_offset(offset);
         self.laid.remove(i);
         self.mark(i..i + 1);
@@ -98,7 +98,7 @@ impl Document {
     pub fn ensure(&mut self, shown: RangeInclusive<usize>, fcx: &mut FontContext, lcx: &mut LayoutContext<BrushIndex>, styles: &StyleSet, selection: Option<&Range<usize>>) {
         for i in shown {
             if self.laid.get(i).is_none() {
-                let laid = self.lay(i, fcx, lcx, styles, None, selection);
+                let laid = self.lay(i, fcx, lcx, styles, selection);
                 self.heights.set_text(i, laid.height());
                 self.laid.insert(i, laid);
             }

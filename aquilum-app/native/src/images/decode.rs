@@ -7,22 +7,26 @@ pub struct Decoded {
     pub height: u32,
     pub pixels: Vec<u8>,
     pub natural: (u32, u32),
+    pub vector: bool,
+}
+
+pub fn fill(natural: (u32, u32), width: u32, max_pixels: f64) -> (u32, u32) {
+    let (w, h) = (f64::from(natural.0), f64::from(natural.1));
+    let k = (f64::from(width) / w).min(f64::from(u16::MAX) / w.max(h)).min((max_pixels / (w * h)).sqrt());
+    ((w * k).round().max(1.0) as u32, (h * k).round().max(1.0) as u32)
 }
 
 pub fn fit(natural: (u32, u32), limit: u32, max_pixels: f64) -> (u32, u32) {
-    let (w, h) = (f64::from(natural.0), f64::from(natural.1));
-    let k = (f64::from(limit) / w).min(f64::from(u16::MAX) / w.max(h)).min((max_pixels / (w * h)).sqrt());
-    if k >= 1.0 {
-        return natural;
-    }
-    ((w * k).round().clamp(1.0, w) as u32, (h * k).round().clamp(1.0, h) as u32)
+    let filled = fill(natural, limit, max_pixels);
+    if filled.0 > natural.0 || filled.1 > natural.1 { natural } else { filled }
 }
 
-pub fn decode(bytes: &[u8], limit: u32) -> Option<Decoded> {
+pub fn decode(bytes: &[u8], limit: u32, drawn: impl Fn((u32, u32)) -> (u32, u32)) -> Option<Decoded> {
     let fitted = |natural| super::fitted(natural, limit);
-    match image::guess_format(bytes).ok()? {
-        image::ImageFormat::Png => png(bytes, fitted),
-        image::ImageFormat::Jpeg => jpeg(bytes, fitted),
+    match image::guess_format(bytes) {
+        Err(_) => return super::svg::decode(bytes, drawn),
+        Ok(image::ImageFormat::Png) => png(bytes, fitted),
+        Ok(image::ImageFormat::Jpeg) => jpeg(bytes, fitted),
         _ => None,
     }
     .or_else(|| any(bytes, fitted))
@@ -75,7 +79,7 @@ fn any(bytes: &[u8], fitted: impl Fn((u32, u32)) -> (u32, u32)) -> Option<Decode
     let natural = (image.width(), image.height());
     let target = fitted(natural);
     let image = match image {
-        ImageRgba8(rgba) if target == natural => return Some(Decoded { width: natural.0, height: natural.1, pixels: rgba.into_raw(), natural }),
+        ImageRgba8(rgba) if target == natural => return Some(Decoded { width: natural.0, height: natural.1, pixels: rgba.into_raw(), natural, vector: false }),
         ImageLuma8(_) | ImageLumaA8(_) | ImageRgb8(_) | ImageRgba8(_) => image,
         other => other.into_rgba8().into(),
     };
@@ -89,7 +93,11 @@ fn any(bytes: &[u8], fitted: impl Fn((u32, u32)) -> (u32, u32)) -> Option<Decode
 
 #[cfg(test)]
 mod tests {
-    use super::{decode, fit};
+    use super::{Decoded, fit};
+
+    fn decode(bytes: &[u8], limit: u32) -> Option<Decoded> {
+        super::decode(bytes, limit, |natural| natural)
+    }
 
     fn encode(image: &image::RgbaImage, format: image::ImageFormat) -> Vec<u8> {
         let mut bytes = Vec::new();

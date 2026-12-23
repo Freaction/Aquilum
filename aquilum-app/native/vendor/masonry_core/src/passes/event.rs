@@ -222,7 +222,8 @@ pub(crate) fn run_on_pointer_event_pass(root: &mut RenderRoot, event: &PointerEv
         }
     }
 
-    let target_widget_id = get_pointer_target(root, event_pos);
+    let forwarded = root.global_state.pointer_forward_target.take();
+    let target_widget_id = forwarded.or_else(|| get_pointer_target(root, event_pos));
 
     if matches!(event, PointerEvent::Down { .. })
         && let Some(target_widget_id) = target_widget_id
@@ -404,7 +405,7 @@ pub(crate) fn run_on_access_event_pass(
             let rect = widget_state.border_box();
             root.global_state
                 .scroll_request_targets
-                .push((target, rect));
+                .push((target, rect, None));
             handled = Handled::Yes;
         }
         _ => {}

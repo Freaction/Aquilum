@@ -26,11 +26,11 @@ impl FileTree {
     }
 
     pub fn clear_button(&self) -> Option<WidgetId> {
-        self.toolbar.as_ref().map(|t| t.clear.id())
+        self.toolbar.as_ref().map(|t| t.filter.clear)
     }
 
     pub fn filter_text(&self, root: &masonry::app::RenderRoot) -> String {
-        self.toolbar.and_then(|t| t.filter.get(root)).map(|field| field.inner().text()).unwrap_or_default()
+        self.toolbar.and_then(|t| t.filter.field.get(root)).map(|field| field.inner().text()).unwrap_or_default()
     }
 
     pub fn marks(&self, name: &str) -> Vec<(usize, usize)> {

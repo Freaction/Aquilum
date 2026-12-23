@@ -5,10 +5,12 @@ mod control;
 mod layout;
 mod panes;
 pub(crate) mod row;
+mod search;
 
 use std::collections::HashMap;
 
 use aquilum_core::settings::models::AppConfig;
+use aquilum_core::text::matcher::Terms;
 use masonry::accesskit::Role;
 use masonry::app::RenderRoot;
 use masonry::core::{NewWidget, PropertySet, WidgetId};
@@ -27,8 +29,10 @@ use crate::ui::icons;
 use crate::ui::scroll::ScrollArea;
 use crate::ui::text::label;
 use crate::ui::tokens::size;
-use crate::ui::widgets::{IconButton, ItemButton, Label, Leading, spaced};
+use crate::ui::search::{Filter, filter_box};
+use crate::ui::widgets::{IconButton, Label, Leading};
 use layout::block_widget;
+pub use search::{Tab, index};
 pub use panes::{Pane, Panes};
 use schema::{Action, Context, Number, Section, Setter};
 
@@ -46,6 +50,18 @@ pub enum Binding {
     Group,
 }
 
+#[derive(Default)]
+pub struct Parts {
+    bindings: HashMap<WidgetId, Binding>,
+    labels: Vec<Vec<Handle<Label>>>,
+}
+
+impl Parts {
+    fn entry(&mut self, name: &NewWidget<Label>, description: Option<&NewWidget<Label>>) {
+        self.labels.push([name].into_iter().chain(description).map(Handle::of).collect());
+    }
+}
+
 pub struct SettingsDialog {
     pub layer: WidgetId,
     pub close: WidgetId,
@@ -55,11 +71,15 @@ pub struct SettingsDialog {
     pub panes: Handle<Panes>,
     pub list: Handle<ScrollArea<Flex>>,
     pub content: Handle<ScrollArea<Flex>>,
-    pub nav: Vec<(WidgetId, Section)>,
+    pub filter: Filter,
+    pub index: search::Index,
+    pub terms: Option<Terms>,
+    pub nav: Vec<Tab>,
     pub section: Section,
     pub listing: bool,
     pub screen: Screen,
     pub bindings: HashMap<WidgetId, Binding>,
+    pub labels: Vec<Vec<Handle<Label>>>,
     pub copied: Option<usize>,
     pub trash_page: usize,
     pub confirm: Option<(DialogIds, schema::Wipe)>,
@@ -71,12 +91,11 @@ impl SettingsDialog {
     }
 
     pub fn fit(&mut self, root: &mut RenderRoot, screen: Screen) {
-        if screen.compact != self.screen.compact {
-            let (column, ids) = nav(self.section, screen.compact);
-            self.list.edit(root, |mut area| ScrollArea::set_child(&mut area, column));
-            self.nav = ids;
-        }
+        let turned = screen.compact != self.screen.compact;
         self.screen = screen;
+        if turned {
+            self.show_nav(root);
+        }
         self.show_list(root, self.listing);
     }
 
@@ -108,18 +127,6 @@ pub fn dialog(config: &AppConfig, ctx: &Context, section: Section) -> (NewWidget
     (layer, dialog)
 }
 
-fn nav(section: Section, compact: bool) -> (NewWidget<Flex>, Vec<(WidgetId, Section)>) {
-    let height = Length::px(if compact { size::SIZE_48 } else { size::SIZE_32 });
-    let mut column = Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch);
-    let mut ids = Vec::new();
-    for &item in Section::ALL {
-        let button = NewWidget::new(ItemButton::new(item.icon(), item.label()).active(item == section));
-        ids.push((button.id(), item));
-        column = column.with_fixed(NewWidget::new(SizedBox::new(button).height(height)));
-    }
-    (spaced(column, size::SPACE_2, size::SPACE_8), ids)
-}
-
 pub fn card(config: &AppConfig, ctx: &Context, section: Section) -> (NewWidget<Flex>, impl FnOnce(WidgetId) -> SettingsDialog) {
     let close = NewWidget::new(IconButton::new(icons::X, t("settings.close")));
     let close_sub = NewWidget::new(IconButton::new(icons::X, t("settings.close")));
@@ -131,11 +138,15 @@ pub fn card(config: &AppConfig, ctx: &Context, section: Section) -> (NewWidget<F
         PropertySet::new().with(Gap::new(Length::px(size::GAP_LG))).with(Padding::from_vh(Length::px(size::GAP_MD), Length::px(size::GAP_LG))),
     );
 
-    let (column, nav_ids) = nav(section, false);
+    let (column, nav) = search::nav(section, false, &Vec::new(), None);
     let list = NewWidget::new(ScrollArea::new(column));
-    let (blocks, bindings) = content(config, ctx, section);
+    let (blocks, parts) = content(config, ctx, section);
     let content = NewWidget::new(ScrollArea::new(blocks));
     let (list_handle, content_handle) = (Handle::of(&list), Handle::of(&content));
+    let (field, filter) = filter_box("", t("settings.find"));
+    let side = Length::px(size::SPACE_8);
+    let field = NewWidget::new(SizedBox::new(field)).with_props(PropertySet::new().with(Padding { top: side, bottom: Length::ZERO, left: side, right: side }));
+    let list = NewWidget::new(Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch).with_fixed(field).with(list, 1.0));
     let panes = Panes::new(NewWidget::new(ruled(header(&t("settings.title"), Some(close)))), NewWidget::new(ruled(sub)), list, content);
     let panes_handle = Handle::of(&panes);
 
@@ -150,11 +161,15 @@ pub fn card(config: &AppConfig, ctx: &Context, section: Section) -> (NewWidget<F
         panes: panes_handle,
         list: list_handle,
         content: content_handle,
-        nav: nav_ids,
+        filter,
+        index: Vec::new(),
+        terms: None,
+        nav,
         section,
         listing: true,
         screen: Screen::default(),
-        bindings,
+        bindings: parts.bindings,
+        labels: parts.labels,
         copied,
         trash_page,
         confirm: None,
@@ -162,11 +177,11 @@ pub fn card(config: &AppConfig, ctx: &Context, section: Section) -> (NewWidget<F
     (NewWidget::new(card), finish)
 }
 
-pub fn content(config: &AppConfig, ctx: &Context, section: Section) -> (NewWidget<Flex>, HashMap<WidgetId, Binding>) {
-    let mut bindings = HashMap::new();
+pub fn content(config: &AppConfig, ctx: &Context, section: Section) -> (NewWidget<Flex>, Parts) {
+    let mut parts = Parts::default();
     let mut column = Flex::column().cross_axis_alignment(CrossAxisAlignment::Stretch);
     for block in schema::blocks(section, config, ctx) {
-        column = column.with_fixed(block_widget(block, &mut bindings));
+        column = column.with_fixed(block_widget(block, &mut parts));
     }
     let column = NewWidget::new(column).with_props(PropertySet::new().with(Padding {
         top: Length::ZERO,
@@ -174,5 +189,5 @@ pub fn content(config: &AppConfig, ctx: &Context, section: Section) -> (NewWidge
         left: Length::px(size::GAP_XL),
         right: Length::px(size::GAP_XL),
     }));
-    (column, bindings)
+    (column, parts)
 }

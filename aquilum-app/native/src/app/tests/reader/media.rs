@@ -17,11 +17,11 @@ fn sized(h: &Harness, name: &str, width: u32, height: u32) -> PathBuf {
     file
 }
 
-fn tab_viewer(h: &Harness) -> WidgetId {
+pub(super) fn tab_viewer(h: &Harness) -> WidgetId {
     h.app.viewer.as_ref().expect("просмотр во вкладке не открылся").view.id()
 }
 
-fn seen<R>(h: &Harness, id: WidgetId, read: impl FnOnce(&Viewer) -> R) -> R {
+pub(super) fn seen<R>(h: &Harness, id: WidgetId, read: impl FnOnce(&Viewer) -> R) -> R {
     read(h.root.get_widget(id).and_then(|w| w.downcast::<Viewer>()).expect("виджет просмотра").inner())
 }
 
@@ -36,16 +36,13 @@ fn size(h: &Harness, id: WidgetId) -> Option<(u32, u32)> {
     seen(h, id, |viewer| viewer.shown().map(|image| (image.image.width, image.image.height)))
 }
 
-fn wait(h: &mut Harness, id: WidgetId, done: impl Fn((u32, u32)) -> bool) -> Option<(u32, u32)> {
-    for _ in 0..200 {
+pub(super) fn wait(h: &mut Harness, id: WidgetId, done: impl Fn((u32, u32)) -> bool) -> Option<(u32, u32)> {
+    wait_until(3000, 5, || {
         let _ = h.root.redraw();
         crate::ui::timer::fire(&mut h.root, std::time::Instant::now());
         h.anim(Duration::from_millis(16));
-        if size(h, id).is_some_and(&done) {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
+        size(h, id).is_some_and(&done)
+    });
     size(h, id)
 }
 
@@ -60,7 +57,7 @@ fn press_full(h: &mut Harness, id: WidgetId) {
     h.click(at.x, at.y);
 }
 
-fn open_from_sidebar(h: &mut Harness, file: &Path) {
+pub(super) fn open_from_sidebar(h: &mut Harness, file: &Path) {
     assert!(h.app.open_in(&mut h.root, file.to_path_buf(), true), "клик в сайдбаре по {} ничего не открыл", file.display());
     h.deliver();
 }

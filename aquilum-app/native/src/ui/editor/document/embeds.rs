@@ -110,7 +110,7 @@ impl Document {
                 if let Some((_, width)) = self.resized.filter(|(at, _)| *at == start) {
                     line.params.resize(width);
                 }
-                let fetched = needs.media(resolver, &line.src, line.wiki);
+                let fetched = needs.media(resolver, &line);
                 if matches!(fetched, Fetch::Missing(_)) {
                     self.embeds.remove(first);
                     return None;

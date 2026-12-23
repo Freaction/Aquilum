@@ -112,6 +112,10 @@ pub enum Update {
     /// scrolling ancestor to move by this vertical amount, so that the shown content stays put.
     ScrollBy(f64),
 
+    /// Called when a growing piece of a descendant went down by the given amount to this rect and
+    /// asks the scrolling ancestor to go after it if the piece was in view before that.
+    Follow(Rect, f64),
+
     /// Called when the [hovered] status of the current widget changes.
     ///
     /// [hovered]: crate::doc::masonry_concepts#widget-status
@@ -290,6 +294,7 @@ impl Update {
             Self::ChildFocusChanged(true) => "ChildFocusChanged(true)",
             Self::RequestPanToChild(_) => "RequestPanToChild(_)",
             Self::ScrollBy(_) => "ScrollBy(_)",
+            Self::Follow(..) => "Follow(..)",
             Self::FontsChanged => "FontsChanged",
         }
     }

@@ -2,9 +2,10 @@ use std::ops::Range;
 
 use masonry::core::BrushIndex;
 use masonry::kurbo::{Point, Rect, Vec2};
-use masonry::parley::{Affinity, Layout};
+use masonry::parley::{Affinity, Cursor, Layout};
 
 use super::super::caret;
+use super::super::embed::{MediaView, View};
 use super::super::markdown::{Decor, Frame, Link};
 use super::{Document, Fold};
 
@@ -73,7 +74,35 @@ impl Document {
 
     pub fn anchor_at(&mut self, y: f64) {
         let i = self.anchor_line(y);
-        self.hold(self.start(i), self.top(i));
+        let p = self.paragraph(i);
+        let offset = p.start + self.flowing(i).map_or(0, |layout| {
+            let at = Cursor::from_point(layout, 0.0, (y + 8.0 - self.origin(i).y) as f32).index();
+            match self.typed_in(i) {
+                Some((place, text)) if at > place => at.saturating_sub(text.len()).max(place),
+                _ => at,
+            }
+        });
+        let row = self.row(offset);
+        let held = self.anchor.map(|(at, _)| at).filter(|&at| self.row(at) == row);
+        self.hold(held.unwrap_or(offset), row);
+    }
+
+    fn flowing(&self, line: usize) -> Option<&Layout<BrushIndex>> {
+        let p = self.paragraph(line);
+        p.laid().filter(|_| !matches!(p.fold, Fold::Head | Fold::Member))
+    }
+
+    pub(super) fn typed_in(&self, line: usize) -> Option<(usize, &str)> {
+        let range = self.span(line);
+        self.typed.as_ref().filter(|(at, _)| (range.start..=range.end).contains(at)).map(|(at, text)| (at - range.start, text.as_str()))
+    }
+
+    pub(super) fn row(&self, offset: usize) -> f64 {
+        let i = self.at_offset(offset);
+        let at = offset.saturating_sub(self.start(i));
+        let Some(layout) = self.flowing(i).filter(|_| at > 0) else { return self.top(i) };
+        let typed = self.typed_in(i).filter(|(place, _)| *place < at).map_or(0, |(_, text)| text.len());
+        self.origin(i).y + Cursor::from_byte_index(layout, at + typed, Affinity::Downstream).geometry(layout, 0.0).y0
     }
 
     pub fn hold(&mut self, offset: usize, y: f64) {
@@ -111,6 +140,15 @@ impl Document {
             return None;
         }
         Some((p.decor(), p.laid()?, self.origin(i)))
+    }
+
+    pub fn media_at(&self, point: Point) -> Option<(usize, &MediaView, Point)> {
+        let i = self.at_y(point.y.max(0.0));
+        let p = self.paragraph(i);
+        let embed = p.embed.filter(|_| matches!(p.fold, Fold::Head | Fold::Above))?;
+        let View::Media(view) = &embed.view else { return None };
+        let local = point - Vec2::new(embed.x, self.top(i));
+        (local.y < view.height).then_some((p.start, view, local))
     }
 
     pub fn link_at(&self, point: Point) -> Option<&Link> {

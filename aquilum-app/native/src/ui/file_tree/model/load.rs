@@ -113,7 +113,7 @@ impl TreeModel {
                 icon,
                 items: count,
                 guides: continuing.to_vec(),
-                marks: self.filter.as_ref().map_or_else(Vec::new, |filter| filter.marks(&item.name)),
+                marks: self.filter.as_ref().map_or_else(Vec::new, |filter| filter.terms.marks(&item.name)),
                 active: active.as_deref() == Some(key.as_str()),
                 selected: self.selected.contains(&key),
             });

@@ -72,9 +72,10 @@ impl TextEditor {
     pub(super) fn release_menu(&mut self, ctx: &mut EventCtx<'_>, up: Option<(Point, PointerType)>) {
         let Menu::Pressed(count) = self.menu else { return };
         self.menu = Menu::Closed;
-        if let Some((at, pointer)) = up
-            && keymap::pointer::selection_menu(pointer, count, self.selection_bounds().is_some())
-        {
+        let Some((at, pointer)) = up else { return };
+        if count == 0 {
+            self.table_context(ctx, at);
+        } else if keymap::pointer::selection_menu(pointer, count, self.selection_bounds().is_some()) {
             self.open_menu(ctx.window_transform(), at, |shown| ctx.submit_action::<TextAction>(shown));
         }
     }

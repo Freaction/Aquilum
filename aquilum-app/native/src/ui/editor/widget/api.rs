@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::editor::Change;
+use crate::ui::editor::change::{self, Change};
 
 impl TextEditor {
     pub fn text(&self) -> String {
@@ -29,7 +29,7 @@ impl TextEditor {
 
     #[cfg(test)]
     pub fn flashed(&self) -> Option<Range<usize>> {
-        self.flash.as_ref().map(|(range, _)| range.clone())
+        self.flash.as_ref().map(|flash| flash.range.clone())
     }
 
     pub fn caret_offset(&self) -> usize {
@@ -95,7 +95,7 @@ impl TextEditor {
     }
 
     pub fn reset_rope(this: &mut WidgetMut<'_, Self>, text: crop::Rope) {
-        let changes = crate::ui::editor::change::between(&this.widget.doc.rope(), &text);
+        let changes = change::between(&this.widget.doc.rope(), &text);
         Self::apply_outside(this, changes.into_iter().map(|change| (change.at..change.at + change.removed.len(), change.inserted)).collect(), false);
     }
 
@@ -148,8 +148,7 @@ impl TextEditor {
         let widget = &mut *this.widget;
         let before = (widget.anchor, widget.focus);
         let changes: Vec<Change> = edits.into_iter().map(|(range, text)| widget.apply_change(range, text)).collect();
-        let map = |at: usize| widget.doc.floor(crate::ui::editor::change::map(at, &changes));
-        (widget.anchor, widget.focus) = (map(widget.anchor), map(widget.focus));
+        (widget.anchor, widget.focus) = (change::map(before.0, &changes), change::map(before.1, &changes));
         widget.refind(&changes);
         widget.remember(changes, before, Kind::Other, undoable);
         if widget.table.as_ref().is_some_and(|s| s.active.is_some()) {
@@ -161,57 +160,6 @@ impl TextEditor {
     pub fn change_outside(this: &mut WidgetMut<'_, Self>, change: Change, undoable: bool) {
         let widget = &mut *this.widget;
         widget.remember(vec![change], (widget.anchor, widget.focus), Kind::Outside, undoable);
-    }
-
-    pub fn dictate_at(this: &mut WidgetMut<'_, Self>, place: Range<usize>) {
-        let doc = &this.widget.doc;
-        let place = doc.floor(place.start.min(doc.len()))..doc.floor(place.end.min(doc.len()));
-        this.widget.speech_preview = Some((place, String::new()));
-    }
-
-    pub fn dictation_place(&self) -> Option<Range<usize>> {
-        self.speech_preview.as_ref().map(|(place, _)| place.clone())
-    }
-
-    pub fn preview_dictation(this: &mut WidgetMut<'_, Self>, text: &str) {
-        if !text.is_empty() {
-            Self::vacate_place(this);
-        }
-        let widget = &mut *this.widget;
-        let Some(place) = widget.dictation_place() else { return };
-        widget.follow_speech |= widget.watching(place.start);
-        widget.doc.invalidate(widget.doc.floor(place.start));
-        widget.speech_preview = Some((place, text.to_owned()));
-        Self::repaint(this);
-    }
-
-    pub fn dictate(this: &mut WidgetMut<'_, Self>, text: &str) {
-        Self::vacate_place(this);
-        let widget = &mut *this.widget;
-        let Some(at) = widget.dictation_place().map(|place| place.start) else { return };
-        widget.follow_speech |= widget.watching(at);
-        widget.speech_preview = Some((at..at, String::new()));
-        widget.dispatch(vec![(at..at, text.to_owned())], None, Kind::Other);
-        Self::edited(this);
-    }
-
-    fn vacate_place(this: &mut WidgetMut<'_, Self>) {
-        let Some(place) = this.widget.dictation_place().filter(|place| !place.is_empty()) else { return };
-        this.widget.dispatch(vec![(place, String::new())], None, Kind::Other);
-        Self::edited(this);
-    }
-
-    pub fn end_dictation(this: &mut WidgetMut<'_, Self>) {
-        if let Some((place, _)) = this.widget.speech_preview.take() {
-            this.widget.doc.invalidate(this.widget.doc.floor(place.start));
-            Self::repaint(this);
-        }
-    }
-
-    fn watching(&self, at: usize) -> bool {
-        let draft = self.speech_preview.as_ref().map_or(0, |(_, text)| text.len());
-        let end = self.caret_at(at, draft, Affinity::Downstream);
-        end.y1 > self.view.0 && end.y0 < self.view.1
     }
 
     pub fn insert_text(this: &mut WidgetMut<'_, Self>, text: &str) {

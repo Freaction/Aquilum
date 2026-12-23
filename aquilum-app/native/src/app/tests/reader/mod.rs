@@ -5,6 +5,7 @@ mod pages;
 mod formats;
 mod loose;
 mod media;
+mod vector;
 mod moves;
 mod pdf;
 mod quotes;

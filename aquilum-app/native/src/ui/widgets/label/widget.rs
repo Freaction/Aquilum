@@ -9,7 +9,8 @@ use masonry::layout::{LenReq, Length};
 use masonry::parley::Selection;
 
 use super::{Label, select};
-use crate::ui::theme;
+use crate::ui::flash::Flash;
+use crate::ui::{text, theme};
 
 impl Widget for Label {
     type Action = masonry::core::NoAction;
@@ -25,6 +26,12 @@ impl Widget for Label {
                 ctx.request_paint_only();
             }
             _ => {}
+        }
+    }
+
+    fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, _interval: u64) {
+        if let Some(next) = Flash::tick(&mut self.flash, ctx) {
+            crate::ui::timer::wake(ctx.widget_id(), next);
         }
     }
 
@@ -79,10 +86,16 @@ impl Widget for Label {
         }
         let color = (self.paint)(&tm);
         let (fcx, lcx) = ctx.text_contexts();
-        let selection = self.selection;
+        let flash = self.flash.as_ref().map(|flash| ((flash.range.start, flash.range.end), flash.color()));
+        let (selection, marks) = (self.selection, std::mem::take(&mut self.marks));
         let layout = self.layout(fcx, lcx, Some(bounds.width() as f32));
+        text::paint_marks(painter, layout, &marks, bounds.origin());
+        if let Some(((start, end), color)) = flash {
+            text::paint_ranges(painter, layout, &[(start, end)], bounds.origin(), color);
+        }
         select::paint_selection(painter, layout, selection, bounds.origin().to_vec2());
         render_text(painter, Affine::translate(bounds.origin().to_vec2()), layout, &[color.into()], true);
+        self.marks = marks;
     }
 
     fn accessibility_role(&self) -> Role {

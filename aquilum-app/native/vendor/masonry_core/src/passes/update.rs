@@ -805,7 +805,7 @@ pub(crate) fn run_update_scroll_pass(root: &mut RenderRoot) {
     }
 
     let scroll_request_targets = std::mem::take(&mut root.global_state.scroll_request_targets);
-    for (target, rect) in scroll_request_targets {
+    for (target, rect, grown) in scroll_request_targets {
         // We start with target_rect being in the target's border-box coordinate space.
         let mut target_rect = rect;
 
@@ -814,7 +814,10 @@ pub(crate) fn run_update_scroll_pass(root: &mut RenderRoot) {
             // Convert the target_rect from border-box space to content-box space.
             let local_rect = target_rect - ctx.widget_state.border_box_translation();
 
-            let event = Update::RequestPanToChild(local_rect);
+            let event = match grown {
+                Some(grown) => Update::Follow(local_rect, grown),
+                None => Update::RequestPanToChild(local_rect),
+            };
             widget.update(ctx, props, &event);
 
             // TODO - We should run the compose method after this, so

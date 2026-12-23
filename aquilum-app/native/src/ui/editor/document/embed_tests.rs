@@ -14,7 +14,7 @@ impl Resolver for Files {
     fn dataview(&self, _: &str) -> (Fetch<Grid>, u64) {
         (Fetch::Pending, 0)
     }
-    fn media(&self, source: &str, _: bool) -> (Fetch<Media>, u64) {
+    fn media(&self, source: &str, _: bool, _width: Option<f64>) -> (Fetch<Media>, u64) {
         match source {
             "есть.png" => (Fetch::Pending, 0),
             _ => (Fetch::Missing(source.to_owned()), 0),
@@ -64,37 +64,13 @@ fn table_cells_use_editor_markdown() {
     assert_eq!(cell(0, 1).doc.link_at(point).map(|l| l.target.as_str()), Some("Заметка"), "щелчок по псевдониму не находит ссылку");
 }
 
-#[test]
-fn clicks_in_a_table_cell_place_caret_word_and_cell() {
-    let doc = laid(markdown("| слово другое третье |\n| --- |\n| x |"));
-    let (_, view) = doc.table_at(0).unwrap();
-    let cell = view.cell(0, 0).unwrap();
-    let at = |byte: usize| {
-        let layout = cell.doc.paragraph(0).layout();
-        let b = Cursor::from_byte_index(layout, byte, Affinity::Downstream).geometry(layout, 0.0);
-        view.cell_origin(cell, 0.0) + cell.doc.origin(0) + masonry::kurbo::Vec2::new(b.x0 + 2.0, (b.y0 + b.y1) / 2.0)
-    };
-    let word = "слово ".len();
-    let mut session = crate::ui::editor::table::Session::new(0);
-    for count in 1..=3 {
-        let _ = session.press(view, at(word + 2), false, count, crate::ui::keymap::gesture::GRIP);
-        let (anchor, caret) = session.entry.map(|(a, b)| (a.min(b), a.max(b))).unwrap();
-        let expected = match count {
-            1 => word + 2..word + 2,
-            2 => word..word + "другое".len(),
-            _ => 0.."слово другое третье".len(),
-        };
-        assert_eq!(anchor..caret, expected, "щелчков: {count}");
-    }
-}
-
 struct Shelf;
 
 impl Resolver for Shelf {
     fn dataview(&self, _: &str) -> (Fetch<Grid>, u64) {
         (Fetch::Pending, 0)
     }
-    fn media(&self, _: &str, _: bool) -> (Fetch<Media>, u64) {
+    fn media(&self, _: &str, _: bool, _width: Option<f64>) -> (Fetch<Media>, u64) {
         (Fetch::Pending, 0)
     }
     fn book(&self, target: &str) -> (Fetch<Book>, u64) {

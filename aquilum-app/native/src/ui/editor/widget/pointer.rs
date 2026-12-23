@@ -28,4 +28,28 @@ impl TextEditor {
         let embed = p.embed.filter(|_| matches!(p.fold, Fold::Head))?;
         Some((p, &embed.view, self.embed_local(i, point)))
     }
+
+    pub(super) fn hit(&self, point: Point) -> (usize, Affinity) {
+        let point = point - self.shift();
+        let page = !self.single_line && self.relay.is_none();
+        if point.y < 0.0 && page {
+            return (0, Affinity::Downstream);
+        }
+        if point.y >= self.doc.height() && page {
+            return (self.doc.len(), Affinity::Downstream);
+        }
+        let y = point.y.clamp(0.0, self.doc.height());
+        if let Some((line, _)) = self.drawn_row(y) {
+            return (self.doc.paragraph(line).start, Affinity::Downstream);
+        }
+        if let Some((start, view, local)) = self.doc.media_at(point) {
+            let range = self.media_source(start);
+            return (if local.x > view.frame.center().x { range.end } else { range.start }, Affinity::Downstream);
+        }
+        if let Some(head) = self.doc.fold_head(self.doc.at_y(y)) {
+            let below = point.y > (self.doc.top(head) + self.doc.bottom(head)) / 2.0;
+            return (if below { (self.doc.folded_end(head) + 1).min(self.doc.len()) } else { self.doc.paragraph(head).start }, Affinity::Downstream);
+        }
+        self.doc.hit(point)
+    }
 }

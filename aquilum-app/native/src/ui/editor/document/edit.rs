@@ -40,11 +40,11 @@ impl Document {
     }
 
     pub fn replace(&mut self, range: Range<usize>, insert: &str) {
-        let shift = |at: usize| super::super::change::shift(at, &range, insert.len());
+        let shift = |at: usize| super::super::change::shift(at, &range, insert);
         if let Some((at, _)) = self.anchor.as_mut().filter(|(at, _)| *at > range.start) {
             *at = shift(*at);
         }
-        for at in [self.editing.as_mut().map(|(at, ..)| at), self.resized.as_mut().map(|(at, _)| at), self.uncropped.as_mut(), self.source.as_mut()].into_iter().flatten() {
+        for at in [self.editing.as_mut().map(|(at, ..)| at), self.resized.as_mut().map(|(at, _)| at), self.uncropped.as_mut(), self.source.as_mut(), self.typed.as_mut().map(|(at, _)| at)].into_iter().flatten() {
             *at = shift(*at);
         }
         for (first, last) in self.entered.iter_mut() {

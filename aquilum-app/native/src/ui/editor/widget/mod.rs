@@ -57,6 +57,7 @@ pub use super::markdown::Smart;
 pub use paste::is_bare_url;
 mod select;
 mod selection_highlight;
+mod speech;
 mod state;
 pub use state::TextEditor;
 mod suggest;

@@ -8,7 +8,7 @@ use super::super::Document;
 
 impl Document {
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn measure(&mut self, fcx: &mut FontContext, lcx: &mut LayoutContext<BrushIndex>, styles: &StyleSet, compose: Option<(usize, &str)>, selection: Option<&Range<usize>>, rebreak: bool, spans: &[Range<usize>], pinned: &[usize], stale: Option<&Range<usize>>, wanted: &mut Vec<String>) -> bool {
+    pub(super) fn measure(&mut self, fcx: &mut FontContext, lcx: &mut LayoutContext<BrushIndex>, styles: &StyleSet, selection: Option<&Range<usize>>, rebreak: bool, spans: &[Range<usize>], pinned: &[usize], stale: Option<&Range<usize>>, wanted: &mut Vec<String>) -> bool {
         let keep = self.kept();
         let mut line = self.line_height();
         let mut changed = false;
@@ -20,11 +20,8 @@ impl Document {
         });
         for i in indices {
             let near = self.placed && self.heights.near(i, keep) || pinned.contains(&i);
-            let range = self.span(i);
-            let composing = compose.filter(|(at, _)| range.contains(at) || *at == range.end);
             let moved = near && self.markdown.is_some() && self.laid.get(i).is_some_and(|laid| laid.decor.reveal_changes(self.local_selection(i, selection).as_ref()));
-            let current = composing.is_none() && !moved;
-            match self.laid.get_mut(i).filter(|_| current) {
+            match self.laid.get_mut(i).filter(|_| !moved) {
                 Some(laid) => {
                     if rebreak {
                         laid.layout.break_all_lines(laid.decor.wrap(self.width));
@@ -32,22 +29,20 @@ impl Document {
                         self.heights.set_text(i, laid.height());
                     }
                 }
-                None if current && !near => {
+                None if !near => {
                     if stale.is_some_and(|stale| stale.contains(&i)) {
                         let height = self.estimate(i, line);
                         changed |= self.heights.set_text(i, height);
                     }
                 }
                 None => {
-                    let laid = self.lay(i, fcx, lcx, styles, composing, selection);
+                    let laid = self.lay(i, fcx, lcx, styles, selection);
                     changed |= self.heights.set_text(i, laid.height());
                     if self.blocks.get(i).1 == Block::Text && laid.layout.len() == 1 {
                         line = laid.height();
                     }
                     wanted.extend(laid.decor.links.iter().filter(|l| l.wiki).map(|l| l.target.trim().to_owned()));
-                    if near {
-                        self.laid.insert(i, laid);
-                    }
+                    self.laid.insert(i, laid);
                 }
             }
         }

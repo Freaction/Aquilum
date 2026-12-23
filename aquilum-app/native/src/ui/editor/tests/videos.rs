@@ -11,8 +11,8 @@ impl Resolver for FakeVideo {
     fn dataview(&self, query: &str) -> (Fetch<Grid>, u64) {
         FakeMedia.dataview(query)
     }
-    fn media(&self, source: &str, wiki: bool) -> (Fetch<Media>, u64) {
-        let (Fetch::Ready(poster), stamp) = FakeMedia.media(source, wiki) else { unreachable!() };
+    fn media(&self, source: &str, wiki: bool, _width: Option<f64>) -> (Fetch<Media>, u64) {
+        let (Fetch::Ready(poster), stamp) = FakeMedia.media(source, wiki, None) else { unreachable!() };
         (Fetch::Ready(Media { video: true, ..poster }), stamp)
     }
     fn book(&self, target: &str) -> (Fetch<Book>, u64) {

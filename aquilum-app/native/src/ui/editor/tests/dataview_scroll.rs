@@ -22,7 +22,7 @@ impl Resolver for Wide {
         let grid = Grid { shape: Shape::Table, title: None, columns: vec!["Первый".into(), "Второй".into(), "Третий".into()], rows: (0..3).map(row).collect::<Vec<_>>().into() };
         (Fetch::Ready(grid), 1)
     }
-    fn media(&self, _source: &str, _wiki: bool) -> (Fetch<Media>, u64) {
+    fn media(&self, _source: &str, _wiki: bool, _width: Option<f64>) -> (Fetch<Media>, u64) {
         (Fetch::Pending, 0)
     }
     fn book(&self, _target: &str) -> (Fetch<Book>, u64) {

@@ -125,16 +125,19 @@ impl App {
             return Outcome::default();
         }
 
-        if action.downcast_ref::<Pressed>().is_some() {
-            let section = dialog.nav.iter().find(|(nav, _)| *nav == id).map(|&(_, section)| section);
-            if let Some(section) = section {
-                self.select_section(root, &mut dialog, section);
+        let query = dialog.filter.typed(root, id, action);
+        let tab = dialog.pressed(id, action);
+        let back = id == dialog.back && action.downcast_ref::<Pressed>().is_some();
+        if query.is_some() || tab.is_some() || back {
+            if let Some(query) = query {
+                self.find_settings(root, &mut dialog, &query);
+            } else if let Some(tab) = tab {
+                self.open_settings_tab(root, &mut dialog, &tab);
+            } else {
+                dialog.show_list(root, true);
             }
-            if section.is_some() || id == dialog.back {
-                dialog.show_list(root, section.is_none());
-                self.popup = Some(Popup::Settings { dialog, menu: None });
-                return Outcome::default();
-            }
+            self.popup = Some(Popup::Settings { dialog, menu: None });
+            return Outcome::default();
         }
 
         let (mut effect, mut menu) = self.on_binding(root, &mut dialog.bindings, id, action);

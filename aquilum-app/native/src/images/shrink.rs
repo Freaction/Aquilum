@@ -71,6 +71,6 @@ impl Shrink {
 
     pub fn finish(self, natural: (u32, u32)) -> Option<Decoded> {
         let (width, height) = self.to;
-        (self.out.len() == width as usize * height as usize * 4).then_some(Decoded { width, height, pixels: self.out, natural })
+        (self.out.len() == width as usize * height as usize * 4).then_some(Decoded { width, height, pixels: self.out, natural, vector: false })
     }
 }

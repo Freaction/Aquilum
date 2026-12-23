@@ -18,6 +18,12 @@ impl Document {
         }
         let selection = selection.as_ref();
         self.enter(selection);
+        if self.typed.as_ref().map(|(at, text)| (*at, text.as_str())) != compose {
+            let typed = compose.map(|(at, text)| (at, text.to_owned()));
+            for (at, _) in std::mem::replace(&mut self.typed, typed.clone()).into_iter().chain(typed) {
+                self.invalidate(at);
+            }
+        }
         let rebreak = self.width != width;
         self.width = width;
         self.rebroke |= rebreak;
@@ -56,7 +62,7 @@ impl Document {
                 }
             }
             let measured = aq_trace::zone("вёрстка: высоты абзацев");
-            let changed = self.measure(fcx, lcx, styles, compose, selection, rebreak, &merged, &pinned, stale.as_ref(), &mut wanted) || rebreak;
+            let changed = self.measure(fcx, lcx, styles, selection, rebreak, &merged, &pinned, stale.as_ref(), &mut wanted) || rebreak;
             drop(measured);
             rebreak = false;
             let placed = aq_trace::zone("вёрстка: расстановка");
@@ -69,7 +75,7 @@ impl Document {
             }
         }
         if let Some((at, top)) = self.anchor {
-            let now = self.top(self.at_offset(at));
+            let now = self.row(at);
             if (now - top).abs() > 1.0 {
                 self.shift += now - top;
             }

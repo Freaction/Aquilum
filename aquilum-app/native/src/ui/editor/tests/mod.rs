@@ -1,4 +1,6 @@
+mod beside;
 mod books;
+mod boundaries;
 mod cards;
 mod cells;
 mod dictation;
@@ -19,6 +21,7 @@ mod outline_guides;
 mod quotes;
 mod scroll;
 mod selection;
+mod steady;
 mod suggest;
 mod tags;
 mod support;

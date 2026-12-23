@@ -1,6 +1,11 @@
 use std::time::{Duration, Instant};
 
-use crate::ui::motion::{NORMAL, SLOWER};
+use masonry::core::Widget;
+use masonry::kurbo::{Axis, Rect};
+
+use super::area::ScrollArea;
+use crate::ui::motion::{self, NORMAL, SLOWER};
+use crate::ui::tokens::size;
 use crate::ui::widgets::bezier;
 
 const DISTANCE_DIVISOR: f64 = 60.0;
@@ -80,5 +85,49 @@ impl Wheel {
         };
         let to = (base + delta).clamp(0.0, max);
         ((to - offset).abs() >= 0.5).then(|| Glide::new(offset, to, velocity, duration))
+    }
+}
+
+impl<W: Widget> ScrollArea<W> {
+    pub(super) fn clamp(&mut self) {
+        let max = self.max_offset();
+        self.offset = self.offset.clamp(0.0, max);
+        if self.glide.is_some_and(|g| g.to > max) && !self.steer(max) {
+            self.glide = None;
+        }
+    }
+
+    pub(super) fn jump(&mut self, offset: f64) {
+        self.glide = None;
+        self.offset = offset.clamp(0.0, self.max_offset());
+    }
+
+    pub(super) fn glide_by(&mut self, delta: f64) -> bool {
+        self.glide = self.wheel.retarget(self.glide, self.offset, delta, self.max_offset());
+        self.glide.is_some()
+    }
+
+    pub(super) fn steer(&mut self, offset: f64) -> bool {
+        let to = offset.clamp(0.0, self.max_offset());
+        let far = motion::on() && (to - self.offset).abs() >= 0.5;
+        if far {
+            self.glide = Some(Glide::toward(self.glide, self.offset, to));
+        }
+        far
+    }
+
+    pub(super) fn showing(&self, from: f64, start: f64, end: f64) -> f64 {
+        if start < from { start } else { from.max(end - self.view()) }
+    }
+
+    pub(super) fn room(&self, length: f64) -> f64 {
+        ((self.view() - length) / 2.0).clamp(0.0, size::SPACE_24)
+    }
+
+    pub(super) fn follow(&self, target: &Rect, grown: f64) -> Option<f64> {
+        let aim = self.glide.map_or(self.offset, |glide| glide.to);
+        let seen = (aim..=aim + self.view()).contains(&(target.center().y - grown));
+        let to = self.showing(aim, target.y0, target.y1 + self.room(target.height()));
+        (self.axis == Axis::Vertical && seen && to > aim).then_some(to)
     }
 }

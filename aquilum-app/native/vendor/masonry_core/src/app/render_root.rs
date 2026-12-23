@@ -115,7 +115,9 @@ pub(crate) struct RenderRootState {
     ///
     /// The `Rect` is the area it wants to be scrolled into view,
     /// in its border-box coordinate space.
-    pub(crate) scroll_request_targets: Vec<(WidgetId, Rect)>,
+    ///
+    /// The amount is set for a piece which has grown and is followed only if it was in view.
+    pub(crate) scroll_request_targets: Vec<(WidgetId, Rect, Option<f64>)>,
 
     pub(crate) scroll_shifts: Vec<(WidgetId, f64)>,
 
@@ -127,6 +129,7 @@ pub(crate) struct RenderRootState {
 
     /// Widget that currently has pointer capture.
     pub(crate) pointer_capture_target: Option<WidgetId>,
+    pub(crate) pointer_forward_target: Option<WidgetId>,
 
     /// Current cursor icon.
     pub(crate) cursor_icon: CursorIcon,
@@ -358,6 +361,7 @@ impl RenderRoot {
                 hovered_path: Vec::new(),
                 active_path: Vec::new(),
                 pointer_capture_target: None,
+                pointer_forward_target: None,
                 cursor_icon: CursorIcon::Default,
                 font_context: FontContext {
                     collection: Collection::new(CollectionOptions {
@@ -588,6 +592,9 @@ impl RenderRoot {
         let handled = run_on_pointer_event_pass(self, &event);
         run_update_pointer_pass(self);
         self.run_rewrite_passes();
+        if self.global_state.pointer_forward_target.is_some() {
+            return self.handle_pointer_event(event);
+        }
 
         handled
     }

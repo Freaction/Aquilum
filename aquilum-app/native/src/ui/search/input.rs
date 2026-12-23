@@ -14,8 +14,7 @@ use crate::i18n::t;
 use crate::ui::editor::TextEditor;
 use crate::ui::handle::Handle;
 use crate::ui::tokens::size;
-use crate::ui::settings::controls::InputBox;
-use crate::ui::widgets::{ControlSize, IconButton, IconView, Slot, fit_height, fixed_height};
+use crate::ui::widgets::{IconButton, IconView, fit_height, fixed_height};
 use crate::ui::{icons, style, text, theme};
 
 pub struct Placeholder {
@@ -107,26 +106,6 @@ pub fn input_row(icon: NewWidget<IconView>, placeholder: NewWidget<Placeholder>,
         row = row.with_fixed(trailing);
     }
     NewWidget::new(row)
-}
-
-pub struct FilterBox {
-    pub widget: NewWidget<InputBox<Flex>>,
-    pub field: Handle<TextEditor>,
-    pub placeholder: Handle<Placeholder>,
-    pub clear: Handle<IconButton>,
-    pub clear_slot: Handle<Slot>,
-}
-
-pub fn filter_box(query: &str, hint: String) -> FilterBox {
-    let (placeholder, field, placeholder_handle) = field(query, hint, size::INPUT_CONTENT_HEIGHT);
-    let glyph = ControlSize::Xs.fit().field_icon();
-    let icon = IconView::new(icons::SEARCH, glyph, glyph, 1.4, |t| t.icon_faint);
-    let clear = NewWidget::new(IconButton::new(icons::X, t("search.clear")).inline());
-    let clear_handle = Handle::of(&clear);
-    let clear_slot = Slot::shown(after_gap(clear), !query.is_empty());
-    let clear_slot_handle = Handle::of(&clear_slot);
-    let widget = InputBox::raised(InputBox::compact(input_row(icon, placeholder, Some(clear_slot.erased()))));
-    FilterBox { widget, field, placeholder: placeholder_handle, clear: clear_handle, clear_slot: clear_slot_handle }
 }
 
 pub struct FindBox {

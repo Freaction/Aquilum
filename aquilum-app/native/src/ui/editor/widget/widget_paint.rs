@@ -92,10 +92,7 @@ impl TextEditor {
         if !(ctx.is_focus_target() && ctx.is_window_focused() && self.laid_out()) {
             return;
         }
-        if self.table_active() {
-            return;
-        }
-        if !self.caret_visible {
+        if !self.caret_shown() {
             return;
         }
         let caret = self.relay.as_ref().and_then(|relay| relay.clip).map_or(self.caret(), |clip| self.caret().intersect(clip));

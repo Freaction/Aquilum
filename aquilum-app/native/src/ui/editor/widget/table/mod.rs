@@ -67,8 +67,13 @@ impl TextEditor {
     fn apply(&mut self, ctx: &mut EventCtx<'_>, outcome: Outcome) {
         let scrolled = self.remember_scroll();
         let editing = self.doc.editing;
+        self.follow_caret |= !matches!(outcome, Outcome::Cell) && self.entered();
         let relayout = match outcome {
             Outcome::None | Outcome::Copy(_) => return,
+            Outcome::Cell => {
+                self.cell.iter().for_each(|pod| ctx.forward_pointer(pod.id()));
+                false
+            }
             Outcome::Repaint => false,
             Outcome::Write(model) => {
                 self.write_table(&model);
@@ -93,6 +98,10 @@ impl TextEditor {
         ctx.request_render();
     }
 
+    fn entered(&self) -> bool {
+        self.table.as_ref().is_some_and(|session| session.entry.is_some())
+    }
+
     fn remove_table(&mut self) {
         let Some(session) = self.table.take() else { return };
         let Some((range, _)) = self.doc.table_at(session.start) else { return };
@@ -110,6 +119,7 @@ impl TextEditor {
             Outcome::Copy(text) => this.ctx.set_clipboard(text),
             _ => {}
         }
+        widget.follow_caret |= widget.entered();
         widget.sync_editing();
         Self::edited(this);
     }

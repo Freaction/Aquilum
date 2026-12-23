@@ -55,7 +55,7 @@ pub(super) fn load(path: PathBuf, width: Option<u32>) -> Receiver<ImageBrush> {
 
 impl Viewer {
     pub(super) fn still(preview: Option<ImageBrush>, file: Option<PathBuf>, tab: bool) -> NewWidget<Self> {
-        let whole = file.as_ref().and_then(|file| image::image_dimensions(file).ok());
+        let whole = file.as_ref().and_then(|file| crate::images::largest(file));
         let natural = whole.or(preview.as_ref().map(|image| (image.image.width, image.image.height))).unwrap_or_default();
         Self::open(Shown::Image { file, natural }, preview, None, tab)
     }

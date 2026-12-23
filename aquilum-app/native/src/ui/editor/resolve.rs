@@ -4,6 +4,7 @@ use std::sync::Arc;
 use masonry::kurbo::Point;
 use masonry::peniko::ImageBrush;
 
+use super::embed::media::EmbedLine;
 use super::table::Command;
 
 pub type Unresolved = HashMap<String, Option<String>>;
@@ -54,6 +55,7 @@ pub struct Book {
 pub struct Media {
     pub image: Option<ImageBrush>,
     pub natural: (u32, u32),
+    pub vector: bool,
     pub video: bool,
     pub path: Option<std::path::PathBuf>,
 }
@@ -82,7 +84,7 @@ pub struct Suggestions {
 
 #[derive(Clone, Debug, PartialEq, Hash)]
 pub enum Need {
-    Media(String, bool),
+    Media(String, bool, Option<u64>),
     Grid(String),
     Book(String),
 }
@@ -95,9 +97,10 @@ impl Needs {
         Needs(Vec::new())
     }
 
-    pub fn media(&mut self, resolver: &dyn Resolver, source: &str, wiki: bool) -> Fetch<Media> {
-        let (fetched, stamp) = resolver.media(source, wiki);
-        self.0.push((Need::Media(source.to_owned(), wiki), stamp));
+    pub fn media(&mut self, resolver: &dyn Resolver, line: &EmbedLine) -> Fetch<Media> {
+        let width = line.params.whole();
+        let (fetched, stamp) = resolver.media(&line.src, line.wiki, width);
+        self.0.push((Need::Media(line.src.clone(), line.wiki, width.map(f64::to_bits)), stamp));
         fetched
     }
 
@@ -116,7 +119,7 @@ impl Needs {
     pub fn stale(&self, resolver: &dyn Resolver) -> bool {
         self.0.iter().any(|(need, stamp)| {
             let now = match need {
-                Need::Media(source, wiki) => resolver.media(source, *wiki).1,
+                Need::Media(source, wiki, width) => resolver.media(source, *wiki, width.map(f64::from_bits)).1,
                 Need::Grid(query) => resolver.dataview(query).1,
                 Need::Book(target) => resolver.book(target).1,
             };
@@ -127,7 +130,7 @@ impl Needs {
 
 pub trait Resolver: Send + Sync {
     fn dataview(&self, query: &str) -> (Fetch<Grid>, u64);
-    fn media(&self, source: &str, wiki: bool) -> (Fetch<Media>, u64);
+    fn media(&self, source: &str, wiki: bool, width: Option<f64>) -> (Fetch<Media>, u64);
     fn book(&self, target: &str) -> (Fetch<Book>, u64);
     fn request(&self, request: Request);
     fn sweep(&self) {}

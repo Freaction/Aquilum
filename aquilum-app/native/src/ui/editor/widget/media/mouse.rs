@@ -19,6 +19,7 @@ impl TextEditor {
         };
         let Some(view) = self.media_view(start) else { return false };
         let (line, frame, video, image, path, crop_now) = (view.line.clone(), view.frame, view.video, view.image.clone(), view.path.clone(), view.crop());
+        self.media.selected = Some(start);
         match hit {
             MediaHit::Zoom => {
                 if let Some(image) = image {
@@ -88,7 +89,6 @@ impl TextEditor {
                 ctx.capture_pointer();
             }
             MediaHit::Image => {
-                self.media.selected = Some(start);
                 if count >= 2
                     && !video
                     && let Some(image) = image

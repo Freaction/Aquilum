@@ -94,3 +94,25 @@ fn borders_are_found_where_they_are_painted_after_the_table_narrows() {
     let Line::Col(x, _) = painted else { panic!("нет линии границы") };
     assert_eq!(view.hit(Point::new(x, 60.0), scroll, crate::ui::keymap::gesture::GRIP), Hit::ColumnBorder(0));
 }
+
+#[test]
+fn a_printed_table_takes_the_whole_page_and_keeps_its_proportions() {
+    let span = |view: &TableView, page: f64| {
+        let row = view.range_rect(Range2::span((0, 0), (0, view.model.cols() - 1)), 0.0);
+        assert!(row.x0 < 3.0 && row.x1 < page && page - row.x1 < 1.5, "таблица заняла {row:?} на листе {page}");
+        assert!(view.bar_track().is_none(), "у таблицы на листе осталась полоса прокрутки");
+        row.width()
+    };
+    for widths in [vec![60.0, 120.0], vec![100.0, 200.0, 150.0], vec![400.0, 800.0], vec![90.0; 12], vec![333.0, 71.0, 97.0]] {
+        let mut sized = Table::empty(widths.len(), 2);
+        (sized.widths, sized.explicit) = (widths.clone(), true);
+        let total: f64 = widths.iter().sum();
+        for page in [500.0, 686.0, 701.3] {
+            let view = sized.layout(page, None, true, &mut Blank);
+            let scale = span(&view, page) / total;
+            assert!(view.widths().iter().zip(&widths).all(|(now, was)| (now - was * scale).abs() < 1e-6), "{widths:?} стала {:?}", view.widths());
+        }
+        assert_eq!(blank_view(&sized).widths(), widths, "на экране ширина столбцов изменилась");
+    }
+    span(&table("| a | b |\n| --- | --- |\n| 1 | 2 |").layout(686.0, None, true, &mut Blank), 686.0);
+}

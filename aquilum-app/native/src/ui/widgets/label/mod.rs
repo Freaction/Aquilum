@@ -8,6 +8,7 @@ use masonry::core::{BrushIndex, NewWidget};
 use masonry::parley::{Layout, Selection};
 use masonry::peniko::Color;
 
+use crate::ui::flash::Flash;
 use crate::ui::tokens::{Theme, size};
 
 pub type Paint = fn(&Theme) -> Color;
@@ -35,6 +36,8 @@ pub enum Font {
 
 pub struct Label {
     text: String,
+    marks: Vec<(usize, usize)>,
+    flash: Option<Flash>,
     paint: Paint,
     background: Option<Paint>,
     weight: Option<f32>,
@@ -52,6 +55,8 @@ impl Label {
     pub fn new(text: &str, paint: Paint) -> Self {
         Label {
             text: text.to_owned(),
+            marks: Vec::new(),
+            flash: None,
             paint,
             background: None,
             weight: None,
@@ -66,7 +71,6 @@ impl Label {
         }
     }
 
-    #[cfg(test)]
     pub fn text(&self) -> &str {
         &self.text
     }
@@ -75,10 +79,31 @@ impl Label {
         if this.widget.text != text {
             text.clone_into(&mut this.widget.text);
             this.widget.cached = None;
+            this.widget.marks.clear();
             this.widget.selection = Selection::default();
             this.ctx.request_layout();
             this.ctx.request_accessibility_update();
         }
+    }
+
+    pub fn marks(&self) -> &[(usize, usize)] {
+        &self.marks
+    }
+
+    pub fn set_marks(this: &mut masonry::core::WidgetMut<'_, Self>, marks: Vec<(usize, usize)>) {
+        this.widget.marks = marks;
+        this.ctx.request_paint_only();
+    }
+
+    #[cfg(test)]
+    pub fn flashed(&self) -> bool {
+        self.flash.is_some()
+    }
+
+    pub fn flash(this: &mut masonry::core::WidgetMut<'_, Self>) {
+        this.widget.flash = Some(Flash::new(0..this.widget.text.len()));
+        this.ctx.request_anim_frame();
+        this.ctx.request_paint_only();
     }
 
     pub fn weight(mut self, weight: f32) -> Self {

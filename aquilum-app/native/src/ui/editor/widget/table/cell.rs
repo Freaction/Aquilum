@@ -38,7 +38,6 @@ impl TextEditor {
             *editor = self.cell_editor(&value, align, editor.focused);
             let len = editor.doc.len();
             (editor.anchor, editor.focus) = (editor.doc.floor(anchor.min(len)), editor.doc.floor(focus.min(len)));
-            editor.follow_caret = true;
             raw.request_layout();
             raw.request_render();
         }

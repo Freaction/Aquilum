@@ -163,3 +163,12 @@ fn candidate_jumps_find_exactly_what_a_char_by_char_search_finds() {
         }
     }
 }
+
+#[test]
+fn letters_beyond_the_foldable_range_stay_themselves() {
+    for original in (super::fold::FOLDABLE..=char::MAX as u32).filter_map(char::from_u32) {
+        for fold in [Fold::Lower, Fold::Ascii] {
+            super::fold::expand(original, fold, |part| assert_eq!(part, original));
+        }
+    }
+}

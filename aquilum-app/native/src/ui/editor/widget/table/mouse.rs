@@ -2,6 +2,7 @@ use masonry::core::{PointerButtonEvent, PointerEvent, PointerUpdate};
 
 use super::*;
 use crate::ui::editor::markdown::Link;
+use crate::ui::editor::widget::menu::Menu;
 use crate::ui::editor::resolve::Request;
 use crate::ui::editor::table::{Drag, Hit, Range2};
 use crate::ui::keymap::gesture::GRIP;
@@ -31,7 +32,7 @@ impl TextEditor {
         true
     }
 
-    pub(in super::super) fn table_press(&mut self, ctx: &mut EventCtx<'_>, point: Point, shift: bool, new_tab: bool, count: u8) -> bool {
+    pub(in super::super) fn table_press(&mut self, ctx: &mut EventCtx<'_>, point: Point, shift: bool, new_tab: bool, held: bool) -> bool {
         let Some((start, local)) = self.table_under(point) else {
             if self.table_active() {
                 self.leave_table();
@@ -53,11 +54,13 @@ impl TextEditor {
         if !matches!(view.hit(local, session.scroll_x, GRIP), Hit::Bar | Hit::Thumb) {
             ctx.request_focus();
         }
-        let outcome = session.press(view, local, shift, count, GRIP);
-        if matches!(session.drag, Drag::Cells { .. }) {
-            self.menu = super::super::menu::Menu::Pressed(count);
+        let outcome = session.press(view, local, shift, GRIP);
+        if !matches!(outcome, Outcome::Cell) {
+            ctx.capture_pointer();
         }
-        ctx.capture_pointer();
+        if held {
+            self.menu = Menu::Pressed(0);
+        }
         self.apply(ctx, outcome);
         true
     }
@@ -70,6 +73,9 @@ impl TextEditor {
             let local = self.embed_local_at(start, point);
             if let Some((session, view)) = self.table_parts() {
                 let outcome = session.moved(view, local, GRIP);
+                if matches!(self.menu, Menu::Pressed(0)) && !matches!(outcome, Outcome::None) {
+                    self.menu = Menu::Closed;
+                }
                 self.apply(ctx, outcome);
             }
             return true;
@@ -91,7 +97,7 @@ impl TextEditor {
                         && let Some(from) = session.active
                     {
                         session.drag = Drag::Cells { from, at, moved: false };
-                        self.menu = super::super::menu::Menu::Pressed(state.count);
+                        self.menu = Menu::Pressed(state.count);
                     }
                 }
             }
@@ -103,7 +109,7 @@ impl TextEditor {
                 self.table_release(ctx);
                 match ranged {
                     true => self.release_menu(ctx, Some((ctx.local_position(up.state.position), up.pointer.pointer_type))),
-                    false => self.menu = super::super::menu::Menu::Closed,
+                    false => self.menu = Menu::Closed,
                 }
             }
             PointerEvent::Cancel(_) => self.table_release(ctx),
@@ -168,7 +174,9 @@ impl TextEditor {
                 Hit::Cell(r, c, _) if touch && !self.table.as_ref().is_some_and(|s| s.start == start && s.active == self.doc.table_at(start).map(|(_, view)| view.model.anchor(r, c))) => {
                     CursorIcon::Cell
                 }
+                Hit::Cell(r, c, at) if self.doc.table_at(start).and_then(|(_, view)| view.cell(r, c)?.doc.media_at(at)).is_some_and(|(_, picture, local)| picture.frame.contains(local)) => CursorIcon::Default,
                 Hit::Cell(..) => CursorIcon::Text,
+                Hit::Column(_) | Hit::Row(_) | Hit::ColumnBorder(_) | Hit::RowBorder(_) if touch => CursorIcon::ContextMenu,
                 Hit::Column(_) | Hit::Row(_) => CursorIcon::Move,
                 Hit::ColumnBorder(_) => CursorIcon::ColResize,
                 Hit::RowBorder(_) => CursorIcon::RowResize,

@@ -16,6 +16,10 @@ impl ImageParams {
         self.height = self.height.zip(self.width).map(|(height, old)| height * width / old);
         self.width = Some(width);
     }
+
+    pub fn whole(&self) -> Option<f64> {
+        self.width.map(|width| width * 100.0 / self.crop.map_or(100.0, |[left, _, right, _]| (right - left).max(1.0)))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -139,10 +143,10 @@ mod tests {
 
     #[test]
     fn only_decodable_images_and_playable_videos_are_embeds() {
-        for line in ["![[a.png]]", "![[a.PNG|300]]", "![[clip.mp4]]", "![[a.png#x|10]]", "![](a.jpg)", "![](https://x.io/photo)", "![alt](<Files/a b.webp> \"t\")"] {
+        for line in ["![[a.png]]", "![[a.PNG|300]]", "![[clip.mp4]]", "![[a.svg]]", "![](a.svg)", "![[a.png#x|10]]", "![](a.jpg)", "![](https://x.io/photo)", "![alt](<Files/a b.webp> \"t\")"] {
             assert!(is_embed(line), "{line}");
         }
-        for line in ["![[a.svg]]", "![[a.avif|200]]", "![[doc.pdf]]", "![[Заметка]]", "![](a.svg)", "![](https://x.io/a.avif?w=1)", "![](a.png", "![](a.pdf)"] {
+        for line in ["![[a.avif|200]]", "![[doc.pdf]]", "![[Заметка]]", "![](https://x.io/a.avif?w=1)", "![](a.png", "![](a.pdf)"] {
             assert!(!is_embed(line), "{line}");
         }
     }

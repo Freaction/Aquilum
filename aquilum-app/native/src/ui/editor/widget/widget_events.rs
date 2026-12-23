@@ -31,7 +31,7 @@ impl TextEditor {
         if busy {
             ctx.request_anim_frame();
         }
-        let flash = self.tick_flash(ctx);
+        let flash = crate::ui::flash::Flash::tick(&mut self.flash, ctx);
         if self.copied.is_some_and(|(_, at)| at.elapsed() >= super::code::COPIED) {
             self.copied = None;
             ctx.request_render();
@@ -81,7 +81,7 @@ impl TextEditor {
                 let point = ctx.local_position(state.position);
                 let new_tab = pointer::new_tab(state.modifiers);
                 if self.grab_grip(ctx, point)
-                    || self.table_press(ctx, point, crate::ui::keymap::extend(state.modifiers), new_tab, state.count)
+                    || self.table_press(ctx, point, crate::ui::keymap::extend(state.modifiers), new_tab, state.count == 0)
                     || self.media_press(ctx, point, state.count, pointer::reach(device.pointer_type))
                     || self.copy_press(ctx, point)
                     || self.bar_press(ctx, point)

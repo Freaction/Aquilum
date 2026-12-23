@@ -11,7 +11,7 @@ use crate::vault_files::{self, Source};
 
 fn natural_width(source: &Source<'_>) -> Option<f64> {
     let (width, _) = match source {
-        Source::Path(path) => image::image_dimensions(path).ok()?,
+        Source::Path(path) => image::image_dimensions(path).ok().or_else(|| crate::images::dimensions(&std::fs::read(path).ok()?))?,
         Source::Bytes(bytes, _) => crate::images::dimensions(bytes)?,
     };
     Some(f64::from(width))
@@ -32,19 +32,22 @@ impl App {
             return true;
         }
         let text = crate::clipboard::text();
-        if text.as_deref().is_none_or(clipboard_image_uri) && crate::clipboard::png().is_some_and(|png| self.paste_image(root, &png)) {
+        if text.as_deref().is_none_or(clipboard_image_uri) && crate::clipboard::png().is_some_and(|png| self.paste_image(root, &png, "image.png")) {
             return true;
         }
         let Some(text) = text else { return false };
+        if !plain && crate::images::is_svg(&text) && self.paste_image(root, text.trim().as_bytes(), "image.svg") {
+            return true;
+        }
         root.handle_text_event(masonry::core::TextEvent::ClipboardPaste(text));
         true
     }
 
-    pub(in crate::app) fn paste_image(&mut self, root: &mut RenderRoot, png: &[u8]) -> bool {
+    pub(in crate::app) fn paste_image(&mut self, root: &mut RenderRoot, image: &[u8], name: &str) -> bool {
         if self.note_ids.as_ref().is_none_or(|ids| root.focused_widget() != Some(ids.body.id())) {
             return false;
         }
-        self.insert_media(root, &[Source::Bytes(png, "image.png")], None)
+        self.insert_media(root, &[Source::Bytes(image, name)], None)
     }
 
     #[cfg(any(target_os = "android", test))]
@@ -93,7 +96,7 @@ impl App {
 
     pub(in crate::app) fn insert_media(&mut self, root: &mut RenderRoot, sources: &[Source<'_>], at: Option<Point>) -> bool {
         let Some(ids) = &self.note_ids else { return false };
-        let Some(body) = root.get_widget(ids.body.id()) else { return false };
+        let Some(body) = ids.body.get(root).filter(|body| at.is_some() || body.inner().allows_media()) else { return false };
         let lines = self.attachments(sources, Some(body.ctx().bounding_box().width()), self.note_folder());
         !lines.is_empty() && ids.body.edit(root, |mut editor| TextEditor::insert_media(&mut editor, &lines, at)).unwrap_or(false)
     }

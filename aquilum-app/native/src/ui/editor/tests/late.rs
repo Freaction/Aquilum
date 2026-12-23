@@ -12,7 +12,7 @@ use crate::ui::editor::markdown::brushes::LINK_MISSING;
 use crate::ui::editor::markdown::{Boxed, Fonts};
 use crate::ui::editor::resolve::{Book, Fetch, Grid, Media, Request, Resolver, Unresolved};
 
-static PICTURE: LazyLock<Fetch<Media>> = LazyLock::new(|| FakeMedia.media("a.png", true).0);
+static PICTURE: LazyLock<Fetch<Media>> = LazyLock::new(|| FakeMedia.media("a.png", true, None).0);
 
 #[derive(Default)]
 struct Later {
@@ -26,7 +26,7 @@ impl Resolver for Later {
     fn dataview(&self, _query: &str) -> (Fetch<Grid>, u64) {
         (Fetch::Pending, 0)
     }
-    fn media(&self, source: &str, _wiki: bool) -> (Fetch<Media>, u64) {
+    fn media(&self, source: &str, _wiki: bool, _width: Option<f64>) -> (Fetch<Media>, u64) {
         self.used.lock().unwrap().insert(source.to_owned(), true);
         match self.ready.load(Ordering::Relaxed) {
             true => (PICTURE.clone(), 7),

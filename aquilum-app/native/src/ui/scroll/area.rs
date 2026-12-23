@@ -103,11 +103,10 @@ impl<W: Widget> ScrollArea<W> {
     }
 
     pub fn glide_to(this: &mut WidgetMut<'_, Self>, offset: f64) {
-        let (from, to) = (this.widget.offset, offset.clamp(0.0, this.widget.max_offset()));
-        if !crate::ui::motion::on() || (to - from).abs() < 0.5 {
+        if !this.widget.steer(offset) {
+            let offset = offset.min(this.widget.max_offset());
             return Self::set_offset(this, offset);
         }
-        this.widget.glide = Some(super::glide::Glide::toward(this.widget.glide, from, to));
         this.ctx.request_anim_frame();
     }
 
@@ -129,16 +128,10 @@ impl<W: Widget> ScrollArea<W> {
     }
 
     pub fn reveal(this: &mut WidgetMut<'_, Self>, top: f64, bottom: f64) {
-        let viewport = this.widget.view();
-        let offset = this.widget.offset;
-        let next = if top < offset {
-            top
-        } else if bottom > offset + viewport {
-            bottom - viewport
-        } else {
-            return;
-        };
-        Self::set_offset(this, next);
+        let next = this.widget.showing(this.widget.offset, top, bottom);
+        if next != this.widget.offset {
+            Self::set_offset(this, next);
+        }
     }
 
     pub(super) fn view(&self) -> f64 {
@@ -155,24 +148,6 @@ impl<W: Widget> ScrollArea<W> {
 
     pub(super) fn span(&self) -> Span {
         Span { track: self.track(), viewport: self.view(), content: self.content, offset: self.offset }
-    }
-
-    pub(super) fn clamp(&mut self) {
-        self.offset = self.offset.clamp(0.0, self.max_offset());
-        let max = self.max_offset();
-        if self.glide.is_some_and(|g| g.to > max) {
-            self.glide = None;
-        }
-    }
-
-    pub(super) fn jump(&mut self, offset: f64) {
-        self.glide = None;
-        self.offset = offset.clamp(0.0, self.max_offset());
-    }
-
-    pub(super) fn glide_by(&mut self, delta: f64) -> bool {
-        self.glide = self.wheel.retarget(self.glide, self.offset, delta, self.max_offset());
-        self.glide.is_some()
     }
 
     pub(super) fn layout_child(&mut self, ctx: &mut LayoutCtx<'_>, size: Size, bar: f64) -> Size {
