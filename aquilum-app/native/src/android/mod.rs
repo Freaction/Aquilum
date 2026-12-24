@@ -53,6 +53,12 @@ pub fn open(target: &str) {
     }
 }
 
+pub fn share(path: &std::path::Path) {
+    if !java::send_text(jni::jni_str!("shareFile"), &path.to_string_lossy()) {
+        report!("{} не отправлен", path.display());
+    }
+}
+
 pub fn api_clients() -> Vec<(String, String)> {
     java::read_text(jni::jni_str!("apiClients")).unwrap_or_default().lines().filter_map(|line| line.split_once('\t')).map(|(package, label)| (package.to_owned(), label.to_owned())).collect()
 }

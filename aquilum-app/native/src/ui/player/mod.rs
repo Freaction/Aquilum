@@ -10,8 +10,16 @@ use masonry::core::PaintCtx;
 use masonry::kurbo::{Point, Rect, Size};
 
 use crate::ui::tokens::size;
+use crate::video::State;
 
 pub use session::Session;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Look {
+    serial: u64,
+    thumb: f64,
+    second: f64,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
@@ -40,6 +48,17 @@ impl Controls {
     pub fn track(&self) -> Rect {
         let (y, half) = (self.row().y0 - size::VIDEO_KNOB_SIZE / 2.0, size::VIDEO_TRACK_HEIGHT / 2.0);
         Rect::new(self.frame.x0 + size::VIDEO_CONTROLS_PADDING, y - half, self.frame.x1 - size::VIDEO_CONTROLS_PADDING, y + half)
+    }
+
+    fn thumb(&self, state: &State, session: &Session, scale: f64) -> (f64, f64) {
+        let part = session.scrubbed().unwrap_or(if state.duration > 0.0 { (state.position / state.duration).clamp(0.0, 1.0) } else { 0.0 });
+        let second = session.scrubbed().map_or(state.position, |part| part * state.duration);
+        ((self.track().width() * part * scale).round() / scale, second.floor())
+    }
+
+    pub fn look(&self, state: &State, session: &Session, shown: bool, scale: f64) -> Look {
+        let (thumb, second) = if shown { self.thumb(state, session, scale) } else { Default::default() };
+        Look { serial: state.serial, thumb, second }
     }
 
     pub fn place(&self, control: Control) -> Rect {

@@ -8,7 +8,7 @@ mod view;
 pub use format::{format, media_line};
 pub use hit::{MediaHit, MediaOverlay};
 pub use markdown::{EmbedLine, is_embed, is_html_image, parse};
-pub use paint::draw_image;
+pub use paint::{RADIUS, draw_image};
 pub use view::MediaView;
 
 const BUTTON: f64 = 24.0;

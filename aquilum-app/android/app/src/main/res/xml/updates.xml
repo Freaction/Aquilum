@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="updates" path="updates/" />
-    <external-path name="storage" path="." />
+    <files-path name="remote" path="aquilum/remote/" />
+    <root-path name="storage" path="storage/" />
 </paths>

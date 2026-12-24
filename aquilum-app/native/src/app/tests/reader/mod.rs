@@ -3,6 +3,7 @@ use crate::reader::tests::sample_fb2;
 
 mod pages;
 mod formats;
+mod full_screen;
 mod loose;
 mod media;
 mod vector;

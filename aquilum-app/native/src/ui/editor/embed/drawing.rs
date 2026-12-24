@@ -1,5 +1,3 @@
-use std::ops::Range;
-
 use masonry::core::{BrushIndex, render_text};
 use masonry::imaging::record::Glyph;
 use masonry::imaging::{BlurredRoundedRect, ClipRef, Composite, GroupRef, PaintSink, Painter};
@@ -8,14 +6,15 @@ use masonry::parley::Layout;
 use masonry::peniko::{BlendMode, Brush, BrushRef, Color, Fill, FontData, Gradient, ImageBrush, Style};
 
 use super::super::markdown;
+use super::media::draw_image;
 use super::panel;
 use super::tone::{Paint, Tone};
+use crate::ui::icons::Icon;
 use crate::ui::scroll::bar::Span;
 use crate::ui::theme;
 use crate::ui::tokens::size;
 
 const UNDERLINE: f64 = 1.0;
-const UNDERLINE_GAP: f64 = 2.0;
 const GLOW: f64 = 0.6;
 
 pub(super) enum Item {
@@ -25,6 +24,7 @@ pub(super) enum Item {
     Check(Rect, bool),
     Bullet(Point),
     Button(RoundedRect, bool),
+    Icon(Rect, Icon),
     Dim(Box<Item>),
     Path(BezPath, Paint, Option<Stroke>),
     Glyphs(FontData, f32, Vec<Glyph>, Option<Color>),
@@ -37,6 +37,7 @@ pub enum Action {
     Task { target: String, line: usize },
     Link { target: String },
     Read { file: std::path::PathBuf, page: Option<std::path::PathBuf> },
+    Menu { file: std::path::PathBuf },
 }
 
 pub struct Drawing {
@@ -81,7 +82,7 @@ impl Drawing {
     }
 
     pub fn link_at(&self, p: Point) -> Option<usize> {
-        self.hits.iter().position(|(r, action, line)| (line.is_some() || matches!(action, Action::Read { .. })) && r.contains(p))
+        self.hits.iter().position(|(r, action, line)| (line.is_some() || matches!(action, Action::Read { .. } | Action::Menu { .. })) && r.contains(p))
     }
 
     pub fn paint_hover(&self, painter: &mut Painter<'_>, x: f64, y: f64, hit: usize) {
@@ -135,20 +136,6 @@ impl Drawing {
     }
 }
 
-fn underline_y(layout: &Layout<BrushIndex>, line: usize) -> f64 {
-    layout.get(line).map_or(0.0, |l| f64::from(l.metrics().baseline)) + UNDERLINE_GAP
-}
-
-pub(super) fn link_hits(layout: &Layout<BrushIndex>, at: Point, links: &[(Range<usize>, String)]) -> Vec<(Rect, Action, Option<f64>)> {
-    let mut out = Vec::new();
-    for (range, target) in links {
-        for (rect, line) in markdown::range_rects(layout, range.start, range.end) {
-            out.push((rect + at.to_vec2(), Action::Link { target: target.clone() }, Some(at.y + underline_y(layout, line))));
-        }
-    }
-    out
-}
-
 fn dimmed<S: PaintSink + ?Sized>(painter: &mut Painter<'_, S>, paint: impl FnOnce(&mut Painter<'_, S>)) {
     painter.with_group(GroupRef::new().with_composite(Composite::new(BlendMode::default(), 0.5)), paint);
 }
@@ -157,14 +144,7 @@ pub(super) fn paint_item<S: PaintSink + ?Sized>(painter: &mut Painter<'_, S>, it
     match item {
         Item::Text(p, layout, _) => render_text(painter, at * Affine::translate(p.to_vec2()), layout, palette, true),
         Item::Fill(shape, tone) => painter.fill(at.transform_rect_bbox(shape.rect()).to_rounded_rect(shape.radii()), tone.color()).draw(),
-        Item::Image(shape, image, [l, t, cr, cb]) => {
-            let r = at.transform_rect_bbox(shape.rect());
-            let (w, h) = (f64::from(image.image.width) * (cr - l) / 100.0, f64::from(image.image.height) * (cb - t) / 100.0);
-            let k = (r.width() / w).max(r.height() / h);
-            let x = r.x0 + (r.width() - w * k) / 2.0 - f64::from(image.image.width) * l / 100.0 * k;
-            let y = r.y0 + (r.height() - h * k) / 2.0 - f64::from(image.image.height) * t / 100.0 * k;
-            painter.with_fill_clip(r.to_rounded_rect(shape.radii()), |painter| painter.draw_image(image, Affine::translate((x, y)) * Affine::scale(k)));
-        }
+        Item::Image(shape, image, crop) => draw_image(painter, image, at.transform_rect_bbox(shape.rect()).to_rounded_rect(shape.radii()), *crop),
         Item::Check(rect, done) => markdown::paint_check(painter, at.transform_rect_bbox(*rect), *done),
         Item::Button(shape, enabled) => {
             let hovered = *enabled && hover == Some(shape.rect());
@@ -176,6 +156,7 @@ pub(super) fn paint_item<S: PaintSink + ?Sized>(painter: &mut Painter<'_, S>, it
                 dimmed(painter, paint);
             }
         }
+        Item::Icon(rect, icon) => crate::ui::widgets::paint_icon(painter, at.transform_rect_bbox(*rect), *icon, hover == Some(*rect), 1.0, None),
         Item::Bullet(p) => markdown::paint_bullet(painter, at * *p),
         Item::Dim(inner) => dimmed(painter, |painter| paint_item(painter, inner, at, palette, hover)),
         Item::Path(path, Paint::Shade(shade), stroke) => shade.paint(painter, path, stroke.as_ref(), at),

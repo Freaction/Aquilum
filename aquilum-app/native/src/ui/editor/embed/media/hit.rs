@@ -8,6 +8,7 @@ pub enum MediaHit {
     Align,
     Crop,
     Source,
+    More,
     Grip,
     Play,
     Image,

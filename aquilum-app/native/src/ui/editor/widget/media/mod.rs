@@ -152,7 +152,11 @@ impl TextEditor {
             }
             ctx.request_render();
         }
-        let (repaint, animating, due) = self.media.session.1.tick();
+        let start = self.media.session.0;
+        let overlay = self.media_overlay(start);
+        let look = self.media_view(start).zip(overlay.video.as_ref());
+        let look = look.map(|(view, state)| view.controls(Vec2::ZERO).look(state, &overlay.session, overlay.controls(), ctx.scale_factor())).unwrap_or_default();
+        let (repaint, animating, due) = self.media.session.1.tick(look);
         if animating {
             ctx.request_anim_frame();
         }

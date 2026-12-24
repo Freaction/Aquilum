@@ -4,7 +4,7 @@ use masonry::kurbo::{BezPath, Cap, Circle, Join, Point, Rect, RoundedRect, Strok
 use masonry::parley::{Affinity, Cursor, Layout, LineMetrics, Selection};
 use masonry::peniko::{Brush, Color};
 
-use super::super::embed::media::draw_image;
+use super::super::embed::media::{RADIUS, draw_image};
 use super::metrics::{BULLET, CHECKBOX_RADIUS, INLINE_CODE_PADDING, TAG_PADDING, WARNING_STROKE};
 use super::{Boxed, Decor};
 use crate::ui::{icons, palette, theme};
@@ -122,7 +122,7 @@ pub fn paint_boxes(painter: &mut Painter<'_, impl PaintSink + ?Sized>, layout: &
         let rect = rect + origin;
         match boxed {
             Boxed::Formula(formula) => formula.paint(painter, rect.origin().to_vec2(), palette),
-            Boxed::Image { image, crop } => draw_image(painter, image, rect, *crop),
+            Boxed::Image { image, crop } => draw_image(painter, image, rect.to_rounded_rect(RADIUS), *crop),
             Boxed::Warning(_) => icons::TRIANGLE_ALERT.draw(painter, Point::new(rect.x1 - rect.height(), rect.y0), rect.height(), WARNING_STROKE, theme::current().icon_warning),
         }
     }

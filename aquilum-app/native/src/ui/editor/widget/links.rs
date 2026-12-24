@@ -84,6 +84,7 @@ impl TextEditor {
             crate::ui::editor::embed::Action::Task { target, line } => Request::ToggleTask { target, line },
             crate::ui::editor::embed::Action::Link { target } => Request::Open { target, wiki: true, new_tab },
             crate::ui::editor::embed::Action::Read { file, page } => Request::Read { file, page },
+            crate::ui::editor::embed::Action::Menu { file } => Request::FileMenu { file, at: ctx.window_transform() * point },
         });
         ctx.set_handled();
         true

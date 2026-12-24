@@ -1,6 +1,5 @@
 use std::ffi::OsStr;
 use std::fs::File;
-use std::io::Write;
 use std::os::fd::FromRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Sender, channel};
@@ -27,7 +26,7 @@ fn ask(start: impl FnOnce() -> bool) -> Option<String> {
     receiver.recv().ok().flatten()
 }
 
-fn open(uri: &str, mode: &str) -> std::io::Result<File> {
+pub fn open(uri: &str, mode: &str) -> std::io::Result<File> {
     let fd = java::ask_int(jni_str!("openDocument"), [uri, mode]).ok_or_else(|| std::io::Error::other("документ не открылся"))?;
     Ok(unsafe { File::from_raw_fd(fd) })
 }
@@ -64,8 +63,4 @@ pub fn readable(path: &Path) -> bool {
 
 pub fn create(name: &str) -> Option<String> {
     ask(|| java::send_text(jni_str!("createDocument"), name))
-}
-
-pub fn write(uri: &str, bytes: &[u8]) -> Result<(), String> {
-    open(uri, "w").and_then(|mut file| file.write_all(bytes)).map_err(|error| error.to_string())
 }

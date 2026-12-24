@@ -12,6 +12,8 @@ use crate::interface::{Screen, Side, drawer_width};
 use crate::ui::motion::{self, EASE_DEFAULT, approach};
 use crate::ui::widgets::{MaxContent, RAIL_WIDTH, bezier, inside, place};
 
+const SEAM: f64 = 1.0;
+
 pub struct Stage {
     main: WidgetPod<dyn Widget>,
     scrim: WidgetPod<dyn Widget>,
@@ -114,7 +116,7 @@ impl Stage {
         if !left {
             let (rail, width) = (room.x0 + RAIL_WIDTH, drawer_width(room.width(), Side::Sidebar));
             self.reach.0 = RAIL_WIDTH + width;
-            place(ctx, &mut self.rail, Rect { x1: rail, ..room });
+            place(ctx, &mut self.rail, Rect { x1: rail + SEAM, ..room });
             place(ctx, &mut self.sidebar, Rect { x0: rail, x1: rail + width, ..room });
         }
         if !right {

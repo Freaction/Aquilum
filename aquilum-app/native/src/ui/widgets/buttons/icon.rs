@@ -3,7 +3,7 @@ use masonry::core::{
     AccessCtx, AccessEvent, CursorIcon, ChildrenIds, EventCtx, LayoutCtx, MeasureCtx, PaintCtx, PointerEvent, PropertiesMut, PropertiesRef, QueryCtx, RegisterCtx, Update, UpdateCtx,
     Widget, WidgetMut,
 };
-use masonry::imaging::Painter;
+use masonry::imaging::{PaintSink, Painter};
 use masonry::kurbo::{Axis, Point, Rect, RoundedRect, Size, Stroke, Vec2};
 use masonry::peniko::Color;
 use masonry::layout::{LenReq, Length};
@@ -165,14 +165,14 @@ impl Widget for IconButton {
     }
 }
 
-pub fn paint_glyph(painter: &mut Painter<'_>, bounds: Rect, icon: Icon, background: Option<Color>, color: Color, glyph: f64, stroke: f64) {
+pub fn paint_glyph(painter: &mut Painter<'_, impl PaintSink + ?Sized>, bounds: Rect, icon: Icon, background: Option<Color>, color: Color, glyph: f64, stroke: f64) {
     if let Some(bg) = background {
         painter.fill(RoundedRect::from_rect(bounds, size::ROUNDED_LG), bg).draw();
     }
     icon.draw(painter, bounds.center() - Vec2::new(glyph / 2.0, glyph / 2.0), glyph, stroke, color);
 }
 
-pub fn paint_icon(painter: &mut Painter<'_>, bounds: Rect, icon: Icon, hovered: bool, alpha: f32, tint: Option<Color>) {
+pub fn paint_icon(painter: &mut Painter<'_, impl PaintSink + ?Sized>, bounds: Rect, icon: Icon, hovered: bool, alpha: f32, tint: Option<Color>) {
     let t = theme::current();
     let color = tint.unwrap_or(if hovered { t.icon_button_icon_hover } else { t.icon_button_icon });
     paint_glyph(painter, bounds, icon, hovered.then(|| t.icon_button_bg_hover.multiply_alpha(alpha)), color.multiply_alpha(alpha), size::ICON_BUTTON_ICON_SIZE, number::ICON_BUTTON_ICON_STROKE);

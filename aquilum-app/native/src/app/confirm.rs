@@ -14,6 +14,7 @@ pub(in crate::app) enum Confirmed {
     ResetGraph,
     ManualUpdate(String),
     ExportPdf,
+    SaveAs(PathBuf),
 }
 
 impl App {
@@ -41,6 +42,7 @@ impl App {
             Confirmed::ResetGraph => self.reset_graph_settings(root),
             Confirmed::ManualUpdate(url) => crate::system::open_url(&url),
             Confirmed::ExportPdf => self.export_pdf(root),
+            Confirmed::SaveAs(file) => self.save_copy(file),
         }
     }
 

@@ -1,5 +1,6 @@
 mod picture;
 mod video;
+mod zoom;
 
 pub use picture::CONTROLS;
 
@@ -44,6 +45,7 @@ pub struct Viewer {
     zoom: f64,
     shift: Vec2,
     drag: Drag,
+    pressed: Option<Point>,
     bar: ControlBar,
     viewport: Viewport,
     tab: bool,
@@ -51,7 +53,6 @@ pub struct Viewer {
     size: Size,
     intro: Intro,
     session: Session,
-    seen: u64,
     layer: crate::render::fade::LayerId,
 }
 
@@ -80,7 +81,7 @@ impl Viewer {
         if tab {
             intro.finish();
         }
-        NewWidget::new(Viewer { shown, picture, coming, asked: 0, zoom: 1.0, shift: Vec2::ZERO, drag: Default::default(), bar, viewport: Default::default(), tab, owned: Default::default(), size: Size::ZERO, intro, session: Session::default(), seen: 0, layer: Default::default() })
+        NewWidget::new(Viewer { shown, picture, coming, asked: 0, zoom: 1.0, shift: Vec2::ZERO, drag: Default::default(), pressed: None, bar, viewport: Default::default(), tab, owned: Default::default(), size: Size::ZERO, intro, session: Session::default(), layer: Default::default() })
     }
 }
 
@@ -99,10 +100,7 @@ impl Widget for Viewer {
     type Action = ViewerAction;
 
     fn on_pointer_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &PointerEvent) {
-        match self.shown {
-            Shown::Image { .. } => self.picture_pointer(ctx, event),
-            Shown::Video { .. } => self.video_pointer(ctx, event),
-        }
+        self.pointer(ctx, event);
     }
 
     fn on_text_event(&mut self, ctx: &mut EventCtx<'_>, _props: &mut PropertiesMut<'_>, event: &TextEvent) {
@@ -121,18 +119,8 @@ impl Widget for Viewer {
             self.layer.covers(ctx.widget_id().to_raw(), !more);
         }
         more |= self.receive(ctx);
-        if let Shown::Video { path, .. } = &self.shown {
-            let busy = crate::video::tick(std::slice::from_ref(path)).1;
-            let serial = crate::video::state(path).map_or(0, |state| state.serial);
-            let (repaint, animating, due) = self.session.tick();
-            more |= busy || animating;
-            if let Some(at) = due {
-                crate::ui::timer::wake(ctx.widget_id(), at);
-            }
-            if repaint || std::mem::replace(&mut self.seen, serial) != serial {
-                ctx.request_render();
-            }
-        }
+        self.prepare();
+        more |= self.play(ctx);
         if more {
             ctx.request_anim_frame();
         }

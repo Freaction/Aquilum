@@ -26,10 +26,10 @@ fn book_file_menu_uses_joined_base_buttons_and_removal_resets_progress() {
     h.snapshot("book-split-button.png");
     h.click(right.center().x, right.center().y);
     let Some(Popup::Menu { layer, commands }) = &h.app.popup else { panic!("book menu did not open") };
-    assert_eq!(commands.len(), 2);
+    assert_eq!(commands.len(), 4);
     let layer = *layer;
     h.snapshot("book-file-menu.png");
-    h.act(layer, MenuChoice::Item(1));
+    h.act(layer, MenuChoice::Item(3));
     let fields = h.app.fields().unwrap();
     for key in [BOOK_FILE, PAGES, READ_PERCENT] {
         assert!(fields.text(key).is_none(), "{key} survived removal");

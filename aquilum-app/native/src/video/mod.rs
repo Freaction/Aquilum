@@ -1,11 +1,14 @@
 #[cfg(target_os = "android")]
 mod android;
+mod clock;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 mod player;
 mod progress;
+#[cfg(test)]
+mod tests;
 #[cfg(target_os = "windows")]
 mod windows;
 
@@ -51,19 +54,25 @@ pub fn state(path: &Path) -> Option<State> {
     PLAYERS.with(|p| p.borrow().get(path).map(Player::shown))
 }
 
-pub fn toggle(path: &Path, memory: impl FnOnce() -> Memory) -> bool {
+pub fn open(path: &Path, memory: impl FnOnce() -> Memory) -> bool {
     PLAYERS.with(|players| {
         let mut players = players.borrow_mut();
         if !players.contains_key(path) {
             let Some(engine) = Engine::open(path) else { return false };
             players.insert(path.to_path_buf(), Player::new(engine, memory()));
         }
-        if let Some(player) = players.get_mut(path) {
-            player.engine.toggle();
-            player.tick();
-        }
         true
     })
+}
+
+pub fn toggle(path: &Path, memory: impl FnOnce() -> Memory) -> bool {
+    let opened = open(path, memory);
+    PLAYERS.with(|players| {
+        if let Some(player) = players.borrow_mut().get_mut(path) {
+            player.tell(Engine::toggle);
+        }
+    });
+    opened
 }
 
 pub fn seek(path: &Path, fraction: f64) {
@@ -92,8 +101,7 @@ impl Engine {
 pub fn mute(path: &Path) {
     PLAYERS.with(|players| {
         if let Some(player) = players.borrow_mut().get_mut(path) {
-            player.engine.mute();
-            player.tick();
+            player.tell(Engine::mute);
         }
     });
 }
@@ -159,41 +167,3 @@ impl Drop for Owned {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    #[ignore]
-    fn plays_a_real_file() {
-        let path = std::path::PathBuf::from(std::env::var("AQ_VIDEO").unwrap());
-        assert!(super::toggle(&path, super::Memory::default), "движок не открылся");
-        assert!(super::state(&path).unwrap().playing);
-        super::toggle(&path, super::Memory::default);
-        assert!(!super::state(&path).unwrap().playing);
-        super::toggle(&path, super::Memory::default);
-        assert!(super::state(&path).unwrap().playing);
-        let mut owned = super::Owned::default();
-        owned.add(path.clone());
-        let mut frames = 0;
-        for _ in 0..200 {
-            std::thread::sleep(std::time::Duration::from_millis(16));
-            let (changed, _) = owned.tick();
-            if changed && super::state(&path).and_then(|s| s.frame).is_some() {
-                frames += 1;
-            }
-        }
-        let state = super::state(&path).unwrap();
-        eprintln!("кадров {frames}, позиция {:.2} из {:.2}, играет {}", state.position, state.duration, state.playing);
-        assert!(frames > 0);
-        super::toggle(&path, super::Memory::default);
-        super::seek(&path, 0.5);
-        let aim = state.duration * 0.5;
-        assert_eq!(super::state(&path).unwrap().position, aim, "бегунок встаёт на место щелчка сразу");
-        assert!(owned.tick().1, "пока кадр не пришёл, тики продолжаются и на паузе");
-        while owned.tick().1 {
-            std::thread::sleep(std::time::Duration::from_millis(16));
-        }
-        let landed = super::state(&path).unwrap().position;
-        eprintln!("цель {aim:.2}, встал на {landed:.2}");
-        assert!((landed - aim).abs() < 0.5, "перемотка точная, а не к опорному кадру");
-    }
-}

@@ -44,7 +44,7 @@ impl App {
     pub(in crate::app) fn export_pdf(&mut self, _root: &mut RenderRoot) {
         let Some(note) = self.note.as_ref().map(|n| n.path.clone()) else { return };
         let name = format!("{}.pdf", stem(&note));
-        self.pick(move || crate::native_dialog::save_file("PDF", &["pdf"], &name).map(|dest| Picked::Pdf(note, dest)));
+        self.pick(move || crate::native_dialog::save_file(&name).map(|dest| Picked::Pdf(note, dest)));
     }
 
     pub(in crate::app) fn write_pdf(&mut self, root: &mut RenderRoot, dest: Destination) {
@@ -56,7 +56,7 @@ impl App {
         let task = Task { icon: icons::FILE_TEXT, title: t("pdfExport.title"), detail, percent: None, note: t("pdfExport.collecting"), hint: String::new() };
         super::super::update::splash(root, &mut self.update.exporting, Some(task));
         self.own(jobs::deliver("экспорт PDF", self.picked_tx.clone(), &self.workspace.wake, move || {
-            let written = render(&stem(&note), body, smart, embeds).and_then(|pdf| dest.write(&pdf));
+            let written = render(&stem(&note), body, smart, embeds).and_then(|pdf| dest.write(&pdf[..]));
             Some(Picked::Exported(written.map_err(|error| format!("{dest}: {error}"))))
         }));
     }

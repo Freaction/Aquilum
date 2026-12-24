@@ -2,12 +2,12 @@ use std::num::NonZeroI32;
 use std::rc::Rc;
 
 use ndk::hardware_buffer_format::HardwareBufferFormat;
-use ndk::native_window::{NativeWindow, Rect};
+use ndk::native_window::NativeWindow;
 use winit::event_loop::OwnedDisplayHandle;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
 
-use super::{Area, Canvas, Pixels, Target};
+use super::{Area, Canvas, Pixels, Target, tag};
 
 pub struct Output {
     native_window: NativeWindow,
@@ -32,14 +32,14 @@ impl Output {
             return Ok(());
         };
         self.native_window
-            .set_buffers_geometry(w.into(), h.into(), Some(HardwareBufferFormat::R8G8B8A8_UNORM))
+            .set_buffers_geometry(w.into(), h.into(), Some(HardwareBufferFormat::R8G8B8X8_UNORM))
             .map_err(|e| format!("ANativeWindow::set_buffers_geometry: {e}"))?;
         self.pixels.resize(width, height);
         Ok(())
     }
 
     pub fn trim(&mut self) {
-        let _ = self.native_window.set_buffers_geometry(1, 1, Some(HardwareBufferFormat::R8G8B8A8_UNORM));
+        let _ = self.native_window.set_buffers_geometry(1, 1, Some(HardwareBufferFormat::R8G8B8X8_UNORM));
         self.pixels.trim();
     }
 
@@ -52,22 +52,21 @@ impl Output {
     }
 
     pub fn present(&mut self, dirty: &[Area]) {
-        let whole = Area { x: 0, y: 0, w: self.pixels.width, h: self.pixels.height };
-        let small = |area: &Area| !self.pixels.fresh && 2 * area.w * area.h < whole.w * whole.h;
-        let area = dirty.iter().copied().reduce(Area::union).filter(small).unwrap_or(whole);
-        let mut bounds = Rect { left: area.x as i32, top: area.y as i32, right: (area.x + area.w) as i32, bottom: (area.y + area.h) as i32 };
-        let Ok(mut guard) = self.native_window.lock(Some(&mut bounds)) else { return };
-        let bits = guard.bits() as *mut u32;
-        if bits.is_null() {
-            return;
+        self.pixels.fresh |= !self.post(dirty);
+    }
+
+    fn post(&mut self, dirty: &[Area]) -> bool {
+        let Ok(mut guard) = self.native_window.lock(None) else { return false };
+        let (bits, stride) = (guard.bits().cast::<u32>(), guard.stride());
+        if bits.is_null() || (guard.width(), guard.height()) != (self.pixels.width as usize, self.pixels.height as usize) {
+            return false;
         }
-        let (stride, width, height) = (guard.stride(), guard.width().min(self.pixels.width as usize), guard.height().min(self.pixels.height as usize));
-        let clamp = |v: i32, max: usize| (v.max(0) as usize).min(max) as u32;
-        let (x, y) = (clamp(bounds.left, width), clamp(bounds.top, height));
-        let area = Area { x, y, w: clamp(bounds.right, width).saturating_sub(x), h: clamp(bounds.bottom, height).saturating_sub(y) };
         let window = unsafe { std::slice::from_raw_parts_mut(bits, stride * guard.height()) };
-        self.pixels.copy_to(window, stride, area);
+        let age = tag::age(window);
+        self.pixels.show(window, stride, dirty, age);
+        tag::put(window);
         self.pixels.fresh = false;
+        true
     }
 }
 

@@ -4,6 +4,8 @@ mod device;
 mod dxgi;
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(any(target_os = "android", test))]
+mod tag;
 #[cfg(not(any(target_os = "windows", target_os = "android")))]
 mod soft;
 #[cfg(all(test, not(target_os = "android")))]
@@ -24,16 +26,12 @@ pub struct Area {
     pub h: u32,
 }
 
-#[cfg(not(target_os = "android"))]
 const MAX_RECTS: usize = 8;
-#[cfg(not(target_os = "android"))]
-const KEPT_FRAMES: usize = 2;
+const KEPT_FRAMES: usize = 4;
 
-#[cfg(not(target_os = "android"))]
 #[derive(Default)]
 struct History(Vec<Vec<Area>>);
 
-#[cfg(not(target_os = "android"))]
 impl History {
     fn reset(&mut self) {
         self.0.clear();
@@ -60,12 +58,13 @@ struct Pixels {
     height: u32,
     background: u32,
     fresh: bool,
+    history: History,
 }
 
 #[cfg(any(test, not(target_os = "windows")))]
 impl Pixels {
     fn new() -> Self {
-        Pixels { data: Vec::new(), width: 0, height: 0, background: 0, fresh: true }
+        Pixels { data: Vec::new(), width: 0, height: 0, background: 0, fresh: true, history: History::default() }
     }
 
     fn sized(&self, width: u32, height: u32) -> bool {
@@ -77,11 +76,13 @@ impl Pixels {
         if self.data.len() <= self.data.capacity() / 2 { self.data.shrink_to_fit(); }
         self.data.fill(self.background);
         (self.width, self.height, self.fresh) = (width, height, true);
+        self.history.reset();
     }
 
     fn trim(&mut self) {
         self.data = Vec::new();
         (self.width, self.height, self.fresh) = (0, 0, true);
+        self.history.reset();
     }
 
     fn set_background(&mut self, color: u32) {
@@ -90,6 +91,15 @@ impl Pixels {
             self.data.fill(color);
             self.fresh = true;
         }
+    }
+
+    fn show(&mut self, dst: &mut [u32], stride: usize, dirty: &[Area], age: usize) -> Vec<Area> {
+        let whole = Area { x: 0, y: 0, w: self.width, h: self.height };
+        let (areas, missing) = self.history.frame(dirty, if self.fresh { 0 } else { age });
+        for area in missing.unwrap_or_else(|| vec![whole]) {
+            self.copy_to(dst, stride, area);
+        }
+        areas
     }
 
     fn copy_to(&self, dst: &mut [u32], stride: usize, area: Area) {
@@ -110,19 +120,16 @@ impl Canvas for Pixels {
     }
 }
 
-#[cfg(not(target_os = "android"))]
 pub fn merge(areas: &mut Vec<Area>) {
     merge_to(areas, MAX_RECTS);
 }
 
-#[cfg(not(target_os = "android"))]
 fn merge_to(areas: &mut Vec<Area>, limit: usize) {
     areas.retain(|a| a.w > 0 && a.h > 0);
     crate::render::merge_closest(areas, |x, y| (x.union(y).size() - x.size() - y.size()) as f64, Area::union, |count, _, _, cost| count <= limit && cost > 0.0);
 }
 
 impl Area {
-    #[cfg(not(target_os = "android"))]
     fn size(self) -> i64 {
         i64::from(self.w) * i64::from(self.h)
     }

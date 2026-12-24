@@ -2,12 +2,11 @@ use masonry::app::RenderRoot;
 use masonry::kurbo::Rect;
 
 use super::super::file_menu::FileCommand;
-use super::super::{App, MenuCommand, Outcome, Popup};
+use super::super::{App, MenuCommand, Outcome};
 use crate::i18n::t;
 use crate::ui::book::CoverAction;
 use crate::ui::editor::TextEditor;
 use crate::ui::icons;
-use crate::ui::menu::{Entry, Menu};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::app) enum NoteCommand {
@@ -17,47 +16,51 @@ pub(in crate::app) enum NoteCommand {
     Reading,
     BookNote,
     ExportPdf,
-    Reveal,
-    CopyPath,
     File(FileCommand),
     Close,
 }
 
 const PIN: NoteCommand = NoteCommand::File(FileCommand::Pin(true));
+const REVEAL: NoteCommand = NoteCommand::File(FileCommand::Reveal);
+const COPY_PATH: NoteCommand = NoteCommand::File(FileCommand::CopyPath);
+const SHARE: NoteCommand = NoteCommand::File(FileCommand::Share);
+const SAVE_AS: NoteCommand = NoteCommand::File(FileCommand::SaveAs);
 
-const NOTE_COMMANDS: [NoteCommand; 10] = [
+const NOTE_COMMANDS: [NoteCommand; 12] = [
     NoteCommand::Undo,
     NoteCommand::Redo,
     NoteCommand::Wide,
     NoteCommand::ExportPdf,
-    NoteCommand::Reveal,
-    NoteCommand::CopyPath,
+    REVEAL,
+    COPY_PATH,
     NoteCommand::File(FileCommand::Duplicate),
     PIN,
+    SHARE,
+    SAVE_AS,
     NoteCommand::File(FileCommand::Delete),
     NoteCommand::Close,
 ];
 
-const BOOK_COMMANDS: [NoteCommand; 6] = [NoteCommand::BookNote, NoteCommand::Wide, NoteCommand::Reading, NoteCommand::Reveal, NoteCommand::CopyPath, PIN];
+const BOOK_COMMANDS: [NoteCommand; 8] = [NoteCommand::BookNote, NoteCommand::Wide, NoteCommand::Reading, REVEAL, COPY_PATH, PIN, SHARE, SAVE_AS];
 
-const FILE_COMMANDS: [NoteCommand; 3] = [NoteCommand::Reveal, NoteCommand::CopyPath, PIN];
-
-fn group(command: MenuCommand) -> u8 {
-    match command {
-        MenuCommand::Note(NoteCommand::Undo | NoteCommand::Redo) => 1,
-        MenuCommand::Note(NoteCommand::BookNote) => 2,
-        MenuCommand::Note(_) => 3,
-        _ => 0,
-    }
-}
+const FILE_COMMANDS: [NoteCommand; 5] = [REVEAL, COPY_PATH, PIN, SHARE, SAVE_AS];
 
 impl NoteCommand {
     fn offered(self, compact: bool, pin: Option<bool>) -> Option<Self> {
         match self {
             NoteCommand::Wide => (!compact).then_some(self),
-            NoteCommand::Reveal => crate::system::DESKTOP.then_some(self),
+            REVEAL => crate::system::DESKTOP.then_some(self),
             PIN => pin.map(|pin| NoteCommand::File(FileCommand::Pin(pin))),
             _ => Some(self),
+        }
+    }
+
+    fn group(self) -> u8 {
+        match self {
+            NoteCommand::Undo | NoteCommand::Redo => 1,
+            NoteCommand::BookNote => 2,
+            SHARE | SAVE_AS => 4,
+            _ => 3,
         }
     }
 
@@ -69,8 +72,6 @@ impl NoteCommand {
             NoteCommand::Reading => (t("reader.settings"), icons::SETTINGS_2),
             NoteCommand::BookNote => (t(if noted { "reader.openNote" } else { "reader.createNote" }), icons::FILE_TEXT),
             NoteCommand::ExportPdf => (t("editor.exportPdf"), icons::FILE_TEXT),
-            NoteCommand::Reveal => (t("editor.revealFile"), icons::FOLDER),
-            NoteCommand::CopyPath => (t("editor.copyPath"), icons::CLIPBOARD),
             NoteCommand::File(command) => command.label(true),
             NoteCommand::Close => (t("editor.closeNote"), icons::X),
         }
@@ -100,14 +101,10 @@ impl App {
                 NoteCommand::Redo => !can(true),
                 _ => false,
             };
-            (MenuCommand::Note(command), command.entry(wide, noted), disabled)
+            ((command.entry(wide, noted), disabled, command.group()), MenuCommand::Note(command))
         });
-        let items: Vec<(MenuCommand, (String, icons::Icon), bool)> = covers.into_iter().map(|action| (MenuCommand::Cover(action), action.entry(), false)).chain(notes).collect();
-        let divided = |index: usize| index > 0 && group(items[index - 1].0) != group(items[index].0);
-        let entries: Vec<Entry<'_>> = items.iter().enumerate().map(|(index, (_, (label, icon), disabled))| Entry { label, icon: Some(*icon), disabled: *disabled, divided: divided(index) }).collect();
-        let menu = Menu::entries(&t(title), &entries);
-        let commands = items.iter().map(|&(command, ..)| command).collect();
-        self.show_menu(root, menu, trigger, |layer| Popup::Menu { layer, commands });
+        let items: Vec<_> = covers.into_iter().map(|action| ((action.entry(), false, 0), MenuCommand::Cover(action))).chain(notes).collect();
+        self.show_commands(root, title, trigger, items);
     }
 
     pub(in crate::app) fn note_command(&mut self, root: &mut RenderRoot, command: NoteCommand) -> Outcome {
@@ -121,10 +118,6 @@ impl App {
             (NoteCommand::Reading, _) => self.show_settings(root, crate::ui::settings::schema::Section::Reader),
             (NoteCommand::BookNote, _) => return self.open_book_note(root),
             (NoteCommand::ExportPdf, _) => self.export_pdf(root),
-            (NoteCommand::Reveal, Some(path)) => crate::system::reveal(&path),
-            (NoteCommand::CopyPath, Some(path)) => {
-                crate::clipboard::copy(path.to_string_lossy());
-            }
             (NoteCommand::File(command), Some(path)) => return self.file_command(root, command, vec![path.clone()], path, None),
             (NoteCommand::Close, _) => return self.close_active_tab(root),
             _ => {}

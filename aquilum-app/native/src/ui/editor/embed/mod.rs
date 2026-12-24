@@ -1,6 +1,7 @@
 mod book;
 mod dataview;
 mod drawing;
+mod links;
 mod math;
 pub mod media;
 mod mermaid;
@@ -15,7 +16,8 @@ use masonry::peniko::Brush;
 
 use super::resolve::Resolver;
 use super::table::{Overlay, TableView};
-use drawing::{Item, link_hits};
+use drawing::Item;
+use links::link_hits;
 use tone::Tone;
 
 pub use book::{Row as BookRow, books};

@@ -389,6 +389,13 @@ public class MainActivity extends DocumentActivity {
         }
     }
 
+    public void shareFile(String path) {
+        Intent file = viewFile(path);
+        Intent send = new Intent(Intent.ACTION_SEND).setType(file.getType()).putExtra(Intent.EXTRA_STREAM, file.getData()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        send.setClipData(ClipData.newRawUri(null, file.getData()));
+        startActivity(Intent.createChooser(send, null));
+    }
+
     public String apiClients() {
         PackageManager manager = getPackageManager();
         StringBuilder clients = new StringBuilder();
@@ -399,9 +406,8 @@ public class MainActivity extends DocumentActivity {
     }
 
     private Intent viewFile(String path) {
-        String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(path.substring(path.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
         Uri file = FileProvider.getUriForFile(this, getPackageName() + ".updates", new File(path));
-        return new Intent(Intent.ACTION_VIEW).setDataAndType(file, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return new Intent(Intent.ACTION_VIEW).setDataAndType(file, mimeType(path)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
     }
 
     public String videoPoster(String path) {

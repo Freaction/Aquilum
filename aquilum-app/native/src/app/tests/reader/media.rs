@@ -11,7 +11,7 @@ fn picture(h: &Harness, name: &str) -> PathBuf {
     sized(h, name, 64, 48)
 }
 
-fn sized(h: &Harness, name: &str, width: u32, height: u32) -> PathBuf {
+pub(super) fn sized(h: &Harness, name: &str, width: u32, height: u32) -> PathBuf {
     let file = h.vault.path().join(name);
     image::RgbaImage::from_pixel(width, height, image::Rgba([200, 30, 30, 255])).save(&file).unwrap();
     file
@@ -25,7 +25,7 @@ pub(super) fn seen<R>(h: &Harness, id: WidgetId, read: impl FnOnce(&Viewer) -> R
     read(h.root.get_widget(id).and_then(|w| w.downcast::<Viewer>()).expect("виджет просмотра").inner())
 }
 
-fn overlay(h: &Harness) -> Option<WidgetId> {
+pub(super) fn overlay(h: &Harness) -> Option<WidgetId> {
     match h.app.popup {
         Some(Popup::Viewer { layer }) => Some(layer),
         _ => None,
@@ -50,7 +50,7 @@ fn sharp(h: &mut Harness, id: WidgetId) -> Option<(u32, u32)> {
     wait(h, id, |size| size == (64, 48))
 }
 
-fn press_full(h: &mut Harness, id: WidgetId) {
+pub(super) fn press_full(h: &mut Harness, id: WidgetId) {
     let button = seen(h, id, Viewer::full_button);
     let origin = h.root.get_widget(id).unwrap().ctx().bounding_box().origin().to_vec2();
     let at = button.center() + origin;

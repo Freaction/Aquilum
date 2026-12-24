@@ -64,9 +64,15 @@ impl Widget for Rule {
     fn layout(&mut self, _ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, _size: Size) {}
 
     fn paint(&mut self, ctx: &mut PaintCtx<'_>, _props: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
+        let line = ctx.content_box();
         match self.ink {
-            Ink::Plain(color) => painter.fill(ctx.content_box(), color()).draw(),
-            Ink::Frame => paint_frame(painter, ctx.content_box()),
+            Ink::Plain(color) => painter.fill(line, color()).draw(),
+            Ink::Frame => {
+                let [base, ink] = frame_line();
+                let pixel = 1.0 / ctx.scale_factor();
+                painter.fill(line.inflate(pixel, pixel), base).draw();
+                painter.fill(line, ink).draw();
+            }
         }
     }
 

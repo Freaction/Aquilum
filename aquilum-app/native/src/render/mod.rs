@@ -34,7 +34,6 @@ pub fn pixels_alive(id: u64) -> bool {
 }
 pub use renderer::Renderer;
 pub use surface::Surfaces;
-#[cfg(not(target_os = "android"))]
 pub(crate) use damage::merge::merge_closest;
 pub(crate) use paint::convert::{geometry_to_path, shape_bounds};
 pub(crate) use paint::render_settings;

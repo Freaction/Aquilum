@@ -19,6 +19,7 @@ import com.google.androidgamesdk.GameActivity;
 
 import java.io.FileNotFoundException;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 
 public abstract class DocumentActivity extends GameActivity {
     private final ActivityResultLauncher<Intent> documents = registerForActivityResult(
@@ -86,8 +87,7 @@ public abstract class DocumentActivity extends GameActivity {
     }
 
     public void createDocument(String name) {
-        String extension = name.substring(name.lastIndexOf('.') + 1);
-        ask(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(mimeType(extension)).putExtra(Intent.EXTRA_TITLE, name));
+        ask(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(mimeType(name)).putExtra(Intent.EXTRA_TITLE, name));
     }
 
     public String documentName(String uri) {
@@ -114,8 +114,8 @@ public abstract class DocumentActivity extends GameActivity {
         });
     }
 
-    private static String mimeType(String extension) {
-        String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
+    protected static String mimeType(String name) {
+        String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
         return type == null ? "application/octet-stream" : type;
     }
 }

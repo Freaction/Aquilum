@@ -8,10 +8,12 @@ use masonry::app::RenderRoot;
 use masonry::core::WidgetId;
 use masonry::kurbo::{Axis, Point, Rect};
 
-use super::{App, Popup, jobs};
+use super::file_menu::FileCommand;
+use super::{App, MenuCommand, Popup, jobs};
+use crate::i18n::t;
 use crate::ui::editor::resolve::Request;
 use crate::ui::editor::TextEditor;
-use crate::ui::menu::Menu;
+use crate::ui::menu::{Entry, Menu, Row};
 use crate::ui::viewer::Viewer;
 use crate::ui::widgets::beside;
 
@@ -19,6 +21,10 @@ impl App {
     pub(in crate::app) fn on_editor_request(&mut self, root: &mut RenderRoot, request: Request) -> bool {
         match request {
             Request::TableMenu { at, commands } => self.open_table_menu(root, at, commands),
+            Request::FileMenu { file, at } => {
+                let commands = FileCommand::embedded(self.pin_offer(&file));
+                self.show_file_menu(root, commands, vec![file.clone()], file, at, None);
+            }
             Request::Suggest(view) => self.show_suggest(root, view),
             Request::Commands { editor, caret, slash } => self.open_commands(root, editor, caret, slash),
             Request::Read { file, page: None } => return self.open_in(root, file, true),
@@ -68,6 +74,11 @@ impl App {
         let layer = menu.id();
         self.show_layer(root, menu, Point::ZERO, popup);
         self.place_layer(root, layer, trigger);
+    }
+
+    pub(in crate::app) fn show_commands(&mut self, root: &mut RenderRoot, title: &str, trigger: Rect, items: impl IntoIterator<Item = (Row<u8>, MenuCommand)>) {
+        let (rows, commands): (Vec<_>, Vec<_>) = items.into_iter().unzip();
+        self.show_menu(root, Menu::entries(&t(title), &Entry::grouped(&rows)), trigger, |layer| Popup::Menu { layer, commands });
     }
 
     pub(in crate::app) fn place_layer(&self, root: &mut RenderRoot, layer: WidgetId, trigger: Rect) {

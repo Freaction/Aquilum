@@ -5,19 +5,18 @@ use softbuffer::{Context, Surface};
 use winit::event_loop::OwnedDisplayHandle;
 use winit::window::Window;
 
-use super::{Area, Canvas, History, Pixels, Target};
+use super::{Area, Canvas, Pixels, Target};
 
 pub struct Output {
     surface: Surface<OwnedDisplayHandle, Rc<dyn Window>>,
     pixels: Pixels,
-    history: History,
 }
 
 impl Output {
     pub fn new(display: OwnedDisplayHandle, window: Rc<dyn Window>) -> Result<Self, String> {
         let context = Context::new(display).map_err(|e| format!("softbuffer: {e}"))?;
         let surface = Surface::new(&context, window).map_err(|e| format!("softbuffer: {e}"))?;
-        Ok(Output { surface, pixels: Pixels::new(), history: History::default() })
+        Ok(Output { surface, pixels: Pixels::new() })
     }
 
     pub fn resize(&mut self, width: u32, height: u32) -> Result<(), String> {
@@ -27,7 +26,6 @@ impl Output {
         }
         self.surface.resize(w, h).map_err(|e| format!("softbuffer: {e}"))?;
         self.pixels.resize(width, height);
-        self.history.reset();
         Ok(())
     }
 
@@ -51,16 +49,8 @@ impl Output {
             self.pixels.fresh = true;
             return;
         }
-        let age = if self.pixels.fresh { 0 } else { usize::from(buffer.age()) };
-        let (areas, missing) = self.history.frame(dirty, age);
-        match missing {
-            Some(missing) => {
-                for area in missing {
-                    self.pixels.copy_to(&mut buffer, self.pixels.width as usize, area);
-                }
-            }
-            None => buffer.copy_from_slice(&self.pixels.data),
-        }
+        let age = usize::from(buffer.age());
+        let areas = self.pixels.show(&mut buffer, self.pixels.width as usize, dirty, age);
         let rects: Vec<softbuffer::Rect> = areas.iter().filter_map(|a| Some(softbuffer::Rect { x: a.x, y: a.y, width: NonZeroU32::new(a.w)?, height: NonZeroU32::new(a.h)? })).collect();
         self.pixels.fresh = buffer.present_with_damage(&rects).is_err();
     }

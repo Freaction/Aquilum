@@ -28,3 +28,12 @@ pub struct Entry<'a> {
     pub disabled: bool,
     pub divided: bool,
 }
+
+pub type Row<G> = ((String, icons::Icon), bool, G);
+
+impl Entry<'_> {
+    pub fn grouped<G: PartialEq>(rows: &[Row<G>]) -> Vec<Entry<'_>> {
+        let divided = |at: usize| at > 0 && rows[at - 1].2 != rows[at].2;
+        rows.iter().enumerate().map(|(at, ((label, icon), disabled, _))| Entry { label, icon: Some(*icon), disabled: *disabled, divided: divided(at) }).collect()
+    }
+}

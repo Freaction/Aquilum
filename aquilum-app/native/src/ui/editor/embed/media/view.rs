@@ -63,6 +63,9 @@ impl MediaView {
             out.extend([Some(MediaHit::Zoom), None]);
         }
         out.extend([Some(MediaHit::Align), None, Some(MediaHit::Crop), None, Some(MediaHit::Source)]);
+        if self.path.is_some() {
+            out.extend([None, Some(MediaHit::More)]);
+        }
         out
     }
 

@@ -10,6 +10,7 @@ use super::panel::PAD;
 use super::tone::Paint;
 use super::{Drawing, Font, Item, Spec, Tone};
 use crate::i18n::{t, t_with};
+use crate::ui::icons;
 use crate::ui::tokens::size;
 
 const ELLIPSIS: &str = "…";
@@ -70,7 +71,8 @@ fn row(items: &mut Vec<Item>, hits: &mut Vec<(Rect, super::Action, Option<f64>)>
     let inset = size::BUTTON_XS_PADDING_X + size::BUTTON_LABEL_PADDING_X;
     let button_w = button.as_ref().map_or(0.0, |b| f64::from(b.width()) + inset * 2.0);
     let right = available - pad;
-    let side = button_w.max(f64::from(progress.width()));
+    let more = book.file.as_ref().map_or(0.0, |_| size::BUTTON_XS_HEIGHT + size::SPACE_4);
+    let side = (button_w + more).max(f64::from(progress.width()));
     let text_x = pad + COVER_W + pad;
     let text_w = (right - side - pad - text_x).max(1.0);
     let title_brush = if book.linked { ACCENT } else { TEXT };
@@ -95,12 +97,17 @@ fn row(items: &mut Vec<Item>, hits: &mut Vec<(Rect, super::Action, Option<f64>)>
     items.push(Item::Text(Point::new(text_x, ty), title, book.title.clone()));
     items.push(Item::Text(Point::new(text_x, ty + th), author, author_text));
     if let Some(button) = button {
-        let rect = Rect::new(right - button_w, top + pad, right, top + pad + size::BUTTON_XS_HEIGHT);
+        let rect = Rect::new(right - more - button_w, top + pad, right - more, top + pad + size::BUTTON_XS_HEIGHT);
         let label_y = rect.y0 + (size::BUTTON_XS_HEIGHT - f64::from(button.height())) / 2.0;
         items.push(Item::Button(rect.to_rounded_rect(size::BUTTON_XS_RADIUS), book.file.is_some()));
         hits.extend(read.map(|read| (rect, read, None)));
         let text = Item::Text(Point::new(rect.x0 + inset, label_y), button, label);
         items.push(if book.file.is_some() { text } else { Item::Dim(Box::new(text)) });
+    }
+    if let Some(file) = book.file.clone() {
+        let rect = Rect::new(right - size::BUTTON_XS_HEIGHT, top + pad, right, top + pad + size::BUTTON_XS_HEIGHT);
+        items.push(Item::Icon(rect, icons::MORE_HORIZONTAL));
+        hits.push((rect, super::Action::Menu { file }, None));
     }
     let py = top + pad + COVER_H - f64::from(progress.height());
     items.push(Item::Text(Point::new(right - f64::from(progress.width()), py), progress, progress_text));

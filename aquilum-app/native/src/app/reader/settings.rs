@@ -1,7 +1,7 @@
 use aquilum_core::settings::models::AppConfig;
 use masonry::app::RenderRoot;
 
-use crate::app::App;
+use crate::app::{App, Popup};
 use crate::reader::page;
 use crate::ui::keymap::Command;
 use crate::ui::reader::ReaderView;
@@ -77,8 +77,12 @@ impl App {
     }
 
     pub fn reader_zoom(&mut self, root: &mut RenderRoot, command: Command) -> bool {
+        if let Some(Popup::Viewer { layer }) = self.popup {
+            root.edit_widget(layer, |mut v| Viewer::zoom_by(&mut v.downcast(), command));
+            return true;
+        }
         if let Some(shown) = &self.viewer {
-            return shown.view.edit(root, |mut v| Viewer::zoom_picture(&mut v, command)).unwrap_or(false);
+            return shown.view.edit(root, |mut v| Viewer::zoom_by(&mut v, command)).is_some();
         }
         let Some(state) = &self.reader else { return false };
         if state.view.get(root).is_some_and(|v| v.inner().is_pdf()) {

@@ -9,7 +9,7 @@ use crate::ui::menu::box_shadow;
 use crate::ui::theme;
 use crate::ui::widgets::paint_glyph;
 
-pub(super) const RADIUS: f64 = 8.0;
+pub const RADIUS: f64 = 8.0;
 const BAR_RADIUS: f64 = 8.0;
 const BUTTON_RADIUS: f64 = 6.0;
 const ICON: f64 = 16.0;
@@ -26,9 +26,9 @@ fn place(image: &masonry::peniko::ImageBrush, frame: Rect, [l, t, r, b]: [f64; 4
     (Rect::new(x, y, x + iw * k, y + ih * k), k)
 }
 
-pub fn draw_image(painter: &mut Painter<'_, impl masonry::imaging::PaintSink + ?Sized>, image: &masonry::peniko::ImageBrush, frame: Rect, crop: [f64; 4]) {
-    let (placed, k) = place(image, frame, crop);
-    painter.with_fill_clip(RoundedRect::from_rect(frame, RADIUS), |painter| painter.draw_image(image, Affine::translate(placed.origin().to_vec2()) * Affine::scale(k)));
+pub fn draw_image(painter: &mut Painter<'_, impl masonry::imaging::PaintSink + ?Sized>, image: &masonry::peniko::ImageBrush, frame: RoundedRect, crop: [f64; 4]) {
+    let (placed, k) = place(image, frame.rect(), crop);
+    painter.with_fill_clip(frame, |painter| painter.draw_image(image, Affine::translate(placed.origin().to_vec2()) * Affine::scale(k)));
 }
 
 fn icon_for(view: &MediaView, hit: MediaHit) -> Icon {
@@ -36,6 +36,7 @@ fn icon_for(view: &MediaView, hit: MediaHit) -> Icon {
         MediaHit::Zoom => icons::MAXIMIZE,
         MediaHit::Crop => icons::CROP,
         MediaHit::Source => icons::CODE_XML,
+        MediaHit::More => icons::MORE_HORIZONTAL,
         _ => match view.line.params.align {
             Alignment::Start | Alignment::Left => icons::ALIGN_LEFT,
             Alignment::End | Alignment::Right => icons::ALIGN_RIGHT,
@@ -58,7 +59,7 @@ impl MediaView {
         let frame = self.frame + at;
         let playing = overlay.video.as_ref().and_then(|v| v.frame.as_ref());
         match playing.or(self.image.as_ref()) {
-            Some(image) => draw_image(painter, image, frame, self.crop()),
+            Some(image) => draw_image(painter, image, RoundedRect::from_rect(frame, RADIUS), self.crop()),
             None => painter.fill(RoundedRect::from_rect(frame, RADIUS), Color::BLACK).draw(),
         }
     }

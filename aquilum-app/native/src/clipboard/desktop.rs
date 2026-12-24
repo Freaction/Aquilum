@@ -29,6 +29,10 @@ pub fn copy(text: impl Into<String>) -> bool {
     with(|clipboard| clipboard.set_text(text.into())).is_some()
 }
 
+pub fn copy_file(path: &std::path::Path) -> bool {
+    with(|clipboard| clipboard.set().file_list(&[path])).is_some()
+}
+
 pub fn text() -> Option<String> {
     with(arboard::Clipboard::get_text)
 }

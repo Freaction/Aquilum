@@ -34,8 +34,13 @@ impl Command {
         }
     }
 
-    pub fn divided(self) -> bool {
-        matches!(self, Command::RowAbove | Command::DeleteRow | Command::Merge)
+    pub fn group(self) -> u8 {
+        match self {
+            Command::Copy => 0,
+            Command::RowAbove | Command::RowBelow | Command::ColumnLeft | Command::ColumnRight => 1,
+            Command::DeleteRow | Command::DeleteColumn | Command::DeleteTable => 2,
+            Command::Merge | Command::Unmerge | Command::AlignLeft | Command::AlignCenter | Command::AlignRight => 3,
+        }
     }
 
     pub fn label_key(self) -> &'static str {

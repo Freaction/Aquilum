@@ -12,7 +12,7 @@ use crate::file_ops;
 use crate::i18n::{t, t_with};
 use crate::ui::dialog::ConfirmDialog;
 use crate::ui::icons;
-use crate::ui::menu::{Entry, Menu};
+use crate::ui::menu::{Entry, Menu, Row};
 use crate::ui::settings::schema::Section;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,23 +29,21 @@ pub(in crate::app) const COMMANDS: &[Command] = &[Command::Rename, Command::Dupl
 impl App {
     pub(super) fn open_vault_menu(&mut self, root: &mut RenderRoot, state: &mut WorkspacesState, vault: Uuid, at: Point) {
         let Some(synced) = state.known(vault).map(|known| known.sync.enabled) else { return };
-        let items: Vec<_> = COMMANDS
+        let rows: Vec<Row<bool>> = COMMANDS
             .iter()
-            .map(|command| match command {
-                Command::Rename => (t("common.rename"), icons::PENCIL, synced),
-                Command::Duplicate => (t("common.duplicate"), icons::COPY, false),
-                Command::Sync if synced => (t("workspaces.syncOff"), icons::CLOUD_OFF, false),
-                Command::Sync => (t("workspaces.syncOn"), icons::CLOUD, false),
-                Command::Forget => (t("workspaces.forget"), icons::X, false),
-                Command::Delete => (t("common.delete"), icons::TRASH, false),
+            .map(|command| {
+                let label = match command {
+                    Command::Rename => (t("common.rename"), icons::PENCIL),
+                    Command::Duplicate => (t("common.duplicate"), icons::COPY),
+                    Command::Sync if synced => (t("workspaces.syncOff"), icons::CLOUD_OFF),
+                    Command::Sync => (t("workspaces.syncOn"), icons::CLOUD),
+                    Command::Forget => (t("workspaces.forget"), icons::X),
+                    Command::Delete => (t("common.delete"), icons::TRASH),
+                };
+                (label, *command == Command::Rename && synced, *command == Command::Delete)
             })
             .collect();
-        let entries: Vec<Entry<'_>> = items
-            .iter()
-            .zip(COMMANDS)
-            .map(|((label, icon, disabled), command)| Entry { label, icon: Some(*icon), disabled: *disabled, divided: *command == Command::Delete })
-            .collect();
-        let menu = Menu::entries(&t("workspaces.actions"), &entries);
+        let menu = Menu::entries(&t("workspaces.actions"), &Entry::grouped(&rows));
         let layer = menu.id();
         root.add_layer(menu, Point::ZERO);
         self.place_layer(root, layer, masonry::kurbo::Rect::from_points(at, at));

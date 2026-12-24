@@ -33,10 +33,10 @@ impl Controls {
         glyph(Control::Toggle, if state.playing { icons::PAUSE } else { icons::PLAY });
         glyph(Control::Mute, if state.muted { icons::VOLUME_OFF } else { icons::VOLUME });
         glyph(Control::Full, if self.full { icons::MINIMIZE } else { icons::MAXIMIZE });
-        let position = session.scrubbed().map_or(state.position, |fraction| fraction * state.duration);
+        let (thumb, second) = self.thumb(state, session, ctx.scale_factor());
         let track = self.track();
         let radius = size::VIDEO_TRACK_HEIGHT / 2.0;
-        let knob = track.x0 + track.width() * played(position, state.duration);
+        let knob = track.x0 + thumb;
         painter.fill(RoundedRect::from_rect(track, radius), tm.video_track_bg).draw();
         painter.fill(RoundedRect::new(track.x0, track.y0, knob, track.y1, radius), tm.video_track_fill).draw();
         painter.fill(Circle::new((knob, track.center().y), size::VIDEO_KNOB_SIZE / 2.0), tm.video_track_fill).draw();
@@ -44,7 +44,7 @@ impl Controls {
         let x = self.place(Control::Toggle).center().x + size::VIDEO_ICON_SIZE / 2.0 + size::VIDEO_CONTROLS_GAP;
         let room = self.place(Control::Mute).center().x - size::VIDEO_ICON_SIZE / 2.0 - size::VIDEO_CONTROLS_GAP - x;
         if room > 0.0 {
-            let time = format!("{} / {}", clock(position), clock(state.duration));
+            let time = format!("{} / {}", clock(second), clock(state.duration));
             let mut line = Line::default();
             let layout = line.layout(ctx, &time, room, style);
             let y = self.place(Control::Toggle).center().y - style.line_height / 2.0;

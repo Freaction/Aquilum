@@ -3,6 +3,7 @@ use std::time::Instant;
 
 use masonry::kurbo::Point;
 
+use super::Look;
 use crate::ui::keymap::gesture::{VIDEO_IDLE, VIDEO_TIP};
 use crate::ui::motion;
 use crate::video::{self, Memory};
@@ -14,6 +15,7 @@ pub struct Session {
     still: Option<Instant>,
     tip: Option<(f64, Instant)>,
     flash: Option<(bool, Instant)>,
+    seen: Look,
 }
 
 fn flashing(since: Instant) -> bool {
@@ -30,10 +32,11 @@ impl Session {
         self.stir();
     }
 
-    pub fn tick(&mut self) -> (bool, bool, Option<Instant>) {
+    pub fn tick(&mut self, look: Look) -> (bool, bool, Option<Instant>) {
         let settled = self.settle();
         let flashing = self.flash.is_some();
-        (settled || flashing, flashing, self.due())
+        let moved = std::mem::replace(&mut self.seen, look) != look;
+        (settled || flashing || moved, flashing, self.due())
     }
 
     pub fn seek(&mut self, path: &Path, fraction: f64) {

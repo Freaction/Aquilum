@@ -46,6 +46,11 @@ impl TextEditor {
                 ctx.request_layout();
             }
             MediaHit::Source => self.show_source(ctx, start),
+            MediaHit::More => {
+                if let Some(file) = path {
+                    self.request(Request::FileMenu { file, at: ctx.window_transform() * point });
+                }
+            }
             MediaHit::Grip => {
                 let step = if matches!(line.params.align, Alignment::Center) { 2.0 } else { 1.0 };
                 self.media.drag = Some((start, Drag::Resize { x0: point.x, w0: frame.width(), step }));
@@ -169,7 +174,7 @@ impl TextEditor {
             MediaHit::Handle(1 | 5) => CursorIcon::NsResize,
             MediaHit::Handle(_) => CursorIcon::EwResize,
             MediaHit::Bar => CursorIcon::Grab,
-            MediaHit::Zoom | MediaHit::Align | MediaHit::Crop | MediaHit::Source | MediaHit::Play | MediaHit::Toggle | MediaHit::Mute | MediaHit::Full => CursorIcon::Pointer,
+            MediaHit::Zoom | MediaHit::Align | MediaHit::Crop | MediaHit::Source | MediaHit::More | MediaHit::Play | MediaHit::Toggle | MediaHit::Mute | MediaHit::Full => CursorIcon::Pointer,
             MediaHit::CropBox => CursorIcon::Move,
             MediaHit::Image | MediaHit::Outside => CursorIcon::Default,
         })

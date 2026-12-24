@@ -63,6 +63,7 @@ pub struct Media {
 #[derive(Clone, Debug)]
 pub enum Request {
     TableMenu { at: Point, commands: Vec<(Command, bool)> },
+    FileMenu { file: std::path::PathBuf, at: Point },
     Open { target: String, wiki: bool, new_tab: bool },
     View(ImageBrush, Option<std::path::PathBuf>),
     Watch { video: std::path::PathBuf, editor: masonry::core::WidgetId },

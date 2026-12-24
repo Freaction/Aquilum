@@ -29,6 +29,7 @@ mod panels;
 mod perf;
 mod reader;
 mod rename_menus;
+mod sending;
 mod snapshots;
 mod sync_snapshot;
 mod support;

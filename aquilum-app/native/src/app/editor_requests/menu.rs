@@ -7,16 +7,12 @@ use super::command::{CARET, EditorCommand, MEDIA, PLAIN, SELECTED};
 use crate::frontmatter;
 use crate::i18n::t;
 use crate::ui::editor::{ContextMenu, TableCommand, TextAction, TextEditor, slash};
-use crate::ui::icons;
-use crate::ui::menu::{Entry, Menu, MenuChoice};
+use crate::ui::menu::{Entry, Menu, MenuChoice, Row};
 
 impl App {
     pub(in crate::app) fn open_table_menu(&mut self, root: &mut RenderRoot, at: Point, commands: Vec<(TableCommand, bool)>) {
-        let labels: Vec<String> = commands.iter().map(|(c, _)| t(c.label_key())).collect();
-        let entries: Vec<Entry<'_>> = commands.iter().zip(&labels).map(|((c, enabled), label)| Entry { label, icon: Some(c.icon()), disabled: !enabled, divided: c.divided() }).collect();
-        let menu = Menu::entries(&t("editor.table.menuAria"), &entries);
-        let commands = commands.into_iter().map(|(c, _)| MenuCommand::Table(c)).collect();
-        self.show_menu(root, menu, Rect::from_points(at, at), |layer| Popup::Menu { layer, commands });
+        let items = commands.into_iter().map(|(command, enabled)| (((t(command.label_key()), command.icon()), !enabled, command.group()), MenuCommand::Table(command)));
+        self.show_commands(root, "editor.table.menuAria", Rect::from_points(at, at), items);
     }
 
     pub(in crate::app) fn open_commands(&mut self, root: &mut RenderRoot, editor: WidgetId, caret: Rect, slash: usize) {
@@ -116,9 +112,8 @@ impl App {
         };
         self.remove_editor_menu(root);
         let has_frontmatter = self.has_frontmatter();
-        let labels: Vec<(String, icons::Icon)> = commands.iter().map(|command| command.entry()).collect();
-        let entries: Vec<Entry<'_>> = commands.iter().zip(&labels).enumerate().map(|(at, (command, (label, icon)))| Entry { label, icon: Some(*icon), disabled: *command == EditorCommand::InsertFrontmatter && has_frontmatter, divided: at == own }).collect();
-        let widget = Menu::holding(Menu::entries(&t("editor.actions"), &entries), editor);
+        let rows: Vec<Row<bool>> = commands.iter().enumerate().map(|(at, command)| (command.entry(), *command == EditorCommand::InsertFrontmatter && has_frontmatter, at < own)).collect();
+        let widget = Menu::holding(Menu::entries(&t("editor.actions"), &Entry::grouped(&rows)), editor);
         let layer = widget.id();
         root.add_layer(widget, keep_at.unwrap_or(Point::ZERO));
         self.editor_menu = Some((layer, editor, commands));

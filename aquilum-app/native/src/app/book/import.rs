@@ -2,8 +2,10 @@ use std::path::{Path, PathBuf};
 
 use masonry::app::RenderRoot;
 
+use super::super::confirm::Confirmed;
 use super::super::{App, jobs};
 use super::{ATTACHMENTS, BOOK_EXTENSIONS, is_document};
+use crate::i18n::t;
 use crate::frontmatter::{self, BOOK_COVER, BOOK_FILE, COVER, PAGE_COVER, PAGE_COVER_POSITION, PAGES, READ_PERCENT};
 use crate::ui::widgets::TextButton;
 use crate::vault_files::{self, Source};
@@ -18,6 +20,7 @@ pub(in crate::app) enum Picked {
     Book(PathBuf, Option<PathBuf>),
     Pdf(PathBuf, crate::native_dialog::Destination),
     Exported(Result<(), String>),
+    Unsaved(PathBuf, String),
     Stats(String, aquilum_core::text::cancel::Cancel),
     Dictionaries((Vec<crate::spelling::Listed>, Option<String>), bool),
     #[cfg(any(target_os = "android", test))]
@@ -40,10 +43,8 @@ pub(in crate::app) fn synthetic_pages(existing: Option<&str>, bytes: u64) -> Str
 
 impl App {
     pub(super) fn book_pressed(&mut self, root: &mut RenderRoot) {
-        let fields = self.fields();
-        let file = fields.as_ref().and_then(|f| f.text(BOOK_FILE).map(str::to_owned));
-        if let Some(file) = file {
-            if let Some(path) = vault_files::resolve(self.tree.root(), &file)
+        if self.fields().is_some_and(|fields| fields.text(BOOK_FILE).is_some()) {
+            if let Some(path) = self.book_file()
                 && let Some(note) = self.note.as_ref().map(|n| n.path.clone())
             {
                 self.open_reader(root, super::super::reader::Opening { file: path, page: Some(note), quote: None });
@@ -51,6 +52,10 @@ impl App {
             return;
         }
         self.pick_book(root);
+    }
+
+    pub(super) fn book_file(&self) -> Option<PathBuf> {
+        vault_files::resolve(self.tree.root(), self.fields()?.text(BOOK_FILE)?)
     }
 
     pub(super) fn pick_book(&mut self, root: &mut RenderRoot) {
@@ -126,6 +131,7 @@ impl App {
             }
             Picked::Pdf(note, dest) if current(&note) => self.write_pdf(root, dest),
             Picked::Exported(written) => self.pdf_written(root, written),
+            Picked::Unsaved(file, error) => self.ask(root, Confirmed::SaveAs(file), &t("common.notSaved"), &error, &t("common.close"), &t("pdfExport.retry")),
             Picked::Stats(text, cancel) if !cancel.is_cancelled() => self.show_stats(root, text),
             Picked::Dictionaries(listed, changed) => self.respelled(root, listed, changed),
             #[cfg(any(target_os = "android", test))]

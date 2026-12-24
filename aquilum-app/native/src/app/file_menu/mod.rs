@@ -1,14 +1,14 @@
 mod command;
 
 use super::*;
-use crate::ui::menu::{Submenu, Swatch};
+use crate::ui::menu::{Entry, Row, Submenu, Swatch};
 use crate::ui::file_tree::{Decor, ON};
 use crate::ui::palette;
-use crate::ui::icons::{self, Icon};
+use crate::ui::icons;
 use aquilum_core::search::paths::is_markdown;
 use masonry::kurbo::Rect;
 
-pub(in crate::app) use command::FileCommand;
+pub(in crate::app) use command::{FileCommand, SENDING};
 
 pub(in crate::app) struct FileMenu {
     pub(in crate::app) layer: WidgetId,
@@ -21,23 +21,22 @@ pub(in crate::app) struct FileMenu {
 
 impl App {
     pub(super) fn open_file_menu(&mut self, root: &mut RenderRoot, targets: Vec<PathBuf>, clicked: PathBuf, folder: bool, at: Point, tab: Option<Uuid>) {
-        let label = if tab.is_some() {
-            t("tabs.actions")
-        } else if folder {
-            t("fileTree.folderActions")
-        } else {
-            t("fileTree.fileActions")
-        };
         let vault = tab.is_none() && self.tree.root() == Some(clicked.as_path());
         let pin = self.pin_offer(&clicked);
         let commands = FileCommand::menu(folder, vault, tab.is_some(), pin, self.files_undo.any());
+        self.show_file_menu(root, commands, targets, clicked, at, tab);
+    }
+
+    pub(super) fn show_file_menu(&mut self, root: &mut RenderRoot, commands: Vec<FileCommand>, targets: Vec<PathBuf>, clicked: PathBuf, at: Point, tab: Option<Uuid>) {
+        let title = if tab.is_some() {
+            "tabs.actions"
+        } else if commands.contains(&FileCommand::NewNote) {
+            "fileTree.folderActions"
+        } else {
+            "fileTree.fileActions"
+        };
         let note = is_markdown(&clicked);
-        let labels: Vec<(String, Icon)> = commands.iter().map(|command| command.label(note)).collect();
-        let items: Vec<crate::ui::menu::Entry<'_>> = labels
-            .iter()
-            .enumerate()
-            .map(|(index, (label, icon))| crate::ui::menu::Entry { label, icon: Some(*icon), disabled: false, divided: index > 0 && commands[index].group() != commands[index - 1].group() })
-            .collect();
+        let rows: Vec<Row<u8>> = commands.iter().map(|command| (command.label(note), false, command.group())).collect();
         let names: Vec<String> = std::iter::once(t("palette.none")).chain(palette::NAMES.iter().map(|name| palette::label(name))).collect();
         let theme = crate::ui::theme::current();
         let colors = std::iter::once(None).chain(palette::NAMES.iter().map(|name| palette::color(name, &theme)));
@@ -54,7 +53,7 @@ impl App {
                 Some(Submenu { at, items, checked: current, columns, search })
             })
             .collect();
-        let menu = Menu::with_submenus(&label, &items, &subs);
+        let menu = Menu::with_submenus(&t(title), &Entry::grouped(&rows), &subs);
         let search = match self.popup.take() {
             Some(Popup::Search(state)) => Some(Box::new(state)),
             _ => None,
@@ -115,9 +114,28 @@ impl App {
             FileCommand::Undo => {
                 self.undo_files();
             }
+            FileCommand::Reveal => crate::system::reveal(&clicked),
+            FileCommand::CopyPath => {
+                crate::clipboard::copy(clicked.to_string_lossy());
+            }
+            FileCommand::Share => {
+                self.commit_note();
+                crate::system::share(&clicked);
+            }
+            FileCommand::SaveAs => self.save_copy(clicked),
             FileCommand::Color | FileCommand::Symbol => {}
         }
         Outcome::default()
+    }
+
+    pub(in crate::app) fn save_copy(&mut self, file: PathBuf) {
+        self.commit_note();
+        self.pick(move || {
+            let dest = crate::native_dialog::save_file(&file.file_name()?.to_string_lossy())?;
+            crate::disk::wait();
+            let written = std::fs::File::open(&file).map_err(|error| error.to_string()).and_then(|from| dest.write(from));
+            written.err().map(|error| super::book::Picked::Unsaved(file, format!("{dest}: {error}")))
+        });
     }
 
     pub(super) fn on_file_menu(&mut self, root: &mut RenderRoot, menu: FileMenu, action: &ErasedAction) -> Outcome {

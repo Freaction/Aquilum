@@ -23,8 +23,8 @@ impl TextEditor {
         if self.doc.next_frame() {
             ctx.request_compose();
         }
-        let media = self.media_tick(ctx, interval);
         let (changed, busy) = self.videos.tick();
+        let media = self.media_tick(ctx, interval);
         if changed {
             ctx.request_post_paint();
         }

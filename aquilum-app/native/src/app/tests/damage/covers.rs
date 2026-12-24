@@ -63,3 +63,26 @@ fn unchanged_book_buttons_do_not_repaint_and_state_changes_stay_local_cover_audi
     assert_eq!(report.raster, 0);
     assert!(report.shown.is_empty());
 }
+
+#[test]
+fn an_open_drawer_hides_everything_under_it_even_between_its_parts() {
+    const PHONE: Spec = Spec { scale: 2.8125, width: 1080, height: 2316 };
+    let mut h = setup(PHONE, &"==████████████████████████████████████████==\n".repeat(80));
+    let mut drawn = |shift: f64| {
+        h.scroll((540.0, 1200.0), PHONE.scale, (0.0, shift));
+        h.settle();
+        h.app.toggle_drawer(&mut h.root, crate::interface::Side::Sidebar);
+        h.settle();
+        let (layers, _) = h.root.redraw();
+        let shown = render_full(&layers, PHONE.width as u16, PHONE.height as u16, PHONE.scale);
+        let drawer = rect_of(&h, h.app.chrome.as_ref().unwrap().sidebar.id(), PHONE.scale);
+        h.app.toggle_drawer(&mut h.root, crate::interface::Side::Sidebar);
+        h.settle();
+        ((drawer.x1 as usize, drawer.y1 as usize), shown.frame_pixels().to_vec())
+    };
+    let (((right, bottom), before), (_, after)) = (drawn(0.0), drawn(-90.0));
+    let width = PHONE.width as usize;
+    assert_ne!(before, after, "заметка не прокрутилась");
+    let seen = (0..bottom * width).find(|at| at % width < right && before[*at] != after[*at]).map(|at| (at % width, at / width));
+    assert_eq!(seen, None, "заметка просвечивает сквозь панель");
+}

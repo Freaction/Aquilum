@@ -18,7 +18,13 @@ pub(in crate::app) enum FileCommand {
     Color,
     Symbol,
     Undo,
+    Reveal,
+    CopyPath,
+    Share,
+    SaveAs,
 }
+
+pub(in crate::app) const SENDING: [FileCommand; 2] = [FileCommand::Share, FileCommand::SaveAs];
 
 impl FileCommand {
     pub(super) fn menu(folder: bool, vault: bool, tab: bool, pin: Option<bool>, undo: bool) -> Vec<Self> {
@@ -41,16 +47,22 @@ impl FileCommand {
         commands
     }
 
+    pub(in crate::app) fn embedded(pin: Option<bool>) -> Vec<Self> {
+        let own = pin.map(|pin| [Self::OpenTab, Self::CopyLink, Self::Pin(pin)]);
+        own.into_iter().flatten().chain(crate::system::DESKTOP.then_some(Self::Reveal)).chain(SENDING).collect()
+    }
+
     pub(super) fn group(self) -> u8 {
         match self {
             Self::NewNote | Self::NewFolder => 0,
             Self::OpenTab | Self::CopyLink => 1,
             Self::Wrap | Self::Dissolve => 2,
             Self::Rename | Self::Duplicate => 3,
-            Self::Pin(_) | Self::Color | Self::Symbol => 4,
+            Self::Pin(_) | Self::Color | Self::Symbol | Self::Reveal | Self::CopyPath => 4,
             Self::Delete => 5,
             Self::Close => 6,
             Self::Undo => 7,
+            Self::Share | Self::SaveAs => 8,
         }
     }
 
@@ -79,6 +91,11 @@ impl FileCommand {
             Self::Color => (t("palette.color"), icons::PALETTE),
             Self::Symbol => (t("fileTree.icon"), icons::STAR),
             Self::Undo => (t("fileTree.undo"), icons::UNDO),
+            Self::Reveal => (t("editor.revealFile"), icons::FOLDER),
+            Self::CopyPath => (t("editor.copyPath"), icons::CLIPBOARD),
+            Self::Share if crate::system::DESKTOP => (t("common.copyFile"), icons::CLIPBOARD),
+            Self::Share => (t("common.share"), icons::SHARE),
+            Self::SaveAs => (t("common.saveAs"), icons::SAVE),
         }
     }
 }

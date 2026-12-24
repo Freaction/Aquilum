@@ -81,3 +81,24 @@ fn a_dragged_thumb_follows_the_finger_and_keeps_its_time_after_the_release() {
     assert!(session.shown(true) && session.due().is_some(), "панель остаётся на время после касания");
     assert!(!session.settle(), "раньше срока ничего не гаснет");
 }
+
+#[test]
+fn a_shown_thumb_moves_with_the_time_even_while_the_picture_stands_still() {
+    let at = |position: f64, serial: u64, session: &Session| {
+        let state = State { playing: true, serial, ..state(position, 10.0) };
+        controls().look(&state, session, session.shown(true), 3.0)
+    };
+    let step = |session: &mut Session, position: f64, serial: u64| {
+        let look = at(position, serial, session);
+        session.tick(look).0
+    };
+    let mut session = Session::default();
+    session.stir();
+    step(&mut session, 1.0, 1);
+    assert!(step(&mut session, 1.008, 1), "бегунок ждёт нового кадра видео");
+    assert!(!step(&mut session, 1.0081, 1), "ничего не сдвинулось");
+    let mut hidden = Session::default();
+    step(&mut hidden, 1.0, 1);
+    assert!(!step(&mut hidden, 1.008, 1), "панель скрыта, рисовать нечего");
+    assert!(step(&mut hidden, 1.008, 2), "новый кадр видео");
+}
