@@ -268,7 +268,20 @@ Your content remains on your computer:
 - attachments and books live in that vault;
 - settings, window state, search indexes, and other rebuildable application data live in Aquilum's application-data directory.
 
-Aquilum does not require a cloud account. Network access is used for update checks and, only when you explicitly use source analysis, for retrieving Wikipedia material. The optional MCP server is local and starts only when enabled.
+Aquilum has no server of its own, no telemetry, and no ads. The developer does not collect, receive, or share your data. A cloud account is not required.
+
+**Cloud sync** is optional and off until you connect a cloud: Dropbox, Yandex Disk, Mail.ru Cloud, Nextcloud, or another WebDAV server. When it is on:
+
+- notes and attachments go directly between your device and the cloud you chose;
+- in Dropbox, Aquilum can access only its own app folder. It also reads the account ID, to recognise the same account when you reconnect, and the storage usage, to warn you when space runs out;
+- sign-in details are stored only on your device and are deleted from it when you disconnect the cloud. You can also revoke access in your cloud account settings;
+- files already in the cloud stay there until you delete them, and the provider's own privacy policy applies to them.
+
+**Other network access**: checking for and downloading updates, downloading dictation models and spelling dictionaries, loading web images used in your notes, fetching the page title of a link you paste (can be turned off in settings), and retrieving Wikipedia material when you start source analysis. Your notes are not uploaded for any of this. Dictation and spell checking run on your device.
+
+The optional MCP server is local and starts only when enabled. An AI app you connect to it can read and change your notes under that app's own privacy policy.
+
+Questions about privacy: [open an issue](https://github.com/Freaction/Aquilum/issues).
 
 ## Feedback
 
