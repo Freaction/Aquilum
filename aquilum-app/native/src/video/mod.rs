@@ -166,4 +166,3 @@ impl Drop for Owned {
         self.stop();
     }
 }
-
