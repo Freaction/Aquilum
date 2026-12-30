@@ -124,6 +124,7 @@ mod tests {
     fn tools_are_listed_but_calls_wait_for_the_apps_switch() {
         let dir = tempdir().unwrap();
         let data = dir.path().join("data");
+        std::fs::create_dir(&data).unwrap();
         prepare_for_ui();
         let core = open(&data);
         register(&core);
