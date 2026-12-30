@@ -9,12 +9,29 @@ use std::sync::{Mutex, MutexGuard};
 use unicode_normalization::UnicodeNormalization;
 use walkdir::WalkDir;
 
+pub const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];
+
 pub const MEDIA_EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif", "ico", "mp4", "webm", "ogv", "ogg",
     "mov", "m4v", "mkv",
 ];
 
 pub const BOOK_EXTENSIONS: &[&str] = &["epub", "fb2", "mobi", "azw3", "azw", "prc", "pdf"];
+
+pub fn normalize_folder(folder: &str, fallback: &str) -> String {
+    let segments: Vec<&str> = folder
+        .split(['/', '\\'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "." && *s != ".." && !s.contains(':'))
+        .collect();
+    if segments.is_empty() { fallback.to_owned() } else { segments.join("/") }
+}
+
+pub fn attachments_dir(folder: &str, workspace: &Path, beside: Option<&Path>) -> PathBuf {
+    let local = folder.trim().split(['/', '\\']).next() == Some(".");
+    let base = beside.filter(|beside| local && beside.starts_with(workspace)).unwrap_or(workspace);
+    base.join(normalize_folder(folder, if local { "" } else { "Files" }).replace('/', std::path::MAIN_SEPARATOR_STR))
+}
 
 type Index = HashMap<String, Vec<String>>;
 
@@ -111,8 +128,27 @@ pub fn resolve_attachments_impl(root: &Path, near: &Path, names: Vec<String>) ->
 
 #[cfg(test)]
 mod tests {
-    use super::{forget_attachments_if_touched, resolve_attachments_impl};
+    use super::{attachments_dir, forget_attachments_if_touched, normalize_folder, resolve_attachments_impl};
     use std::fs;
+    use std::path::Path;
+
+    #[test]
+    fn folder_setting_stays_inside_the_vault() {
+        assert_eq!(normalize_folder(" a / ../b\\c: /", "Files"), "a/b");
+        assert_eq!((normalize_folder("", "Files"), normalize_folder(" / ", "")), ("Files".into(), String::new()));
+    }
+
+    #[test]
+    fn a_folder_starting_with_a_dot_lives_next_to_the_note() {
+        let (root, note) = (Path::new("C:/vault"), Path::new("C:/vault/Flet"));
+        assert_eq!(attachments_dir("./attachments", root, Some(note)), note.join("attachments"));
+        assert_eq!(attachments_dir("./", root, Some(note)), note.join(""));
+        assert_eq!(attachments_dir("./attachments", root, None), root.join("attachments"));
+        assert_eq!(attachments_dir("./attachments", root, Some(Path::new("D:/elsewhere"))), root.join("attachments"));
+        assert_eq!(attachments_dir("attachments", root, Some(note)), root.join("attachments"));
+        assert_eq!(attachments_dir(".attachments", root, Some(note)), root.join(".attachments"));
+        assert_eq!(attachments_dir("", root, Some(note)), root.join("Files"));
+    }
 
     #[test]
     fn finds_an_attachment_by_bare_name_and_by_relative_path() {

@@ -1,5 +1,6 @@
 mod frontmatter;
 mod history;
+mod images;
 mod notes;
 mod search;
 mod sync;
@@ -9,6 +10,7 @@ mod workspace_locator;
 mod arguments;
 
 pub use arguments::*;
+pub use images::ContentOpener;
 
 use super::vault::Vault;
 use std::path::Path;
@@ -38,6 +40,7 @@ pub const INSTRUCTIONS: &str = concat!(
 pub fn definitions() -> Vec<Value> {
     let mut all = search::definitions();
     all.extend(notes::definitions());
+    all.extend(images::definitions());
     all.extend(frontmatter::definitions());
     all.extend(trash::definitions());
     all.extend(history::definitions());
@@ -47,9 +50,14 @@ pub fn definitions() -> Vec<Value> {
 }
 
 pub fn call(core: &Core, name: &str, arguments: &Value) -> Result<Value, String> {
+    call_with(core, name, arguments, None)
+}
+
+pub fn call_with(core: &Core, name: &str, arguments: &Value, content: Option<ContentOpener>) -> Result<Value, String> {
     core.settle();
     search::call(core, name, arguments)
         .or_else(|| notes::call(core, name, arguments))
+        .or_else(|| images::call(core, name, arguments, content))
         .or_else(|| frontmatter::call(core, name, arguments))
         .or_else(|| trash::call(core, name, arguments))
         .or_else(|| history::call(core, name, arguments))

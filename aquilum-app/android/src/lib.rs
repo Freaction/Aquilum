@@ -1,9 +1,11 @@
 #![cfg(target_os = "android")]
 
-use jni::EnvUnowned;
-use jni::errors::ThrowRuntimeExAndDefault;
-use jni::objects::{JCharArray, JClass, JIntArray, JShortArray, JString};
+use jni::errors::{Error, ThrowRuntimeExAndDefault};
+use jni::objects::{JCharArray, JClass, JIntArray, JObject, JShortArray, JString, JValue};
 use jni::sys::{jboolean, jint};
+use jni::{Env, EnvUnowned, jni_sig, jni_str};
+use std::fs::File;
+use std::os::fd::FromRawFd;
 
 pub use aquilum_native::AndroidApp;
 
@@ -112,7 +114,7 @@ pub extern "system" fn Java_com_dmitriy_aquilum_MainActivity_onLink<'local>(mut 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_dmitriy_aquilum_ExternalApiProvider_call<'local>(
     mut env: EnvUnowned<'local>,
-    _: JClass<'local>,
+    provider: JObject<'local>,
     data_dir: JString<'local>,
     method: JString<'local>,
     arguments: JString<'local>,
@@ -121,8 +123,25 @@ pub extern "system" fn Java_com_dmitriy_aquilum_ExternalApiProvider_call<'local>
         let data_dir = data_dir.try_to_string(env)?;
         let method = method.try_to_string(env)?;
         let arguments = arguments.try_to_string(env)?;
-        let response = aquilum_native::external_api_call(std::path::Path::new(&data_dir), &method, &arguments);
+        let response = aquilum_native::external_api_call(std::path::Path::new(&data_dir), &method, &arguments, &mut |uri| open_content(env, &provider, uri));
         Ok(jni::objects::JString::from_str(env, &response)?.into_raw())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+fn open_content(env: &mut Env, provider: &JObject, uri: &str) -> std::io::Result<File> {
+    let opened = JString::from_str(env, uri)
+        .and_then(|uri| env.call_method(provider, jni_str!("openContent"), jni_sig!("(Ljava/lang/String;)I"), &[JValue::Object(&uri)]))
+        .and_then(|fd| fd.i());
+    match opened {
+        Ok(fd) => Ok(unsafe { File::from_raw_fd(fd) }),
+        Err(error) => {
+            let error = env.exception_catch().err().unwrap_or(error);
+            env.exception_clear();
+            Err(std::io::Error::other(match error {
+                Error::CaughtJavaException { msg, .. } => msg,
+                other => other.to_string(),
+            }))
+        }
+    }
 }
