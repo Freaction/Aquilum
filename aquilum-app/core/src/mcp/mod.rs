@@ -7,7 +7,7 @@ mod tools;
 mod vault;
 
 pub use stdio::run_stdio_bridge;
-pub use tools::{call as invoke, definitions as tool_definitions};
+pub use tools::{call_with as invoke, definitions as tool_definitions, ContentOpener};
 
 use crate::settings::models::McpSettings;
 use serde::Serialize;

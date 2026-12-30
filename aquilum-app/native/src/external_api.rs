@@ -1,3 +1,4 @@
+use aquilum_core::mcp::ContentOpener;
 use aquilum_core::{Core, EventSink};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -64,8 +65,8 @@ fn open_headless(data_dir: &Path) -> Result<Arc<Core>, String> {
     Ok(core)
 }
 
-pub fn call(data_dir: &Path, method: &str, arguments: &str) -> String {
-    let reply = match invoke(data_dir, method.trim(), arguments) {
+pub fn call(data_dir: &Path, method: &str, arguments: &str, content: ContentOpener) -> String {
+    let reply = match invoke(data_dir, method.trim(), arguments, content) {
         Ok(result) => json!({ "ok": true, "apiVersion": API_VERSION, "result": result }).to_string(),
         Err(error) => failure(&error),
     };
@@ -79,7 +80,7 @@ fn failure(error: &str) -> String {
     json!({ "ok": false, "apiVersion": API_VERSION, "error": error }).to_string()
 }
 
-fn invoke(data_dir: &Path, method: &str, arguments: &str) -> Result<Value, String> {
+fn invoke(data_dir: &Path, method: &str, arguments: &str, content: ContentOpener) -> Result<Value, String> {
     match method {
         "" => return Err("Не указан метод".into()),
         "api_info" => return Ok(json!({ "authority": "com.dmitriy.aquilum.api", "package": "com.dmitriy.aquilum" })),
@@ -90,23 +91,23 @@ fn invoke(data_dir: &Path, method: &str, arguments: &str) -> Result<Value, Strin
     let mut state = state();
     if let Some(live) = state.live.upgrade() {
         drop(state);
-        return run(&live, method, &arguments);
+        return run(&live, method, &arguments, content);
     }
     if state.headless.is_none() {
         state.headless = Some(open_headless(data_dir)?);
     }
     let headless = state.headless.as_ref().map(Arc::clone).ok_or("Ядро не открылось")?;
-    let result = run(&headless, method, &arguments);
+    let result = run(&headless, method, &arguments, content);
     state.used = Some(Instant::now());
     result
 }
 
-fn run(core: &Core, method: &str, arguments: &Value) -> Result<Value, String> {
+fn run(core: &Core, method: &str, arguments: &Value, content: ContentOpener) -> Result<Value, String> {
     if !core.settings.get_config().mcp.apps {
         return Err("Доступ для приложений выключен: включите его в настройках Aquilum, раздел MCP".into());
     }
     core.settle();
-    aquilum_core::mcp::invoke(core, method, arguments)
+    aquilum_core::mcp::invoke(core, method, arguments, Some(content))
 }
 
 #[cfg(test)]
@@ -123,14 +124,31 @@ mod tests {
     fn tools_are_listed_but_calls_wait_for_the_apps_switch() {
         let dir = tempdir().unwrap();
         let data = dir.path().join("data");
+        std::fs::create_dir(&data).unwrap();
         prepare_for_ui();
         let core = open(&data);
         register(&core);
-        let listed: Value = serde_json::from_str(&call(&data, "list_tools", "{}")).unwrap();
+        let image = dir.path().join("image");
+        std::fs::write(&image, b"\x89PNG\r\n\x1a\n").unwrap();
+        let ask = |method: &str, arguments: &str| -> Value {
+            serde_json::from_str(&call(&data, method, arguments, &mut |_| std::fs::File::open(&image))).unwrap()
+        };
+        let listed = ask("list_tools", "{}");
         assert_eq!(listed["ok"], true);
-        assert!(listed["result"]["tools"].as_array().unwrap().len() > 5);
-        let refused: Value = serde_json::from_str(&call(&data, "sync_status", "{}")).unwrap();
+        let tools = listed["result"]["tools"].as_array().unwrap();
+        assert!(tools.len() > 5);
+        assert!(tools.iter().any(|tool| tool["name"] == "import_image"));
+        let refused = ask("sync_status", "{}");
         assert_eq!(refused["ok"], false, "без включённого доступа API ответил");
+
+        let vault = dir.path().join("vault");
+        std::fs::create_dir(&vault).unwrap();
+        core.ui_state.resolve_workspace(&vault.to_string_lossy(), 0).unwrap();
+        let mut config = core.settings.get_config();
+        config.mcp.apps = true;
+        core.settings.update_config(config).unwrap();
+        let imported = ask("import_image", &json!({ "name": "a.png", "path": "content://app/a", "workspace": vault }).to_string());
+        assert_eq!(imported["result"]["path"], "Files/a.png", "{imported}");
         unregister(&core);
         core.shutdown();
     }

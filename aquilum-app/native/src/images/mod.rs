@@ -63,7 +63,7 @@ fn modified(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).ok().and_then(|m| m.modified().ok())
 }
 
-pub const EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];
+pub use aquilum_core::files::attachments::IMAGE_EXTENSIONS as EXTENSIONS;
 
 pub fn show(width: f64, scale: f64) {
     SCALE.store((scale as f32).to_bits(), Ordering::Relaxed);
