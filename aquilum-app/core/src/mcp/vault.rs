@@ -100,6 +100,10 @@ impl<'a> Vault<'a> {
         self.any_path(input)
     }
 
+    pub fn file_path(&self, input: &str) -> Result<PathBuf, String> {
+        self.any_path(input)
+    }
+
     pub fn relative(&self, path: &Path) -> String {
         relative_slash_path(&self.root, path)
     }

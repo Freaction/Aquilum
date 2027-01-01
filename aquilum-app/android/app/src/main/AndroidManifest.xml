@@ -94,7 +94,9 @@
             android:name=".ExternalApiProvider"
             android:authorities="com.dmitriy.aquilum.api"
             android:exported="true"
+            android:grantUriPermissions="false"
             android:permission="com.dmitriy.aquilum.permission.ACCESS_API">
+            <grant-uri-permission android:pathPrefix="/export/" />
             <meta-data
                 android:name="com.dmitriy.aquilum.api_version"
                 android:value="1" />

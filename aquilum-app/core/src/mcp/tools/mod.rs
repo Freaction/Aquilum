@@ -1,5 +1,6 @@
 mod frontmatter;
 mod history;
+mod images;
 mod notes;
 mod search;
 mod sync;
@@ -38,6 +39,7 @@ pub const INSTRUCTIONS: &str = concat!(
 pub fn definitions() -> Vec<Value> {
     let mut all = search::definitions();
     all.extend(notes::definitions());
+    all.extend(images::definitions());
     all.extend(frontmatter::definitions());
     all.extend(trash::definitions());
     all.extend(history::definitions());
@@ -50,6 +52,7 @@ pub fn call(core: &Core, name: &str, arguments: &Value) -> Result<Value, String>
     core.settle();
     search::call(core, name, arguments)
         .or_else(|| notes::call(core, name, arguments))
+        .or_else(|| images::call(core, name, arguments))
         .or_else(|| frontmatter::call(core, name, arguments))
         .or_else(|| trash::call(core, name, arguments))
         .or_else(|| history::call(core, name, arguments))
