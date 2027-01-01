@@ -134,9 +134,18 @@ public class ExternalApiProvider extends ContentProvider {
         if (item == null || item.expires <= System.currentTimeMillis() || !item.file.isFile()) {
             throw new FileNotFoundException("Картинка не найдена");
         }
-        int granted = getContext().checkUriPermission(uri, Binder.getCallingPid(), Binder.getCallingUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        boolean self = Binder.getCallingUid() == android.os.Process.myUid();
-        if (granted != PackageManager.PERMISSION_GRANTED && !self) {
+        // 4-arg checkUriPermission видит только отдельное право на ссылку. Если у
+        // вызывающего уже есть ACCESS_API, Android это право не записывает, и
+        // проверка отказывает. Вариант с readPermission принимает и ACCESS_API.
+        // Токен issued и пакет caller ниже по-прежнему пускают только к URI,
+        // который вернул export_image этому приложению.
+        int pid = Binder.getCallingPid();
+        int uid = Binder.getCallingUid();
+        boolean self = uid == android.os.Process.myUid();
+        boolean granted = self
+                || (pid > 0 && uid > 0 && getContext().checkUriPermission(uri, PERMISSION, null, pid, uid, Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED)
+                || getContext().checkPermission(PERMISSION, pid, uid) == PackageManager.PERMISSION_GRANTED;
+        if (!granted) {
             throw new FileNotFoundException("Нет временного права чтения этой картинки");
         }
         String[] packages = getContext().getPackageManager().getPackagesForUid(Binder.getCallingUid());
